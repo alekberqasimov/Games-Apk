@@ -1,3 +1,3 @@
 # APK archive
 
-The original APKs v1.0 and v1.1 exist in the conversation artifacts. Their SHA-256 checksums are archived here. Binary upload to GitHub is pending; do not infer that the APKs are present from these checksum files. Preserve the original signing identity externally for compatible updates. No private key is stored in Git.
+The development-signed APKs v1.0, v1.1 and v1.2 have been built and provided as conversation artifacts. Their SHA-256 checksums are recorded per version. Binary transfer into GitHub is still pending. Preserve the original signing identity outside this public repository to allow in-place updates. Do not publish private signing keys.
