@@ -1,9 +1,10 @@
 # Project checkpoint
 
-- Current version: v1.3 Regional Express (development prototype), 2026-12-12.
-- Main source: app/src/main/assets/index.html. Earlier sources: versions/v1.0 through v1.2/index.html.
-- Android app ID az.demo.hybrid3d; minSdk 24; targetSdk 32; compileSdk 35; versionCode 4; versionName 1.3.
-- v1.3 widens the playable plateau and adds Rechnoi and Lesnoi residential districts, two new stations, a four-stop fixed passenger loop, origin-aware commuters, reserved capacity and a route panel. Total population 132 (72+30+30). The existing track is reused; no independent second passenger train yet. Cab/chase/map modes and freight economy retained.
-- All four original development-signed APKs are archived under builds/v1.0 through builds/v1.3, with verified Git blob hashes and SHA-256 checksums. Keep signing identity external and deliver the actual new APK directly in the chat after each update.
-- QA: software Chromium portrait/landscape, manual four-stop trip, braking, boarding, all three towns served, conservation and capacity, 4h virtual offline progression, save/restore and v1.2 migration. APK CRC, DEX checksum, signature and previous certificate verified. Device installation, hardware WebGL and native WebView persistence remain untested; no SDK Gradle rebuild performed.
-- Next milestone: v1.4 drivable trucks and cargo deliveries tied to production. Read ROADMAP.md, CHANGELOG.md and docs/QA-v1.3.md before editing.
+- Current version: v1.4 Rail Network (development prototype), 2026-12-12.
+- Main source: app/src/main/assets/index.html. Earlier sources: versions/v1.0 through v1.3/index.html.
+- Android app ID az.demo.hybrid3d; minSdk 24; targetSdk 32; compileSdk 35; versionCode 5; versionName 1.4.
+- User changed priority from truck driving to expanded rail gameplay: 3.26x playable plateau, 192 residents in five residential districts, seven passenger stations, three independently simulated and selectable trains, regional branch choice between Ozernaya and Gornaya at Vostochny station. The selected train can be driven manually; other trains return to autopilot.
+- Cab free-look by swipe, recenter button, chase and stationary platform cameras, representative boarding/alighting animation and animated doors. Map drag pans; pinch zooms; rotate control retained. Regional trains serve both branches; each district's population is conserved and passenger deliveries feed the shared industrial economy.
+- All five development-signed APKs are archived under builds/v1.0 through builds/v1.4, with original binary Git blob hashes and SHA-256 checksums. Deliver each new APK directly in the chat. Keep signing identity external.
+- QA: Chromium software renderer, portrait and landscape; branch switching, selection of three trains, cab free-look/recenter, platform view, boarding, manual throttle/brake, 4h virtual offline progression, all five districts' population conservation and v1.3 save migration/restore passed. APK CRC, DEX checksums, same package and certificate, v2 signature and embedded source verified. Actual device installation, native storage, GPU performance and standard SDK rebuild remain untested.
+- Next proposed milestone: v1.5 deeper railway operations and visual polish (cab details, station approach and signals). Truck driving, free walking, mining and construction remain planned for later increments; final scope is provisional. Read ROADMAP.md, CHANGELOG.md and docs/QA-v1.4.md.

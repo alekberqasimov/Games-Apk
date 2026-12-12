@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4 — Rail Network (2026-12-12)
+- Expanded the playable plateau approximately 3.3x; added lake, hills, eastern station and two residential districts. 192 inhabitants and seven passenger stations.
+- Added a third selectable train, regional branch choice, automatic alternating routes, shared industrial workforce and preserved legacy commuter accounting. Fleet dispatcher switches manual control and automates other trains.
+- Added cab swipe free-look and recenter, station platform camera, representative passenger boarding/alighting and animated doors, camera-relative fog, map panning and extended zoom.
+- Software browser tests passed, APK signed and verified with prior signer (versionCode 5); device testing pending. Owner-prioritized rail update replaces originally planned truck milestone; truck mode is deferred, not removed.
+
 ## v1.3 — Regional Express (2026-12-12)
 - Added Rechnoi and Lesnoi residential districts, eight new houses, two side platforms, widened plateau and four-stop circular express service.
 - Added 60 residents (132 total), per-district passenger origins, homebound trips, reserved seats to prevent distant district starvation and dispatcher route panel. Preserved money, upgrades, freight and v1.2 saves.

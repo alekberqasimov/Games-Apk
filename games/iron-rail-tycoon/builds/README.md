@@ -4,6 +4,7 @@ Original development-signed APKs, with byte-identical Git blob hashes verified o
 
 | Version | APK | SHA-256 |
 | --- | --- | --- |
+| v1.4 | [APK](v1.4/Iron_Rail_Tycoon_v1.4.apk) | `2e575835e493c011dd2fd22315d15eb75545726e77806b60c50776e4354b4169` |
 | v1.3 | [APK](v1.3/Iron_Rail_Tycoon_v1.3.apk) | `0200d78d809316ec5acd70b5dc8a641de7d4c7fbef77b502761712db261d0d72` |
 | v1.2 | [APK](v1.2/Iron_Rail_Tycoon_v1.2.apk) | `a186b9f82cc9b0e03828e84e9a9e98776c434571e91d812b7be6aad02eb3cd82` |
 | v1.1 | [APK](v1.1/Iron_Rail_Tycoon_v1.1.apk) | `05d04df79890fdd97f1ba13928884c789edcab53c98b5e0f486804c7b1258190` |
