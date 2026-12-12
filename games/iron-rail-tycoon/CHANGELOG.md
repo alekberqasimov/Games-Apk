@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.8 — Transit & Mobility (2026-12-13)
+- Fixed pedestrian simulation being skipped during automatic truck deliveries; independent updates continue for both. Added safe vehicle exit search, invalid-position recovery and touch/input reset.
+- Made lower upgrades sheet collapsible, increased walking joystick, centralized transport/city/interchange/map/status controls in a management menu with larger targets.
+- Added two road-graph bus lines with 24 seats each, 80 additional commuters (392 residents total), conserved work/home trips, fares, visible vehicles and stops, automatic operation and manual accelerator/stop/door controls with assisted steering. Added current transport status panel.
+- Browser regression tests passed for walking after train/bus exits, auto truck coexistence, bus manual and automatic routes, legacy save and four-hour offline accounting. APK versionCode 9; previous signer and v2 signature verified. Railway graph connections and shared-track protection deferred; device QA pending.
+
 ## v1.7 — City Connections (2026-12-13)
 - Expanded terrain from 82 x 52 to 142 x 88 (~2.93x area); new peripheral neighborhoods, connected road graph, service access streets and district camera selector.
 - Replaced touch arrows with analog joystick and run toggle for walking, steering joystick and separate gas/reverse pedals for truck. Added route guidance along connected roads and improved third-person camera clearance.

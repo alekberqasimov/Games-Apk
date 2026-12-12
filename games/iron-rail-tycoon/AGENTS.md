@@ -1,7 +1,7 @@
 # IRON & RAIL development protocol
 
 ## Current checkpoint
-Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.7 City Connections. Next proposed target: v1.8 physically connected railway network, longer routes, timetables and block protection. Owner prioritizes spacious terrain, intuitive joystick/pedal controls, connected roads, buildable civic services and commuter transfers; do not revert these improvements. Preserve the walking and truck controls, real ore delivery and existing railway features. The owner's railway expansion takes precedence over the previous truck milestone. Preserve the three trains, route choice, free-look and platform view.
+Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.8 Transit & Mobility. Next proposed target: v1.9 physically connected railway network, longer routes, routing and block protection. Owner specifically requires reliable walking after exit, easier bottom navigation and buses; preserve these fixes and the unified management menu. Owner prioritizes spacious terrain, intuitive joystick/pedal controls, connected roads, buildable civic services and commuter transfers; do not revert these improvements. Preserve the walking and truck controls, real ore delivery and existing railway features. The owner's railway expansion takes precedence over the previous truck milestone. Preserve the three trains, route choice, free-look and platform view.
 
 ## Product principles
 - One continuous stylized low-poly 3D world and a shared economy/save, not disconnected minigames.

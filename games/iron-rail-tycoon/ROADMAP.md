@@ -12,8 +12,8 @@ Mobile-first, stylized low-poly 3D industrial valley, one continuous world, shar
 | 1.5 | Procedural cab detail, fixed station signals, speed zones, manual service scoring, synthesized horn/chime | Implemented; device QA pending |
 | 1.6 | Drivable truck, connected ore delivery, pedestrian movement and stationary vehicle entry/exit | Implemented; device QA pending |
 | 1.7 | 2.93x map area, connected streets, joystick/pedals, civic services, traffic signals and passenger interchanges | Implemented; device QA pending |
-| 1.8 | Longer physically connected rail lines, timetables, destination routing and block protection | Proposed next |
-| 1.9 | Lighting, day/night, sound, UX, balance and performance | Planned |
+| 1.8 | Vehicle-exit and walking fix, compact management UI, two bus routes and live transport panel | Implemented; device QA pending |
+| 1.9 | Connected railway graph, longer routes, reservation/block protection and transport integration; UX and performance | Proposed next |
 | 2.0 | Integrated open 3D world with all tested modes | Planned |
 
 ## v1.5 proposed acceptance targets
@@ -32,8 +32,13 @@ Scope is provisional. There is no shared-line multi-train interlocking system or
 ## v1.7 owner-prioritized release
 Implemented a larger area, connected roads, touch joystick and pedals, route guidance, civic construction at fixed plots, two controlled road junctions and actual transfers between separate passenger lines. The original mining machinery milestone was deferred at the owner's request.
 
-## v1.8 proposed acceptance targets
-- Preserve the three trains, truck, walking, city services, all 312 residents and saved progress.
-- Extend railway distances into the new territory. Evaluate a connected rail graph and route reservations/block protection before enabling simultaneous trains on shared tracks. Implement a timetable and destination-aware transfers only with verified accounting and deadlock/collision tests.
-- Improve controls and frame rate on actual mobile hardware; do not claim device testing without evidence.
-- Retain later goals: mining machinery, general construction, emergency response, day/night and audio. Scope of v2.0 remains provisional. Deliver each APK directly in chat and archive signed APK and source in GitHub.
+## v1.8 owner-prioritized release
+Fixed walking after vehicle exit and during automatic trucking, introduced a compact lower panel and unified management menu, and added two working bus lines with conserved passengers and direct industrial trips. The previous railway graph target is deferred, not completed. Live vehicle status is not a fixed timetable.
+
+## v1.9 proposed acceptance targets
+- Preserve mobile walking/exit fix, management navigation, buses, truck, civic services, three existing trains, all 392 residents and saved progress.
+- Extend railway distances and establish physical connections. Implement and test route reservations and block protection before allowing multiple trains on the same track; include collision and deadlock regressions.
+- Improve bus-to-rail transfers and passenger destinations with conserved counts, actual routing and timetable where verified.
+- Improve usability and device performance; verify Android installation, GPU path and native storage if hardware is available.
+- Retain later goals: mining equipment, free construction, emergency dispatch, lighting, day/night and sound. Do not compress unfinished work into an unsupported v2.0 completion claim.
+- Deliver signed APK and ZIP fallback in chat, archive the exact APK/source and QA in GitHub.
