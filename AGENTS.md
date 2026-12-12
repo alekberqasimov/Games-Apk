@@ -1,0 +1,3 @@
+# Games-Apk development protocol
+
+Each game belongs in `games/<game-slug>/`. Keep its source, Android project, versioned APKs under `builds/`, README, STATUS, ROADMAP, CHANGELOG and QA documentation separate. Read the selected game's checkpoint before implementing the next version. Preserve working versions, package IDs, and save compatibility. Test changes, record limitations, update checkpoint and changelog, commit and verify. Never commit secrets or signing keys. Do not claim APK publication or device testing without verification. If user says continue, use the game named in the conversation; if ambiguous, identify it before editing. Do not overwrite other games.

@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+local.properties
+**/build/
+*.iml
+*.jks
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+key.properties
+signing.properties
+__pycache__/
+.DS_Store
