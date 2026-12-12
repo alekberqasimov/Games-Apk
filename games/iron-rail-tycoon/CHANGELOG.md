@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7 — City Connections (2026-12-13)
+- Expanded terrain from 82 x 52 to 142 x 88 (~2.93x area); new peripheral neighborhoods, connected road graph, service access streets and district camera selector.
+- Replaced touch arrows with analog joystick and run toggle for walking, steering joystick and separate gas/reverse pedals for truck. Added route guidance along connected roads and improved third-person camera clearance.
+- Added fixed hospital, police and fire station construction plots with purchase cost and productivity benefits, police posts and traffic lights with phased stop/go behavior at two road junctions. Service and city traffic models are simplified.
+- Added 120 origin-aware transfer passengers (312 total) with regional train, foot connection, city train, work and return stages, separate reserved seats, added coaches and queue/crowd visualization. Passenger transfers operate between separate physical rail circuits.
+- Browser logic tests passed, including four-hour offline conservation, civic purchases, guided truck route and red-light wait, and 18 t delivery. APK versionCode 8, prior certificate, verified v2 signature. Device QA pending. Mining equipment deferred.
+
 ## v1.6 — Road & Walk (2026-12-13)
 - Added a persistent six-wheel truck, paved central road, eastern-terminal branch, marked loading and unloading pads. Manual steering, forward and reverse, braking on release, 18 t capacity and cargo mesh. Transfers subtract from mine stock and add to factory stock; $2/t delivery reward.
 - Added walking in the existing world, touch directional controls, first/third-person camera modes and swipe free-look. Enter nearby stationary vehicles; leave stopped truck or docked train. Direct vehicle selection remains available via Transport and Fleet menus.
