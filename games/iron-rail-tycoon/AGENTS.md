@@ -1,7 +1,7 @@
 # IRON & RAIL development protocol
 
 ## Current checkpoint
-Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.4 Rail Network. Next proposed target: v1.5 deeper railway operations and visual polish. The owner's railway expansion takes precedence over the previous truck milestone. Preserve the three trains, route choice, free-look and platform view.
+Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.5 Rail Operations. Next proposed target: v1.6 drivable trucks, deliveries and free walking. The owner's railway expansion takes precedence over the previous truck milestone. Preserve the three trains, route choice, free-look and platform view.
 
 ## Product principles
 - One continuous stylized low-poly 3D world and a shared economy/save, not disconnected minigames.

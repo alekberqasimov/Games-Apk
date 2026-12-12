@@ -9,8 +9,8 @@ Mobile-first, stylized low-poly 3D industrial valley, one continuous world, shar
 | 1.2 | Cab and chase cameras, throttle/brake, station approach | Implemented; device QA pending |
 | 1.3 | Additional towns/stations, origin-aware commuters | Implemented; device QA pending |
 | 1.4 | Expanded terrain, two regional branches, three selectable trains, free-look and platform camera | Implemented; device QA pending |
-| 1.5 | Deeper railway operations: cab detail, signals, station approaches and landscape polish | Proposed next |
-| 1.6 | Drivable trucks, deliveries, free walking, enter/exit vehicles | Planned |
+| 1.5 | Procedural cab detail, fixed station signals, speed zones, manual service scoring, synthesized horn/chime | Implemented; device QA pending |
+| 1.6 | Drivable trucks, deliveries, free walking, enter/exit vehicles | Proposed next |
 | 1.7 | Mining machinery, construction, new enterprises and unlockable plots | Planned |
 | 1.8 | Schedules, employees, autonomous vehicle assignment | Planned |
 | 1.9 | Lighting, day/night, sound, UX, balance and performance | Planned |
@@ -23,3 +23,8 @@ Mobile-first, stylized low-poly 3D industrial valley, one continuous world, shar
 - Produce the actual versioned APK in the chat, archive it on GitHub, update QA and checkpoints.
 
 Scope is provisional. There is no shared-line multi-train interlocking system or realistic rail physics yet. Actual Android device verification remains pending. Do not call planned features implemented.
+
+## v1.6 proposed acceptance targets
+- Preserve all previous rail controls, camera modes, branching, passenger conservation, station rules, manual service log and saved economy.
+- Integrate a drivable truck with actual loading/delivery into the existing economy, plus walking and vehicle entry/exit where feasible. Avoid disconnected minigames.
+- Verify save migration, controls, portrait/landscape, and offline economy; deliver the actual signed APK in chat and GitHub. Bridges, tunnels, timetable, engine/wheel audio and deeper rail scenery remain future work, not completed v1.5 features.

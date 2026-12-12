@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5 — Rail Operations (2026-12-13)
+- Added procedural 3D cab pillars, windows, side walls, dashboard and levers in the driving view; preserved swipe, recenter and station/platform cameras.
+- Added fixed station signals and 35/20 km/h approach boards, line-specific cruise limits, automatic braking with lookahead, saved manual leg and overspeed statistics, $25 bonus per clean completed manual leg.
+- Added synthesized horn and boarding chime with sound toggle, restored offline freight movement even when manual throttle is zero. Preserved all three trains, branches, seven passenger stations and 192 residents.
+- Software-browser regression and operational scoring tests passed. Android versionCode 6. Original development signer, APK verified and archived; real-device QA pending. No shared-line interlocking or full timetable yet.
+
 ## v1.4 — Rail Network (2026-12-12)
 - Expanded the playable plateau approximately 3.3x; added lake, hills, eastern station and two residential districts. 192 inhabitants and seven passenger stations.
 - Added a third selectable train, regional branch choice, automatic alternating routes, shared industrial workforce and preserved legacy commuter accounting. Fleet dispatcher switches manual control and automates other trains.
