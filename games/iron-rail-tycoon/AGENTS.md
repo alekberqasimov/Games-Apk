@@ -1,7 +1,7 @@
 # IRON & RAIL development protocol
 
 ## Current checkpoint
-Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.2 Train Drive. Next target: v1.3 additional towns and stations.
+Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.3 Regional Express. Next target: v1.4 drivable trucks and cargo delivery.
 
 ## Product principles
 - One continuous stylized low-poly 3D world and a shared economy/save, not disconnected minigames.

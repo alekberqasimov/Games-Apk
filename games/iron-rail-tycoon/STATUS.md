@@ -1,9 +1,9 @@
 # Project checkpoint
 
-- Current version: v1.2 Train Drive (development prototype), 2026-12-12.
-- Main source: app/src/main/assets/index.html. Prior releases: versions/v1.0/index.html and versions/v1.1/index.html.
-- Android wrapper: app/src/main/java/az/demo/hybrid3d/MainActivity.java. App ID az.demo.hybrid3d; minSdk 24; targetSdk 32; compileSdk 35; versionCode 3.
-- v1.2 adds cab and external perspective views of the same world, a cockpit HUD and controls, distant scenery, and a larger driving viewport. The passenger simulation and save key remain unchanged.
-- Development APK v1.2 built and integrity/signature verified locally. Binary archive transfer pending; see builds/README.md and SHA256SUMS.txt. Do not infer that a binary has been uploaded. Original signing key must be preserved externally.
-- QA: Canvas fallback verified in Chromium with storage shim, portrait and landscape. Hardware WebGL, Android installation/native persistence, actual device performance and standard Gradle rebuild are pending. Cockpit is an overlay, not a modeled interior; assisted stopping and simplified distances retained.
-- Next milestone: v1.3 additional towns, stations and commuter routes. Read ROADMAP.md, CHANGELOG.md and docs/QA-v1.2.md first.
+- Current version: v1.3 Regional Express (development prototype), 2026-12-12.
+- Main source: app/src/main/assets/index.html. Earlier sources: versions/v1.0 through v1.2/index.html.
+- Android app ID az.demo.hybrid3d; minSdk 24; targetSdk 32; compileSdk 35; versionCode 4; versionName 1.3.
+- v1.3 widens the playable plateau and adds Rechnoi and Lesnoi residential districts, two new stations, a four-stop fixed passenger loop, origin-aware commuters, reserved capacity and a route panel. Total population 132 (72+30+30). The existing track is reused; no independent second passenger train yet. Cab/chase/map modes and freight economy retained.
+- All four original development-signed APKs are archived under builds/v1.0 through builds/v1.3, with verified Git blob hashes and SHA-256 checksums. Keep signing identity external and deliver the actual new APK directly in the chat after each update.
+- QA: software Chromium portrait/landscape, manual four-stop trip, braking, boarding, all three towns served, conservation and capacity, 4h virtual offline progression, save/restore and v1.2 migration. APK CRC, DEX checksum, signature and previous certificate verified. Device installation, hardware WebGL and native WebView persistence remain untested; no SDK Gradle rebuild performed.
+- Next milestone: v1.4 drivable trucks and cargo deliveries tied to production. Read ROADMAP.md, CHANGELOG.md and docs/QA-v1.3.md before editing.

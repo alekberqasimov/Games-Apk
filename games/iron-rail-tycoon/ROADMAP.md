@@ -7,8 +7,8 @@ Design direction: mobile-first, stylized low-poly 3D industrial valley; one worl
 | 1.0 | Mine, freight train, factory, contracts, procedural 3D | Imported |
 | 1.1 | Residential district, separate passenger loop, stations, commuting workers, manual express driving | Imported |
 | 1.2 | Driver's cab view, third-person camera, throttle/brake and station approach polish | Implemented; device QA pending |
-| 1.3 | Additional town/stations, commuter demand and routes | Next |
-| 1.4 | Drivable trucks, cargo delivery tied to production | Planned |
+| 1.3 | Two additional residential districts/stations, four-stop loop, origin-aware commuters | Implemented; device QA pending |
+| 1.4 | Drivable trucks, cargo delivery tied to production | Next |
 | 1.5 | Free walking with character, enter/exit vehicles | Planned |
 | 1.6 | Operable mining machinery and resource extraction | Planned |
 | 1.7 | Construction, unlockable plots and enterprises | Planned |

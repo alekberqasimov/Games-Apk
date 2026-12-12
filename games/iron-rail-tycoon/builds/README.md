@@ -1,3 +1,10 @@
 # APK archive
 
-The development-signed APKs v1.0, v1.1 and v1.2 have been built and provided as conversation artifacts. Their SHA-256 checksums are recorded per version. Binary transfer into GitHub is still pending. Preserve the original signing identity outside this public repository to allow in-place updates. Do not publish private signing keys.
+Original development-signed APKs, with byte-identical Git blob hashes verified on upload. Android 7.0+; not production releases. Device installation/update still needs testing. Preserve the original signing identity privately. Do not publish signing keys.
+
+| Version | APK | SHA-256 |
+| --- | --- | --- |
+| v1.3 | [APK](v1.3/Iron_Rail_Tycoon_v1.3.apk) | `0200d78d809316ec5acd70b5dc8a641de7d4c7fbef77b502761712db261d0d72` |
+| v1.2 | [APK](v1.2/Iron_Rail_Tycoon_v1.2.apk) | `a186b9f82cc9b0e03828e84e9a9e98776c434571e91d812b7be6aad02eb3cd82` |
+| v1.1 | [APK](v1.1/Iron_Rail_Tycoon_v1.1.apk) | `05d04df79890fdd97f1ba13928884c789edcab53c98b5e0f486804c7b1258190` |
+| v1.0 | [APK](v1.0/Iron_Rail_Tycoon_v1.0.apk) | `9a6490409008a4dcc171540218c1b6dd9007953e4d68eaedac3289fd94c6edc3` |
