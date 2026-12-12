@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6 — Road & Walk (2026-12-13)
+- Added a persistent six-wheel truck, paved central road, eastern-terminal branch, marked loading and unloading pads. Manual steering, forward and reverse, braking on release, 18 t capacity and cargo mesh. Transfers subtract from mine stock and add to factory stock; $2/t delivery reward.
+- Added walking in the existing world, touch directional controls, first/third-person camera modes and swipe free-look. Enter nearby stationary vehicles; leave stopped truck or docked train. Direct vehicle selection remains available via Transport and Fleet menus.
+- Added fixed automatic central ore-delivery route, including offline simulation. Preserved passenger and railway simulation, v1.5 saves and operational scoring. Camera occlusion and traffic/collision fidelity remain limited.
+- Browser road, rail and operations QA passed; APK versionCode 7, prior certificate and signature verified. Device testing pending.
+
 ## v1.5 — Rail Operations (2026-12-13)
 - Added procedural 3D cab pillars, windows, side walls, dashboard and levers in the driving view; preserved swipe, recenter and station/platform cameras.
 - Added fixed station signals and 35/20 km/h approach boards, line-specific cruise limits, automatic braking with lookahead, saved manual leg and overspeed statistics, $25 bonus per clean completed manual leg.
