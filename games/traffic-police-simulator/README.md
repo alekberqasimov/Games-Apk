@@ -1,9 +1,9 @@
 # Traffic Police Simulator — Godot 4.4.1
 
-v0.4.0 Patrol Vehicle source candidate. The previous [v0.3.0 APK](builds/v0.3.0/Traffic_Police_Simulator_v0.3.0.apk) remains available. New Android APK and ZIP only after CI verification.
+v0.5.0 Connected City Traffic candidate. Previous [v0.4.0 APK](builds/v0.4.0/Traffic_Police_Simulator_v0.4.0.apk) remains available; owner confirmed it works.
 
-## Patrol controls
-Walk to the nearby police car and tap Сесть. Left joystick steers and can control signed throttle; hold ГАЗ / ТОРМОЗ / НАЗАД for dedicated pedals. Stop to exit. Tap Сирена for synthesized siren and flashing lights; view switches chase/cockpit. On foot the original joystick, camera, sprint, minimap and inspection loop remain. Desktop WASD, Space brake, Q/E camera, mouse drag/wheel; buttons use mouse too.
+## Gameplay
+Select a nearby car and tap Остановить: it stops immediately where it is, even on a turn. No driving to a shoulder bay. Approach, inspect documents and release or fine; the same vehicle continues its current route. Following traffic brakes, and a stopped car may block its lane/intersection. In a nearly stationary patrol car select/stop, then dismount to examine. The connected 3 x 3 road grid has 24 directed lanes, turns, signal phases and exclusive intersection reservations. Existing joystick, orbit camera, driving pedals, siren, cockpit and graphics settings retained.
 
-## Scope
-Arcade kinematic vehicle, not realistic suspension or crash physics. Road-envelope and vehicle overlap guards; AI brakes around patrol car. Original procedural city and car assets. No physical device FPS, touch or sound tests yet. Keep prior builds; changing debug signer may require uninstall/reinstall. See STATUS.md.
+## Limitations
+Single lane each direction; no pedestrians, lane changing, full siren priority or advanced crash physics yet. CI export and physical testing for v0.5.0 pending. Temporary signing may require reinstall.

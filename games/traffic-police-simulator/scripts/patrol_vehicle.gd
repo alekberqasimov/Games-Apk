@@ -28,7 +28,7 @@ func road_clear(pos: Vector3, angle: float) -> bool:
 			var point:=Vector2(pos.x,pos.z)+basis2[0]*float(x)+basis2[1]*float(z)
 			if absf(point.x)>92.0 or absf(point.y)>92.0:
 				return false
-			if absf(point.x)>9.25 and absf(point.y)>9.25:
+			if minf(absf(point.x),absf(absf(point.x)-84.0))>9.25 and minf(absf(point.y),absf(absf(point.y)-84.0))>9.25:
 				return false
 	return true
 

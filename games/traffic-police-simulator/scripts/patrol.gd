@@ -5,7 +5,6 @@ const EXTENT := 94.0
 const LANE := 3.25
 const GAP := 8.0
 const STOP_LINE := 8.5
-const BAY := 31.0
 const COLORS := [Color("#e1e4e5"), Color("#364e63"), Color("#b3654d"), Color("#a8b7b6"), Color("#cfac6b"), Color("#52595c")]
 var rng := RandomNumberGenerator.new()
 var cars: Array[Dictionary] = []
@@ -16,6 +15,11 @@ var camera: Camera3D
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
 const CityArt = preload("res://scripts/city_art.gd")
 const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
+const RoadNetwork = preload("res://scripts/road_network.gd")
+var roads: RoadNetwork=RoadNetwork.new()
+var traffic_signals: Array[Dictionary]=[]
+var route_transitions := 0
+var turning_transitions := 0
 var patrol_car: PatrolVehicle
 var driving := false
 var enter_button: Button
@@ -81,6 +85,7 @@ func _ready() -> void:
 	test_mode = "--smoke" in OS.get_cmdline_user_args()
 	preview_mode = "--visual-preview" in OS.get_cmdline_user_args()
 	art.prepare()
+	roads.prepare()
 	build_world()
 	build_officer()
 	build_traffic()
@@ -157,36 +162,43 @@ func build_world() -> void:
 	add_child(sun)
 	sun_light=sun
 	art.cube(self,Vector3(0,-0.21,0),Vector3(208,0.4,208),art.grass_mat)
-	art.cube(self,Vector3(0,0.01,0),Vector3(14,0.06,200),art.road_mat)
-	art.cube(self,Vector3(0,0.02,0),Vector3(200,0.06,14),art.road_mat)
-	for side in [-1,1]:
-		# Sidewalks must stop at crossings, not cut across the carriageway.
-		for half in [-1,1]:
-			art.cube(self,Vector3(side*8.5,0.07,half*54.0),Vector3(3,0.16,92),art.stone_mat)
-			art.cube(self,Vector3(half*54.0,0.08,side*8.5),Vector3(92,0.16,3),art.stone_mat)
-		for i in range(12,96,8):
-			box(self,Vector3(0,0.065,side*i),Vector3(0.14,0.018,3.6),Color("#e5d7ad"))
-			box(self,Vector3(side*i,0.075,0),Vector3(3.6,0.018,0.14),Color("#e5d7ad"))
-		for i in range(-6,7,2):
-			box(self,Vector3(i,0.09,side*7.1),Vector3(1.05,0.02,2.2),Color("#ebe8dc"))
-			box(self,Vector3(side*7.1,0.10,i),Vector3(2.2,0.02,1.05),Color("#ebe8dc"))
-		box(self,Vector3(3.3,0.09,side*9),Vector3(6.3,0.02,0.24),Color.WHITE)
-		box(self,Vector3(side*9,0.095,3.3),Vector3(0.24,0.02,6.3),Color.WHITE)
-	# Four marked shoulder bays, beyond the intersection.
-	for direction in range(4):
-		var bay := road_position(direction,BAY,5.65)
-		var outline := box(self,bay+Vector3(0,0.11,0),Vector3(2.5,0.02,12),Color("#587078"))
-		outline.rotation.y = heading(direction)
-		var lamp := Node3D.new()
-		lamp.position = road_position(direction,-10.5,8.4)
+	# The same grid drives rendering, path routing, minimap and player bounds.
+	for axis in [-84.0,0.0,84.0]:
+		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,188),art.road_mat)
+		art.cube(self,Vector3(0,0.02,axis),Vector3(188,0.06,14),art.road_mat)
+		for side in [-1,1]:
+			for seg in [-42.0,42.0]:
+				art.cube(self,Vector3(axis+side*8.15,0.07,seg),Vector3(2.25,0.16,64),art.stone_mat)
+				art.cube(self,Vector3(seg,0.08,axis+side*8.15),Vector3(64,0.16,2.25),art.stone_mat)
+		for seg in [-42.0,42.0]:
+			for k in range(-28,29,8):
+				box(self,Vector3(axis,0.065,seg+k),Vector3(0.14,0.018,3.6),Color("#e5d7ad"))
+				box(self,Vector3(seg+k,0.075,axis),Vector3(3.6,0.018,0.14),Color("#e5d7ad"))
+	# Mark and signal each actual inbound edge, including the perimeter.
+	for edge in roads.edges:
+		var d: int=edge["dir"]
+		var node_id: int=edge["to"]
+		var center: Vector3=roads.nodes[node_id]
+		var forward:=roads.direction_vector(d)
+		var right:=roads.right_vector(d)
+		var stop_pos:=center-forward*9.1+right*3.4
+		var stop_size:=Vector3(6.4,0.024,0.24) if d%2==0 else Vector3(0.24,0.024,6.4)
+		box(self,stop_pos+Vector3(0,0.09,0),stop_size,Color.WHITE)
+		for k in range(0,4):
+			var stripe:=center-forward*7.3+right*(0.8+float(k)*1.7)
+			var stripe_size:=Vector3(0.88,0.022,1.7) if d%2==0 else Vector3(1.7,0.022,0.88)
+			box(self,stripe+Vector3(0,0.08,0),stripe_size,Color("#ebe8dc"))
+		var lamp:=Node3D.new()
+		lamp.position=center-forward*10.5+right*8.4
 		add_child(lamp)
+		lamp.rotation.y=roads.heading(d)
 		cylinder(lamp,Vector3(0,1.8,0),0.09,3.6,Color("#586168"))
-		lamp.rotation.y=heading(direction)
 		box(lamp,Vector3(0,3.72,0),Vector3(0.53,1.10,0.36),Color("#253038"))
 		for level in [3.38,3.73,4.08]:
 			art.oval(lamp,Vector3(0,level,0.20),Vector3(0.28,0.28,0.10),art.material(Color("#232b2d"),0.35))
 		var lens:=art.oval(lamp,Vector3(0,3.73,0.25),Vector3(0.26,0.26,0.085),art.material(Color.RED,0.25,0.0,0.65))
-		signals.append(lens)
+		traffic_signals.append({"node":node_id,"dir":d,"lens":lens})
+
 	# Varied masonry blocks, inset facades, shop fronts and rooftop details.
 	for sx in [-1,1]:
 		for sz in [-1,1]:
@@ -283,132 +295,133 @@ func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ
 	art.make_vehicle(n,color,style,police,plate)
 	return n
 
-# Longitudinal coordinate increases for every stream. Direction 0 north,
-# 1 east, 2 south, 3 west. Lateral is positive to its own right.
-func road_position(direction: int, progress: float, lateral: float=LANE) -> Vector3:
-	match direction:
-		0: return Vector3(lateral,0,-progress)
-		1: return Vector3(progress,0,lateral)
-		2: return Vector3(-lateral,0,progress)
-		_: return Vector3(-progress,0,-lateral)
-
-func heading(direction: int) -> float:
-	return -direction*PI/2.0
-
+# Each car owns a directed edge or its reserved intersection connector.
 func build_traffic() -> void:
-	for d in range(4):
-		for i in range(5):
-			var color: Color=COLORS[(d*5+i)%COLORS.size()]
-			var plate: String="AZ %02d-%s-%03d"%[10+d,["AB","CD","EF","GH"][d],100+i*61]
-			var node := car_model(color,false,(d*5+i)%3,plate)
-			drive_obstacles.append(node)
-			var progress := -89.0+i*15.0
-			cars.append({"node":node,"id":d*5+i,"direction":d,"s":progress,"lateral":LANE,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"red":false,"entered":false,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate})
-			update_car(cars.back())
+	for edge in roads.edges:
+		var id: int=edge["id"]
+		var color: Color=COLORS[id%COLORS.size()]
+		var plate: String="AZ %02d-AB-%03d"%[10+id%4,100+id*31]
+		var node:=car_model(color,false,id%3,plate)
+		drive_obstacles.append(node)
+		cars.append({"node":node,"id":id,"edge":id,"next_edge":-1,"s":12.0+float((id*13)%28),"turning":false,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate,"hops":0,"turns":0})
+		update_car(cars.back())
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
 
+func car_pose(c: Dictionary,s: float) -> Dictionary:
+	if c["turning"]:
+		return roads.connector_pose(int(c["edge"]),int(c["next_edge"]),s)
+	return roads.edge_pose(int(c["edge"]),s)
+
 func update_car(c: Dictionary) -> void:
-	var node := c["node"] as Node3D
-	node.position=road_position(c["direction"],c["s"],c["lateral"])
-	node.rotation.y=heading(c["direction"])
+	var node:=c["node"] as Node3D
+	var pose:=car_pose(c,float(c["s"]))
+	node.position=pose["position"]
+	node.rotation.y=pose["yaw"]
 
-# Green for one axis, then all-red clearance before the other.
-func axis_green(d: int) -> bool:
-	var phase := fmod(clock,32.0)
-	return (d%2==0 and phase<11.0) or (d%2==1 and phase>=16.0 and phase<27.0)
-
-func crossing_clear(d: int) -> bool:
+func first_on_edge(id: int,exclude: int=-1) -> float:
+	var first:=float(roads.edges[id]["length"])+GAP
 	for other in cars:
-		if other["direction"]%2!=d%2 and other["s"]>-STOP_LINE+0.01 and other["s"]<STOP_LINE+2.5 and other["state"]!="parked":
+		if int(other["id"])!=exclude and not other["turning"] and int(other["edge"])==id:
+			first=minf(first,float(other["s"]))
+	return first
+
+func leader_limit(c: Dictionary) -> float:
+	var id: int=c["edge"]
+	var s: float=c["s"]
+	var end: float=roads.edges[id]["length"]
+	for other in cars:
+		if other["id"]!=c["id"] and not other["turning"] and other["edge"]==id and float(other["s"])>s:
+			end=minf(end,float(other["s"])-GAP)
+	return maxf(s,end)
+
+func pose_clear(c: Dictionary,s: float) -> bool:
+	var pose:=car_pose(c,s)
+	var pos: Vector3=pose["position"]
+	var angle: float=pose["yaw"]
+	if pos.distance_squared_to(patrol_car.position)<36.0 and patrol_car.overlaps(pos,angle,patrol_car):
+		return false
+	for other in cars:
+		if other["id"]==c["id"]:
+			continue
+		var node:=other["node"] as Node3D
+		if pos.distance_squared_to(node.position)<36.0 and patrol_car.overlaps(pos,angle,node):
 			return false
 	return true
 
-func patrol_traffic_limit(d: int, c: Dictionary) -> float:
-	# Project the parked/player car onto the current lane; brake before its footprint.
-	if not is_instance_valid(patrol_car):
-		return EXTENT+GAP
-	var forward:=road_position(d,1.0,0.0)
-	var lateral_axis:=road_position(d,0.0,1.0)
-	var along:=patrol_car.position.dot(forward)
-	var across:=patrol_car.position.dot(lateral_axis)
-	var axis:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
-	var right:=Vector3(cos(patrol_car.rotation.y),0,-sin(patrol_car.rotation.y))
-	var width:=absf(axis.dot(lateral_axis))*2.26+absf(right.dot(lateral_axis))*1.1
-	var length:=absf(axis.dot(forward))*2.26+absf(right.dot(forward))*1.1
-	if absf(across-float(c["lateral"]))<width+1.20 and along>float(c["s"])-0.1:
-		return along-length-2.35
-	return EXTENT+GAP
+func advance_car(c: Dictionary,dt: float) -> void:
+	if c["state"]=="parked":
+		c["speed"]=0.0
+		return
+	var edge: Dictionary=roads.edges[int(c["edge"])]
+	var s: float=c["s"]
+	var limit: float=c["desired"]
+	var end: float=edge["length"]
+	var junction: int=edge["to"]
+	var can_enter:=false
+	if c["turning"]:
+		end=float(roads.connectors[roads.connector_key(int(c["edge"]),int(c["next_edge"]))]["length"])
+		limit=minf(limit,7.5)
+	else:
+		if int(c["next_edge"])<0:
+			c["next_edge"]=roads.route_next(int(c["edge"]),rng.randi_range(0,1000000))
+		can_enter=roads.free(junction) and roads.green(junction,int(edge["dir"]),clock) and first_on_edge(int(c["next_edge"]))>=GAP+1.0
+	var stop_at:=end if c["turning"] else leader_limit(c)
+	# Slow down near the junction whether proceeding or waiting.
+	if not c["turning"] and end-s<12.0:
+		limit=minf(limit,8.0)
+	var target:=minf(limit,sqrt(maxf(0.0,2.0*5.0*(stop_at-s))))
+	c["speed"]=move_toward(float(c["speed"]),target,(6.5 if target<float(c["speed"]) else 2.8)*dt)
+	var candidate:=minf(s+float(c["speed"])*dt,stop_at)
+	if candidate>s+0.00001 and pose_clear(c,candidate):
+		c["s"]=candidate
+	else:
+		c["speed"]=0.0
+	if float(c["s"])>=stop_at-0.001 and stop_at<end-0.005:
+		c["speed"]=0.0
+	c["peak"]=maxf(float(c["peak"]),float(c["speed"])*3.6)
+	if float(c["s"])>=end-0.015:
+		# Exact endpoints are shared. No wrap or teleport to another road.
+		c["s"]=end
+		if c["turning"]:
+			if first_on_edge(int(c["next_edge"]))>=GAP:
+				roads.release(junction,int(c["id"]))
+				var next: Dictionary=roads.edges[int(c["next_edge"])]
+				if next["dir"]!=edge["dir"]:
+					turning_transitions+=1
+					c["turns"]=int(c["turns"])+1
+				route_transitions+=1
+				c["hops"]=int(c["hops"])+1
+				c["edge"]=c["next_edge"]
+				c["next_edge"]=-1
+				c["s"]=0.0
+				c["turning"]=false
+			else:
+				c["speed"]=0.0
+		elif can_enter and roads.free(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
+			roads.reserve(junction,int(c["id"]))
+			c["turning"]=true
+			c["s"]=0.0
+		else:
+			c["speed"]=0.0
+	update_car(c)
 
 func advance_traffic(dt: float) -> void:
 	clock+=dt
-	for d in range(4):
-		var stream: Array[Dictionary]=[]
-		for c in cars:
-			if c["direction"]==d:
-				stream.append(c)
-		stream.sort_custom(func(a: Dictionary,b: Dictionary)->bool: return a["s"]>b["s"])
-		var leader := EXTENT+GAP
-		for c in stream:
-			if c["state"]=="parked":
-				continue
-			if c["state"]=="merge":
-				var safe := true
-				for o in stream:
-					if o["id"]!=c["id"] and o["state"]!="parked" and absf(o["s"]-c["s"])<GAP+3.0:
-						safe=false
-				if not safe:
-					continue
-				c["lateral"]=move_toward(c["lateral"],LANE,1.2*dt)
-				update_car(c)
-				if absf(c["lateral"]-LANE)>0.01:
-					continue
-				c["state"]="drive"
-			var s: float=c["s"]
-			var limit: float=c["desired"]
-			var stop_at := leader-GAP
-			stop_at=minf(stop_at,patrol_traffic_limit(d,c))
-			if s<=-STOP_LINE and (not axis_green(d) or not crossing_clear(d)):
-				stop_at=minf(stop_at,-STOP_LINE)
-			if c["state"]=="pulling":
-				stop_at=minf(stop_at,BAY)
-				limit=minf(limit,8.0)
-				if s>18.0:
-					c["lateral"]=move_toward(c["lateral"],5.65,1.6*dt)
-			var braking:=sqrt(maxf(0.0,2.0*5.0*(stop_at-s)))
-			var target:=minf(limit,braking)
-			c["speed"]=move_toward(c["speed"],target,(4.8 if target<c["speed"] else 2.5)*dt)
-			c["s"]=minf(s+c["speed"]*dt,maxf(s,stop_at))
-			if c["s"]>=stop_at-0.001:
-				c["speed"]=0.0
-			c["peak"]=maxf(c["peak"],c["speed"]*3.6)
-			if s<=-STOP_LINE and c["s"]>-STOP_LINE:
-				c["entered"]=true
-			if c["state"]=="pulling" and c["s"]>=BAY-0.12 and c["speed"]<0.6:
-				c["s"]=BAY
-				c["speed"]=0.0
-				c["state"]="parked"
-				c["lateral"]=5.65
-				notice="Машина остановилась. Подойдите к ней и запросите документы."
-			if c["s"]>=EXTENT-0.01:
-				var clear_start:=true
-				for o in stream:
-					if o["id"]!=c["id"] and o["s"]<(-EXTENT+GAP):
-						clear_start=false
-				if clear_start:
-					c["s"]=-EXTENT
-					c["speed"]=0.0
-					c["peak"]=0.0
-					c["entered"]=false
-					c["state"]="drive"
-					c["lateral"]=LANE
-				else:
-					c["speed"]=0.0
-			if c["state"]!="parked":
-				leader=c["s"] if c["s"]>=s else s
-			update_car(c)
-	for d in range(4):
-		signals[d].material_override=art.material(Color("#6cdb96") if axis_green(d) else Color("#e45445"),0.25,0.0,0.75)
+	# Finish reserved crossings first, then process each lane front-to-back.
+	var ordered: Array[Dictionary]=[]
+	ordered.assign(cars)
+	ordered.sort_custom(func(a: Dictionary,b: Dictionary)->bool:
+		if a["turning"]!=b["turning"]:
+			return bool(a["turning"])
+		if a["edge"]==b["edge"]:
+			return float(a["s"])>float(b["s"])
+		return int(a["edge"])<int(b["edge"]))
+	for car in ordered:
+		advance_car(car,dt)
+	for item in traffic_signals:
+		var lens:=item["lens"] as MeshInstance3D
+		lens.material_override=art.material(Color("#6cdb96") if roads.green(int(item["node"]),int(item["dir"]),clock) else Color("#e45445"),0.25,0.0,0.75)
 
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
@@ -558,7 +571,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func walkable(pos: Vector3) -> bool:
-	return (absf(pos.x)<10.0 or absf(pos.z)<10.0) and absf(pos.x)<=90.0 and absf(pos.z)<=90.0
+	return (RoadNetwork.road_distance(pos.x)<10.0 or RoadNetwork.road_distance(pos.z)<10.0) and absf(pos.x)<=92.0 and absf(pos.z)<=92.0
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
 	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
@@ -646,7 +659,7 @@ func enter_exit_vehicle() -> void:
 		notice="Газ и задний ход справа. Руль слева. Тормоз перед выходом."
 	first_person=false
 	pitch=0.33
-	clear_touches()
+	layout_hud()
 	update_camera(1.0)
 	update_hud()
 
@@ -699,7 +712,7 @@ func update_vehicle_camera(dt: float) -> void:
 func camera_clear(pos: Vector3) -> bool:
 	# Procedural building footprints start 13.5 m from the road center.
 	# Conservative camera corridor avoids clipping through those facades.
-	return pos.y>0.45 and (absf(pos.x)<12.5 or absf(pos.z)<12.5)
+	return pos.y>0.45 and (RoadNetwork.road_distance(pos.x)<9.25 or RoadNetwork.road_distance(pos.z)<9.25)
 
 func update_camera(dt: float) -> void:
 	if driving:
@@ -731,7 +744,7 @@ func closest() -> int:
 	var distance := 27.0
 	for i in range(cars.size()):
 		var c:=cars[i]
-		if c["state"]!="drive" or c["s"]>20.0:
+		if c["state"]!="drive":
 			continue
 		var n:=c["node"] as Node3D
 		var d:=officer.position.distance_to(n.position)
@@ -749,18 +762,25 @@ func pick_target() -> void:
 	update_hud()
 
 func request_stop() -> void:
-	if stopped_car>=0: return
-	if selected<0: selected=closest()
-	if selected<0: return
+	if stopped_car>=0:
+		return
+	if selected<0:
+		selected=closest()
+	if selected<0:
+		return
 	var c:=cars[selected]
-	if officer.position.distance_to((c["node"] as Node3D).position)>27.0 or c["s"]>20.0:
+	var node:=c["node"] as Node3D
+	if officer.position.distance_to(node.position)>27.0 or c["state"]!="drive":
 		selected=-1
 		notice="Машина слишком далеко. Выберите другую."
 		return
-	c["state"]="pulling"
+	# User acceptance requirement: stop now at the existing lane position.
+	# No bay target, teleport, lane change or delayed pull-over.
+	c["state"]="parked"
+	c["speed"]=0.0
 	stopped_car=selected
 	examined=false
-	notice="Подан сигнал. Водитель едет к обозначенному карману."
+	notice="Машина остановлена. Подойдите и запросите документы."
 	update_hud()
 
 func can_examine() -> bool:
@@ -786,8 +806,8 @@ func conclude(issue: bool) -> void:
 	score+=10 if correct else -15
 	cases+=1
 	notice="Решение верное: +10." if correct else "Ошибка: -15. Проверяйте доказательства."
-	# Keep car in the shoulder until the nearest main-lane gap is safe.
-	c["state"]="merge"
+	# Resume the same edge/connector and retain its reservation if needed.
+	c["state"]="drive"
 	c["speed"]=0.0
 	stopped_car=-1
 	selected=-1
@@ -908,7 +928,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(sprint_button,Rect2(w-401,h-87,133,65))
 	place_control(target_button,Rect2(w-256,h-226,240,62))
-	place_control(stop_button,Rect2(w-256,h-155,240,62))
+	place_control(stop_button,Rect2(w-256,h-297 if driving else h-155,240,62))
 	place_control(doc_button,Rect2(w-256,h-155,240,62))
 	place_control(fine_button,Rect2(w-256,h-87,116,65))
 	place_control(release_button,Rect2(w-135,h-87,119,65))
@@ -960,8 +980,8 @@ func update_hud() -> void:
 		status.text="ПАТРУЛЬ • %03d км/ч  |  %s  |  Очки %d"%[roundi(absf(patrol_car.speed)*3.6),"R" if patrol_car.speed<-0.05 else "D",score]
 		if idx<0:
 			evidence.text="Лимит 50 км/ч  |  Контакты: %d  |  %s"%[collision_count,"Маячки включены" if patrol_car.siren_on else "Сирена выключена"]
-		target_button.visible=false
-		stop_button.visible=false
+		target_button.visible=stopped_car<0 and absf(patrol_car.speed)<0.45
+		stop_button.visible=target_button.visible
 		doc_button.visible=false
 		fine_button.visible=false
 		release_button.visible=false
@@ -984,58 +1004,66 @@ func update_hud() -> void:
 	overlay.queue_redraw()
 
 func smoke_test() -> void:
-	var initial_positions: Array[float] = []
-	for c in cars:
-		initial_positions.append(float(c["s"]))
-	var moved: Dictionary = {}
-	var checks:=0
-	for k in range(2400):
+	var checks:=roads.validate()
+	# Run five minutes of the actual connected network.
+	for k in range(6000):
 		advance_traffic(0.05)
+		var owned: Dictionary={}
 		for c in cars:
-			assert(is_finite(c["s"]))
-			assert(c["speed"]>=0.0 and c["speed"]<22.0)
+			assert(is_finite(float(c["s"])) and float(c["speed"])>=0.0 and float(c["speed"])<22.0)
+			var pose:=car_pose(c,float(c["s"]))
+			assert((pose["position"] as Vector3).distance_to((c["node"] as Node3D).position)<0.02)
 			checks+=2
-			if absf(float(c["s"])-initial_positions[int(c["id"])])>1.0:
-				moved[int(c["direction"])]=true
-		var on_ns := false
-		var on_ew := false
-		for c in cars:
-			if c["s"]>-STOP_LINE+0.01 and c["s"]<STOP_LINE+2.5:
-				if int(c["direction"])%2==0:
-					on_ns=true
-				else:
-					on_ew=true
-		assert(not (on_ns and on_ew),"Crossing conflict")
+			if c["turning"]:
+				var junction: int=roads.edges[int(c["edge"])]["to"]
+				assert(not owned.has(junction))
+				assert(int(roads.owners.get(junction,-1))==int(c["id"]))
+				owned[junction]=true
+				checks+=2
+		assert(owned.size()==roads.owners.size())
 		checks+=1
-	assert(cars.size()==20)
-	assert(moved.size()==4,"All directions must advance")
-	# Isolate a test driver upstream of the inspection bay.
-	var c: Dictionary = cars[0]
-	c["s"]=18.0
-	c["speed"]=5.0
-	c["state"]="drive"
-	c["lateral"]=LANE
+	assert(cars.size()==24)
+	assert(route_transitions>100 and turning_transitions>40)
+	var moved:=0
+	for c in cars:
+		if int(c["hops"])>=2:
+			moved+=1
+	assert(moved>=20,"Traffic must keep moving across linked streets")
+	checks+=3
+	print("NETWORK_SMOKE_OK transitions=",route_transitions," turns=",turning_transitions," moving=",moved)
+	# Test the actual signal, hold and resume without moving the selected car.
+	var chosen:=0
+	for i in range(cars.size()):
+		if float(cars[i]["speed"])>1.0:
+			chosen=i
+			break
+	var c:=cars[chosen]
+	var n:=c["node"] as Node3D
+	var original_pos:=n.position
+	var original_s: float=c["s"]
+	var original_edge: int=c["edge"]
+	var original_turning: bool=c["turning"]
+	var original_peak: float=c["peak"]
+	officer.position=original_pos+Vector3(2,0.16,0)
+	selected=chosen
 	c["license"]=false
-	update_car(c)
-	officer.position=(c["node"] as Node3D).position+Vector3(4,0,0)
-	selected=0
 	request_stop()
-	assert(stopped_car==0 and c["state"]=="pulling")
-	# Test the inspection decision independently of traffic queue timing.
-	c["s"]=BAY
-	c["lateral"]=5.65
-	c["speed"]=0.0
-	c["state"]="parked"
-	update_car(c)
-	officer.position=(c["node"] as Node3D).position+Vector3(2,0,0)
+	assert(stopped_car==chosen and c["state"]=="parked" and float(c["speed"])==0.0)
+	assert(n.position==original_pos and c["s"]==original_s and c["edge"]==original_edge and c["turning"]==original_turning)
+	for k in range(40):
+		advance_traffic(0.05)
+		assert(n.position==original_pos and c["s"]==original_s)
+		checks+=1
+	assert(float(c["peak"])==original_peak)
 	assert(can_examine())
 	inspect_documents()
 	assert(examined)
-	var before := score
+	var before:=score
 	conclude(true)
 	assert(score==before+10 and cases==1 and stopped_car==-1)
-	assert(c["state"]=="merge")
-	checks+=5
+	assert(c["state"]=="drive" and c["edge"]==original_edge)
+	checks+=7
+	print("IMMEDIATE_STOP_SMOKE_OK")
 	checks+=controls_smoke()
 	checks+=visual_smoke()
 	checks+=vehicle_smoke()

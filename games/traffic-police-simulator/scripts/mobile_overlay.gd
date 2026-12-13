@@ -29,9 +29,13 @@ func _draw() -> void:
 	draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
 	draw_rect(map_rect,Color("#172c35d9"))
 	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
-	var center:=map_rect.get_center()
-	draw_rect(Rect2(center.x-5.0,map_rect.position.y+5.0,10.0,map_rect.size.y-10.0),Color("#86969c"))
-	draw_rect(Rect2(map_rect.position.x+5.0,center.y-5.0,map_rect.size.x-10.0,10.0),Color("#86969c"))
+	for axis in [-84.0,0.0,84.0]:
+		var a:=map_point(Vector2(axis,-84.0))
+		var b:=map_point(Vector2(axis,84.0))
+		draw_line(a,b,Color("#86969c"),7.0,true)
+		a=map_point(Vector2(-84.0,axis))
+		b=map_point(Vector2(84.0,axis))
+		draw_line(a,b,Color("#86969c"),7.0,true)
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
 	if target_visible:

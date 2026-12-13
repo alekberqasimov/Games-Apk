@@ -1,9 +1,7 @@
 # Roadmap
-- 0.1.0 First Patrol — published.
-- 0.2.0 Controls & Camera — published.
-- 0.3.0 Visual Upgrade — published, real Godot previews.
-- 0.4.0 Patrol Vehicle — driving, pedals, siren, cockpit, road/vehicle guards; CI pending.
-- 0.5.0 Connected City Traffic — turning, lane routing, right-of-way.
+- 0.1.0–0.4.0 — published; owner accepted v0.4.0 on phone.
+- 0.5.0 Connected City Traffic — 9-junction road graph, turns, immediate stop, lane following and intersection reservation. Candidate.
+- 0.5.x — pedestrian crossings, additional lanes, lane changing, priority response, congestion refinements after device acceptance.
 - 0.6.0 Documents and tablet.
 - 0.7.0 Dispatch, accidents and pursuits.
 - 0.8.0 Career.
