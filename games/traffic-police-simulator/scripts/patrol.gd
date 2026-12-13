@@ -53,6 +53,13 @@ var red_events := 0
 var yield_events := 0
 var warnings_total := 0
 var tablet_warning: Button
+const TABLET_TABS := ["Осмотр","База ДПС","Штрафы","История авто"]
+const CATALOG_PAGE_SIZE := 12
+var tablet_tab := 0
+var catalog_page := 0
+var tablet_tab_buttons: Array[Button]=[]
+var catalog_prev: Button
+var catalog_next: Button
 var tablet_open := false
 var checked_groups: Dictionary={}
 var charges: Array[String]=[]
@@ -1029,6 +1036,8 @@ func inspect_documents() -> void:
 		return
 	tablet_open=true
 	history_open=false
+	tablet_tab=0
+	catalog_page=0
 	clear_touches()
 	update_hud()
 
@@ -1486,6 +1495,7 @@ func smoke_test() -> void:
 	checks+=living_smoke()
 	checks+=pursuit_smoke()
 	checks+=dispatch_smoke()
+	checks+=tablet_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1659,6 +1669,23 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("05_tablet.png"))!=OK:
 		get_tree().quit(7)
 		return
+	set_tablet_tab(1)
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("08_database.png"))!=OK:
+		get_tree().quit(11)
+		return
+	set_tablet_tab(2)
+	change_catalog_page(1)
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("09_catalog.png"))!=OK:
+		get_tree().quit(12)
+		return
 	close_tablet()
 	# Capture a crossing from the actual live city, not a mock-up.
 	for k in range(100):
@@ -1792,6 +1819,14 @@ func build_tablet() -> void:
 	ui.add_child(tablet_panel)
 	tablet_title=label_at("СЛУЖЕБНЫЙ ПЛАНШЕТ",Rect2(0,0,1000,44),25)
 	tablet_result=label_at("",Rect2(0,0,1000,120),19)
+	tablet_result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	tablet_result.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	tablet_result.add_theme_constant_override("line_spacing",6)
+	for i in range(TABLET_TABS.size()):
+		var tab:=i
+		tablet_tab_buttons.append(tablet_button(TABLET_TABS[i],func(): set_tablet_tab(tab)))
+	catalog_prev=tablet_button("Назад",func(): change_catalog_page(-1))
+	catalog_next=tablet_button("Далее",func(): change_catalog_page(1))
 	tablet_sum=label_at("",Rect2(0,0,1000,46),20)
 	for i in range(Rulebook.GROUPS.size()):
 		var group:=i
@@ -1816,15 +1851,22 @@ func layout_tablet(size: Vector2) -> void:
 	var y:=(size.y-h)*0.5
 	place_control(tablet_panel,Rect2(x,y,w,h))
 	place_control(tablet_title,Rect2(x+18,y+10,w-36,36))
-	var column:=(w-52.0)/float(check_buttons.size())
+	var tw:=(w-60.0)/4.0
+	for i in range(tablet_tab_buttons.size()):
+		place_control(tablet_tab_buttons[i],Rect2(x+18+float(i)*(tw+8.0),y+54,tw,48))
+	var cw_check:=(w-60.0)/4.0
 	for i in range(check_buttons.size()):
-		place_control(check_buttons[i],Rect2(x+18+i*(column+4.0),y+54,column,52))
-	place_control(tablet_result,Rect2(x+20,y+114,w-40,144))
-	place_control(history_patrol_tab,Rect2(x+18,y+54,220,52))
-	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,52))
+		place_control(check_buttons[i],Rect2(x+18+float(i%4)*(cw_check+8.0),y+114,cw_check,48))
+	place_control(check_buttons[4],Rect2(x+18,y+114,280,48))
+	place_control(catalog_prev,Rect2(x+18,y+114,156,48))
+	place_control(catalog_next,Rect2(x+w-174,y+114,156,48))
+	place_control(tablet_result,Rect2(x+20,y+174,w-40,304))
+	place_control(history_patrol_tab,Rect2(x+18,y+54,220,48))
+	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,48))
 	var cw:=(w-60.0)/3.0
 	for i in range(charge_buttons.size()):
-		place_control(charge_buttons[i],Rect2(x+18+float(i%3)*(cw+12),y+266+floori(float(i)/3.0)*52.0,cw,45))
+		var slot:=posmod(i,CATALOG_PAGE_SIZE)
+		place_control(charge_buttons[i],Rect2(x+18+float(slot%3)*(cw+12),y+224+floori(float(slot)/3.0)*61.0,cw,52))
 	place_control(tablet_sum,Rect2(x+18,y+485,w-36,40))
 	place_control(tablet_issue,Rect2(x+18,y+h-128,cw,49))
 	place_control(tablet_release,Rect2(x+18+cw+12,y+h-128,cw,49))
@@ -1832,6 +1874,43 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_detain,Rect2(x+18,y+h-68,cw,49))
 	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
+
+func set_tablet_tab(index: int) -> void:
+	if not tablet_open or index<0 or index>=TABLET_TABS.size():
+		return
+	tablet_tab=index
+	refresh_tablet()
+
+func catalog_pages() -> int:
+	return ceili(float(Rulebook.CATALOG.size())/float(CATALOG_PAGE_SIZE))
+
+func change_catalog_page(delta: int) -> void:
+	if tablet_open and tablet_tab==2:
+		catalog_page=clampi(catalog_page+delta,0,catalog_pages()-1)
+		refresh_tablet()
+
+func vehicle_history(c: Dictionary) -> String:
+	if not checked_groups.has(4):
+		return "Сначала выполните запрос во вкладке «База ДПС»."
+	var lines: Array[String]=[]
+	lines.append("Ранее начисленная задолженность в базе: %d AZN (не новый штраф)."%int(c.get("old_debt",0)))
+	lines.append("Последние протоколы по номеру %s в этой игре:"%c["plate"])
+	var count:=0
+	for i in range(protocols.size()-1,-1,-1):
+		var row: Dictionary=protocols[i]
+		if String(row.get("plate",""))!=String(c["plate"]):
+			continue
+		var labels: Array[String]=[]
+		for id in row.get("charges",[]):
+			labels.append(Rulebook.title_for(String(id)))
+		var description: String=", ".join(labels) if not labels.is_empty() else "без начислений"
+		lines.append("№%d · %d AZN · %s"%[row["number"],row["amount"],description])
+		count+=1
+		if count>=4:
+			break
+	if count==0:
+		lines.append("Предыдущих оформленных протоколов по этому номеру нет.")
+	return "\n".join(lines)
 
 
 func refresh_tablet() -> void:
@@ -1865,22 +1944,42 @@ func refresh_tablet() -> void:
 	if stopped_car<0:
 		return
 	var c:=cars[stopped_car]
-	tablet_title.text="ПРОВЕРКА  %s  ·  %d / %d"%[c["plate"],checked_groups.size(),Rulebook.GROUPS.size()]
-	var results: Array[String]=[]
-	for i in range(check_buttons.size()):
-		var b:=check_buttons[i]
-		b.visible=true
-		b.disabled=not can_examine()
-		var done:=checked_groups.has(i)
-		b.text=String(Rulebook.GROUPS[i])+("  ✓" if done else "  →")
-		results.append(Rulebook.group_result(c,i) if done else String(Rulebook.GROUPS[i])+": не проверено")
-	tablet_result.text="\n".join(results)
+	tablet_title.text="%s · %s · Проверено %d / %d"%[TABLET_TABS[tablet_tab],c["plate"],checked_groups.size(),Rulebook.GROUPS.size()]
+	for i in range(tablet_tab_buttons.size()):
+		var tab_button:=tablet_tab_buttons[i]
+		tab_button.visible=true
+		tab_button.disabled=i==tablet_tab
+	if tablet_tab==0:
+		var results: Array[String]=[]
+		for i in range(4):
+			var b:=check_buttons[i]
+			b.visible=true
+			b.disabled=not can_examine()
+			var done:=checked_groups.has(i)
+			b.text=String(Rulebook.GROUPS[i])+("  ✓" if done else "  →")
+			results.append(Rulebook.group_result(c,i) if done else String(Rulebook.GROUPS[i])+": не проверено")
+		results.append("База ДПС: "+("запрос выполнен" if checked_groups.has(4) else "перейдите во вкладку базы"))
+		tablet_result.text="\n".join(results)
+	elif tablet_tab==1:
+		var query:=check_buttons[4]
+		query.visible=true
+		query.disabled=not can_examine()
+		query.text="Обновить запрос" if checked_groups.has(4) else "Проверить по базе"
+		tablet_result.text=PoliceRecords.result_text(c) if checked_groups.has(4) else "Введите запрос по выбранному номеру %s.\nЛокальная вымышленная база, без реальных персональных данных."%c["plate"]
+	elif tablet_tab==2:
+		catalog_prev.visible=true
+		catalog_next.visible=true
+		catalog_prev.disabled=catalog_page<=0
+		catalog_next.disabled=catalog_page>=catalog_pages()-1
+		tablet_result.text="Каталог %d / %d · Выберите подтверждённые нарушения. Недоступные позиции требуют проверки."%[catalog_page+1,catalog_pages()]
+	else:
+		tablet_result.text=vehicle_history(c)
 	var total:=0
 	for i in range(charge_buttons.size()):
 		var rule: Dictionary=Rulebook.CATALOG[i]
 		var id: String=rule["id"]
 		var b:=charge_buttons[i]
-		b.visible=true
+		b.visible=tablet_tab==2 and floori(float(i)/float(CATALOG_PAGE_SIZE))==catalog_page
 		var checked:=checked_groups.has(int(rule["group"]))
 		b.disabled=not checked or not can_examine()
 		var chosen:=charges.has(id)
@@ -1889,7 +1988,7 @@ func refresh_tablet() -> void:
 		b.text=("✓ " if chosen else "□ ")+String(rule["label"])+"  "+(str(price)+" AZN" if checked else "—")
 		if chosen:
 			total+=price
-	tablet_sum.text="Выбрано: %d AZN   |   Тарифы вымышленные, только для игры."%total
+	tablet_sum.text="Выбрано: %d · Сумма: %d AZN · Тарифы вымышленные, только для игры."%[charges.size(),total]
 	tablet_issue.visible=true
 	tablet_issue.disabled=not examined or charges.is_empty() or not can_examine()
 	tablet_release.visible=true
@@ -1907,7 +2006,7 @@ func refresh_tablet() -> void:
 	tablet_tow.disabled=not examined or not can_examine() or mandatory or not PoliceRecords.tow_allowed(c)
 
 func fine_smoke() -> int:
-	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"peak":48.0}
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"license_expired":false,"wrong_category":false,"plate_unreadable":false,"tires_worn":false,"tint_illegal":false,"kit_missing":false,"brake_fault":false,"overload":false,"peak":48.0}
 	var none: Array[String]=[]
 	var good:=Rulebook.evaluate(clean,none)
 	assert(good["correct"] and good["total"]==0)
@@ -1957,7 +2056,7 @@ func fine_smoke() -> int:
 	return 14
 
 func living_smoke() -> int:
-	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"peak":48.0}
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"license_expired":false,"wrong_category":false,"plate_unreadable":false,"tires_worn":false,"tint_illegal":false,"kit_missing":false,"brake_fault":false,"overload":false,"peak":48.0}
 	var red: Dictionary=clean.duplicate(true)
 	record_signal_entry(red,4,false)
 	assert(red["red_light"] and red["red_junction"]==4)
@@ -2369,3 +2468,60 @@ func dispatch_smoke() -> int:
 	close_tablet()
 	print("DISPATCH_SMOKE_OK completed=",dispatch_done," bonus=",dispatch_bonus," history=",dispatch_log.size())
 	return 51
+
+func tablet_smoke() -> int:
+	assert(Rulebook.CATALOG.size()==20 and catalog_pages()==2)
+	var checked_ids: Dictionary={}
+	for rule in Rulebook.CATALOG:
+		assert(not checked_ids.has(rule["id"]) and int(rule["amount"])>0)
+		checked_ids[rule["id"]]=true
+	var probe: Dictionary={"license":false,"suspended":true,"license_expired":true,"wrong_category":true}
+	var ids:=Rulebook.actual(probe)
+	assert(ids.size()==1 and ids.has("suspended"))
+	probe["suspended"]=false
+	assert(Rulebook.actual(probe)==["license"])
+	probe["license"]=true
+	assert(Rulebook.actual(probe)==["license_expired"])
+	probe["license_expired"]=false
+	assert(Rulebook.actual(probe)==["wrong_category"])
+	var index:=-1
+	for i in range(cars.size()):
+		if cars[i]["state"]=="drive":
+			index=i
+			break
+	assert(index>=0)
+	var c: Dictionary=cars[index]
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"license_expired":false,"wrong_category":false,"plate_unreadable":true,"tires_worn":false,"tint_illegal":false,"kit_missing":false,"brake_fault":true,"overload":false,"peak":48.0,"old_debt":80}
+	c.merge(clean,true)
+	park_target(index)
+	officer.position=(c["node"] as Node3D).position+Vector3(2,0.16,0)
+	inspect_documents()
+	assert(tablet_tab==0 and not examined)
+	set_tablet_tab(1)
+	assert(not tablet_result.text.contains("80 AZN"))
+	run_check(4)
+	assert(tablet_result.text.contains("80 AZN") and checked_groups.has(4))
+	set_tablet_tab(3)
+	assert(tablet_result.text.contains("80 AZN"))
+	set_tablet_tab(2)
+	assert(charge_buttons[0].visible and charge_buttons[11].visible and not charge_buttons[12].visible)
+	change_catalog_page(1)
+	assert(not charge_buttons[11].visible and charge_buttons[12].visible and charge_buttons[19].visible)
+	assert(charge_buttons[14].disabled)
+	toggle_charge(14)
+	assert(charges.is_empty())
+	run_check(2)
+	toggle_charge(14)
+	toggle_charge(18)
+	assert(charges.has("plate_unreadable") and charges.has("brake_fault"))
+	assert(tablet_sum.text.contains("140 AZN"))
+	change_catalog_page(-1)
+	assert(charges.size()==2)
+	for group in [0,1,3]:
+		run_check(group)
+	assert(examined and not tablet_issue.disabled)
+	var before:=fine_total
+	conclude(true)
+	assert(fine_total==before+140 and protocols.back()["correct"])
+	print("TABLET_SMOKE_OK categories=",Rulebook.CATALOG.size()," pages=",catalog_pages()," selected_total=140 prior_debt=80")
+	return 45

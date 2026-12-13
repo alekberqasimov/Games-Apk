@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.8.0 candidate
+## 0.8.1 candidate
+Four-tab tablet, expanded fictional database, 20 citations, exclusive licence status, paginated catalogue, plate history, prior debt separated, regressions and previews.
+
+## 0.8.0 verified published
 Periodic/manual dispatch, staged collision and breakdown, assistance, actual incident locations/props, timer, classification, virtual service, separate bonuses and saved call history, native smoke and preview.
 
 ## 0.7.0 verified published

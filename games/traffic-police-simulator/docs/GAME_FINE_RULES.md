@@ -20,3 +20,18 @@ Red-light evidence originates in actual simulated connector admission; speed ori
 
 ## v0.7.0 game rules
 Refusal to stop: 120 fictional AZN. Fifth database check; suspended licence uses existing licence citation. Wanted/stolen/refusal require detention in this game. Detention includes virtual impound; separate tow option is allowed for selected unsafe/unregistered vehicles. Past fine balance is informational, not newly charged. Correct detention +15. This is fictional gameplay, not legal guidance.
+
+## v0.8.1 expanded fictional tariff
+| Citation | AZN |
+|---|---:|
+| Expired licence | 70 |
+| Incorrect licence category | 100 |
+| Suspended licence | 150 |
+| Unreadable plate | 40 |
+| Worn tyres | 50 |
+| Out-of-spec window tint | 50 |
+| Missing emergency kit | 20 |
+| Brake fault | 100 |
+| Overloaded car | 80 |
+
+Licence statuses mutually exclusive: suspension > missing > expired > incorrect category. All are simulated game attributes. The four tablet tabs preserve selections across the 12-item catalogue pages. The database requires a query; old debt is displayed separately, never added to the new fine. Plate history is drawn from saved local protocols. Warnings allowed for selected minor categories only. No real-world database, personal data, or official legal tariff.
