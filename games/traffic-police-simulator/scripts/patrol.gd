@@ -16,6 +16,24 @@ const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
 const CityArt = preload("res://scripts/city_art.gd")
 const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
+const Rulebook = preload("res://scripts/rulebook.gd")
+var tablet_open := false
+var checked_groups: Dictionary={}
+var charges: Array[String]=[]
+var fine_total := 0
+var protocols: Array[Dictionary]=[]
+var tablet_panel: ColorRect
+var tablet_title: Label
+var tablet_result: Label
+var tablet_sum: Label
+var tablet_buttons: Array[Button]=[]
+var check_buttons: Array[Button]=[]
+var charge_buttons: Array[Button]=[]
+var tablet_issue: Button
+var tablet_release: Button
+var tablet_close: Button
+var history_button: Button
+var history_open := false
 var roads: RoadNetwork=RoadNetwork.new()
 var traffic_signals: Array[Dictionary]=[]
 var route_transitions := 0
@@ -304,6 +322,7 @@ func build_traffic() -> void:
 		var node:=car_model(color,false,id%3,plate)
 		drive_obstacles.append(node)
 		cars.append({"node":node,"id":id,"edge":id,"next_edge":-1,"s":12.0+float((id*13)%28),"turning":false,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate,"hops":0,"turns":0})
+		cars.back().merge(Rulebook.profile(id),true)
 		update_car(cars.back())
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
@@ -365,7 +384,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	else:
 		if int(c["next_edge"])<0:
 			c["next_edge"]=roads.route_next(int(c["edge"]),rng.randi_range(0,1000000))
-		can_enter=roads.free(junction) and roads.green(junction,int(edge["dir"]),clock) and first_on_edge(int(c["next_edge"]))>=GAP+1.0
+		can_enter=roads.junction_available(junction) and roads.green(junction,int(edge["dir"]),clock) and first_on_edge(int(c["next_edge"]))>=GAP+1.0
 	var stop_at:=end if c["turning"] else leader_limit(c)
 	# Slow down near the junction whether proceeding or waiting.
 	if not c["turning"] and end-s<12.0:
@@ -398,7 +417,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 				c["turning"]=false
 			else:
 				c["speed"]=0.0
-		elif can_enter and roads.free(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
+		elif can_enter and roads.junction_available(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
 			roads.reserve(junction,int(c["id"]))
 			c["turning"]=true
 			c["s"]=0.0
@@ -470,7 +489,8 @@ func _notification(what: int) -> void:
 		clear_touches()
 
 func hit_button(pos: Vector2) -> Button:
-	for b in action_buttons:
+	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
+	for b in candidates:
 		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
 			return b
 	return null
@@ -493,6 +513,8 @@ func touch_begin(id: int, pos: Vector2) -> void:
 		action_touches[id]=b
 		if not b.disabled and b.has_meta("hold_key"):
 			held[String(b.get_meta("hold_key"))]=true
+		return
+	if tablet_open or history_open:
 		return
 	if pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
 		joy_id=id
@@ -606,6 +628,10 @@ func _physics_process(dt: float) -> void:
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
 	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
+	if tablet_open or history_open:
+		advance_traffic(dt)
+		patrol_car.update_lights(dt)
+		return
 	if driving:
 		var throttle: float=-input.y
 		if held.get("gas",false):
@@ -780,6 +806,8 @@ func request_stop() -> void:
 	c["speed"]=0.0
 	stopped_car=selected
 	examined=false
+	checked_groups.clear()
+	charges.clear()
 	notice="Машина остановлена. Подойдите и запросите документы."
 	update_hud()
 
@@ -789,30 +817,83 @@ func can_examine() -> bool:
 	return c["state"]=="parked" and officer.position.distance_to((c["node"] as Node3D).position)<6.5
 
 func has_violation(c: Dictionary) -> bool:
-	return c["peak"]>SPEED_LIMIT+2.0 or not c["license"] or not c["insurance"]
+	return not Rulebook.actual(c).is_empty()
 
 func inspect_documents() -> void:
 	if not can_examine():
 		notice="Подойдите к остановленной машине (до 6 м)."
 		return
-	examined=true
-	notice="Документы и радар проверены. Выберите решение."
+	tablet_open=true
+	history_open=false
+	clear_touches()
+	update_hud()
+
+func run_check(group: int) -> void:
+	if not tablet_open or not can_examine():
+		return
+	checked_groups[group]=true
+	examined=checked_groups.size()==Rulebook.GROUPS.size()
+	refresh_tablet()
+
+func toggle_charge(index: int) -> void:
+	if not tablet_open or not can_examine():
+		return
+	var rule: Dictionary=Rulebook.CATALOG[index]
+	if not checked_groups.has(int(rule["group"])):
+		return
+	var id: String=rule["id"]
+	if charges.has(id):
+		charges.erase(id)
+	else:
+		charges.append(id)
+	refresh_tablet()
+
+func close_tablet() -> void:
+	tablet_open=false
+	history_open=false
+	clear_touches()
+	update_hud()
+
+func show_history() -> void:
+	if driving:
+		return
+	history_open=true
+	tablet_open=false
+	clear_touches()
 	update_hud()
 
 func conclude(issue: bool) -> void:
-	if not examined or not can_examine(): return
+	if not examined or not can_examine():
+		return
+	if issue and charges.is_empty():
+		return
 	var c:=cars[stopped_car]
-	var correct:=issue==has_violation(c)
+	var picked: Array[String]=[]
+	if issue:
+		picked.assign(charges)
+	var result:=Rulebook.evaluate(c,picked)
+	var correct: bool=result["correct"]
+	var total: int=result["total"]
 	score+=10 if correct else -15
 	cases+=1
-	notice="Решение верное: +10." if correct else "Ошибка: -15. Проверяйте доказательства."
-	# Resume the same edge/connector and retain its reservation if needed.
+	fine_total+=total
+	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"]})
+	if protocols.size()>30:
+		protocols.pop_front()
+	notice=("Протокол верный: %d AZN, +10."%total) if correct else ("Ошибки: %d, пропущено: %d. Принято %d AZN, -15."%[result["incorrect"],result["missed"],total])
+	# Resume the exact lane/connector. Reset observed speed after adjudication.
 	c["state"]="drive"
 	c["speed"]=0.0
+	c["peak"]=0.0
 	stopped_car=-1
 	selected=-1
 	examined=false
-	if not test_mode:
+	checked_groups.clear()
+	charges.clear()
+	tablet_open=false
+	history_open=false
+	clear_touches()
+	if not test_mode and not preview_mode:
 		save_profile()
 	update_hud()
 
@@ -820,6 +901,8 @@ func save_profile() -> void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("career","cases",cases)
+	cfg.set_value("career","fine_total",fine_total)
+	cfg.set_value("career","protocols",protocols)
 	cfg.set_value("controls","sensitivity",sensitivity)
 	cfg.set_value("graphics","quality",quality)
 	cfg.save("user://patrol_profile.cfg")
@@ -829,6 +912,14 @@ func load_profile() -> void:
 	if cfg.load("user://patrol_profile.cfg")==OK:
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
+		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
+		var stored: Variant=cfg.get_value("career","protocols",[])
+		if stored is Array:
+			for item in stored:
+				if item is Dictionary and item.has("number") and item.has("plate") and item.has("amount") and item.has("correct"):
+					protocols.append(item)
+			while protocols.size()>30:
+				protocols.pop_front()
 		sensitivity=clampf(float(cfg.get_value("controls","sensitivity",1.0)),0.7,1.4)
 		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
 
@@ -899,6 +990,8 @@ func build_hud() -> void:
 	brake_button=button_at("ТОРМОЗ",Rect2(0,0,118,75),Callable(),"brake")
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
+	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
+	build_tablet()
 
 func place_control(c: Control, r: Rect2) -> void:
 	c.position=r.position
@@ -926,6 +1019,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(sensitivity_button,Rect2(w-317,16,145,50))
 	place_control(quality_button,Rect2(w-164,16,148,50))
 	place_control(reset_button,Rect2(w-147,236,130,48))
+	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(sprint_button,Rect2(w-401,h-87,133,65))
 	place_control(target_button,Rect2(w-256,h-226,240,62))
 	place_control(stop_button,Rect2(w-256,h-297 if driving else h-155,240,62))
@@ -938,10 +1032,11 @@ func apply_layout(size: Vector2) -> void:
 	place_control(gas_button,Rect2(w-135,h-169,119,75))
 	place_control(brake_button,Rect2(w-256,h-169,116,75))
 	place_control(reverse_button,Rect2(w-135,h-87,119,65))
+	layout_tablet(size)
 	overlay.queue_redraw()
 
 func update_hud() -> void:
-	status.text="ДПС  •  Смена 1   |   Очки %d   |   Проверки %d"%[score,cases]
+	status.text="ДПС  |  Очки %d  |  Проверки %d  |  %d AZN"%[score,cases,fine_total]
 	var idx:=stopped_car if stopped_car>=0 else selected
 	evidence.text="Лимит 50 км/ч · Выберите автомобиль"
 	if idx>=0 and idx<cars.size():
@@ -961,12 +1056,12 @@ func update_hud() -> void:
 	target_button.disabled=stopped_car>=0
 	stop_button.visible=stopped_car<0
 	stop_button.disabled=stopped_car>=0 or (selected<0 and closest()<0)
-	doc_button.visible=stopped_car>=0 and not examined
+	doc_button.text="Планшет проверки"
+	doc_button.visible=stopped_car>=0
 	doc_button.disabled=not close
-	fine_button.visible=examined and stopped_car>=0
-	fine_button.disabled=not examined or not close
-	release_button.visible=fine_button.visible
-	release_button.disabled=fine_button.disabled
+	fine_button.visible=false
+	release_button.visible=false
+	history_button.visible=not driving
 	enter_button.visible=driving or nearby_patrol_car()
 	enter_button.text="Выйти" if driving else "Сесть"
 	enter_button.disabled=driving and absf(patrol_car.speed)>0.45
@@ -1002,6 +1097,7 @@ func update_hud() -> void:
 		var n:=cars[idx]["node"] as Node3D
 		overlay.target_pos=Vector2(n.position.x,n.position.z)
 	overlay.queue_redraw()
+	refresh_tablet()
 
 func smoke_test() -> void:
 	var checks:=roads.validate()
@@ -1057,9 +1153,15 @@ func smoke_test() -> void:
 	assert(float(c["peak"])==original_peak)
 	assert(can_examine())
 	inspect_documents()
+	assert(tablet_open)
+	for g in range(4):
+		run_check(g)
 	assert(examined)
+	charges.assign(Rulebook.actual(c))
 	var before:=score
+	var expected_fine: int=Rulebook.evaluate(c,charges)["total"]
 	conclude(true)
+	assert(fine_total==expected_fine and protocols.size()==1 and not tablet_open)
 	assert(score==before+10 and cases==1 and stopped_car==-1)
 	assert(c["state"]=="drive" and c["edge"]==original_edge)
 	checks+=7
@@ -1067,6 +1169,7 @@ func smoke_test() -> void:
 	checks+=controls_smoke()
 	checks+=visual_smoke()
 	checks+=vehicle_smoke()
+	checks+=fine_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1217,6 +1320,29 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("04_cockpit.png"))!=OK:
 		get_tree().quit(6)
 		return
+	# Capture the actual inspection tablet with a deterministic example.
+	patrol_car.speed=0.0
+	enter_exit_vehicle()
+	var sample: Dictionary=cars[0]
+	sample["state"]="parked"
+	sample["speed"]=0.0
+	sample["peak"]=68.0
+	sample["license"]=false
+	stopped_car=0
+	selected=0
+	officer.position=(sample["node"] as Node3D).position+Vector3(2,0.16,0)
+	inspect_documents()
+	for g in range(4):
+		run_check(g)
+	charges.assign(Rulebook.actual(sample))
+	refresh_tablet()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("05_tablet.png"))!=OK:
+		get_tree().quit(7)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -1285,3 +1411,151 @@ func vehicle_smoke() -> int:
 	checks+=8
 	print("VEHICLE_SMOKE_OK checks=",checks)
 	return checks
+
+func tablet_button(text_value: String,action: Callable) -> Button:
+	var b:=button_at(text_value,Rect2(0,0,200,46),action)
+	tablet_buttons.append(b)
+	b.add_theme_font_size_override("font_size",18)
+	return b
+
+func build_tablet() -> void:
+	tablet_panel=ColorRect.new()
+	tablet_panel.color=Color("#142330fa")
+	tablet_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	ui.add_child(tablet_panel)
+	tablet_title=label_at("СЛУЖЕБНЫЙ ПЛАНШЕТ",Rect2(0,0,1000,44),25)
+	tablet_result=label_at("",Rect2(0,0,1000,120),19)
+	tablet_sum=label_at("",Rect2(0,0,1000,46),20)
+	for i in range(Rulebook.GROUPS.size()):
+		var group:=i
+		check_buttons.append(tablet_button(Rulebook.GROUPS[i],func(): run_check(group)))
+	for i in range(Rulebook.CATALOG.size()):
+		var index:=i
+		charge_buttons.append(tablet_button(String(Rulebook.CATALOG[i]["label"]),func(): toggle_charge(index)))
+	tablet_issue=tablet_button("Оформить",func(): conclude(true))
+	tablet_release=tablet_button("Без штрафа",func(): conclude(false))
+	tablet_close=tablet_button("Закрыть",close_tablet)
+	refresh_tablet()
+
+func layout_tablet(size: Vector2) -> void:
+	var w:=minf(size.x-44.0,1180.0)
+	var h:=minf(size.y-32.0,688.0)
+	var x:=(size.x-w)*0.5
+	var y:=(size.y-h)*0.5
+	place_control(tablet_panel,Rect2(x,y,w,h))
+	place_control(tablet_title,Rect2(x+18,y+10,w-36,36))
+	var column:=(w-48.0)/4.0
+	for i in range(check_buttons.size()):
+		place_control(check_buttons[i],Rect2(x+18+i*(column+4.0),y+54,column,58))
+	place_control(tablet_result,Rect2(x+20,y+119,w-40,120))
+	var cw:=(w-49.0)/2.0
+	for i in range(charge_buttons.size()):
+		place_control(charge_buttons[i],Rect2(x+18+float(i%2)*(cw+12),y+248+floori(float(i)/2.0)*53.0,cw,47))
+	place_control(tablet_sum,Rect2(x+18,y+523,w-36,42))
+	place_control(tablet_issue,Rect2(x+18,y+h-76,250,57))
+	place_control(tablet_release,Rect2(x+282,y+h-76,210,57))
+	place_control(tablet_close,Rect2(x+w-178,y+h-76,160,57))
+
+func refresh_tablet() -> void:
+	if not is_instance_valid(tablet_panel):
+		return
+	var active:=tablet_open or history_open
+	tablet_panel.visible=active
+	tablet_title.visible=active
+	tablet_result.visible=active
+	tablet_sum.visible=active
+	for b in tablet_buttons:
+		b.visible=false
+	if not active:
+		return
+	tablet_close.visible=true
+	if history_open:
+		tablet_title.text="ЖУРНАЛ ПРОТОКОЛОВ · %d проверок"%cases
+		var lines: Array[String]=[]
+		for i in range(protocols.size()-1,maxi(-1,protocols.size()-9),-1):
+			var row: Dictionary=protocols[i]
+			lines.append("№%d   %s   |   %d AZN   |   %s"%[row["number"],row["plate"],row["amount"],"верно" if row["correct"] else "с ошибками"])
+		tablet_result.text="\n".join(lines) if not lines.is_empty() else "Протоколов пока нет."
+		tablet_sum.text="Всего подтверждённых штрафов: %d AZN (игровые суммы)"%fine_total
+		return
+	if stopped_car<0:
+		return
+	var c:=cars[stopped_car]
+	tablet_title.text="ПРОВЕРКА  %s  ·  %d / 4"%[c["plate"],checked_groups.size()]
+	var results: Array[String]=[]
+	for i in range(check_buttons.size()):
+		var b:=check_buttons[i]
+		b.visible=true
+		b.disabled=not can_examine()
+		var done:=checked_groups.has(i)
+		b.text=String(Rulebook.GROUPS[i])+("  ✓" if done else "  →")
+		results.append(Rulebook.group_result(c,i) if done else String(Rulebook.GROUPS[i])+": не проверено")
+	tablet_result.text="\n".join(results)
+	var total:=0
+	for i in range(charge_buttons.size()):
+		var rule: Dictionary=Rulebook.CATALOG[i]
+		var id: String=rule["id"]
+		var b:=charge_buttons[i]
+		b.visible=true
+		var checked:=checked_groups.has(int(rule["group"]))
+		b.disabled=not checked or not can_examine()
+		var chosen:=charges.has(id)
+		var price:=Rulebook.amount(c,id)
+		b.text=("✓ " if chosen else "□ ")+String(rule["label"])+"   "+(str(price)+" AZN" if checked else "—")
+		if chosen:
+			total+=price
+	tablet_sum.text="Выбрано: %d AZN   |   Тарифы вымышленные, только для игры."%total
+	tablet_issue.visible=true
+	tablet_issue.disabled=not examined or charges.is_empty() or not can_examine()
+	tablet_release.visible=true
+	tablet_release.disabled=not examined or not can_examine()
+
+func fine_smoke() -> int:
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"peak":48.0}
+	var none: Array[String]=[]
+	var good:=Rulebook.evaluate(clean,none)
+	assert(good["correct"] and good["total"]==0)
+	var bad: Dictionary=clean.duplicate(true)
+	bad["license"]=false
+	bad["phone"]=true
+	bad["peak"]=71.0
+	var all:=Rulebook.actual(bad)
+	assert(all.size()==3 and all.has("license") and all.has("phone") and all.has("speed"))
+	var full:=Rulebook.evaluate(bad,all)
+	assert(full["correct"] and full["total"]==240)
+	var wrong: Array[String]=["license","insurance","license"]
+	var partial:=Rulebook.evaluate(bad,wrong)
+	assert(not partial["correct"] and partial["total"]==100 and partial["missed"]==2 and partial["incorrect"]==1)
+	bad["peak"]=90.0
+	assert(Rulebook.amount(bad,"speed")==150)
+	bad["peak"]=55.0
+	assert(Rulebook.amount(bad,"speed")==20)
+	var c: Dictionary=cars[0]
+	c.merge(clean,true)
+	c["insurance"]=false
+	c["state"]="parked"
+	c["speed"]=0.0
+	stopped_car=0
+	officer.position=(c["node"] as Node3D).position+Vector3(2,0.16,0)
+	checked_groups.clear()
+	charges.clear()
+	examined=false
+	inspect_documents()
+	assert(tablet_open and tablet_issue.disabled)
+	toggle_charge(1)
+	assert(charges.is_empty())
+	run_check(0)
+	toggle_charge(1)
+	assert(charges.has("insurance") and tablet_issue.disabled)
+	for group in [1,2,3]:
+		run_check(group)
+	assert(examined and not tablet_issue.disabled)
+	var before_total:=fine_total
+	conclude(true)
+	assert(fine_total==before_total+50 and not tablet_open and c["state"]=="drive")
+	show_history()
+	assert(history_open and tablet_result.text.contains("50 AZN"))
+	close_tablet()
+	assert(not history_open)
+	print("FINE_SMOKE_OK categories=",Rulebook.CATALOG.size()," cases=",cases," total=",fine_total)
+	return 14

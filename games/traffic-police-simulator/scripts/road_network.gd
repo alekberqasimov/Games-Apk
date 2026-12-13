@@ -113,7 +113,7 @@ func green(node: int,d: int,clock: float) -> bool:
 	var phase:=fmod(clock+float(node%3)*3.0+float(node/3)*1.1,30.0)
 	return (d%2==0 and phase<12.0) or (d%2==1 and phase>=15.0 and phase<27.0)
 
-func free(node: int) -> bool:
+func junction_available(node: int) -> bool:
 	return not owners.has(node)
 
 func reserve(node: int, car_id: int) -> void:
