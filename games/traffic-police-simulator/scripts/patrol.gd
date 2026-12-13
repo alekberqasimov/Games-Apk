@@ -18,6 +18,17 @@ const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
+const PoliceRecords = preload("res://scripts/police_records.gd")
+const PursuitSession = preload("res://scripts/pursuit_session.gd")
+var pursuit: PursuitSession=PursuitSession.new()
+var pursuits_resolved := 0
+var pursuits_lost := 0
+var detentions_total := 0
+var tows_total := 0
+var backup_button: Button
+var abort_button: Button
+var tablet_detain: Button
+var tablet_tow: Button
 var population: PedestrianPopulation=PedestrianPopulation.new()
 var red_events := 0
 var yield_events := 0
@@ -338,6 +349,7 @@ func build_traffic() -> void:
 		c["red_junction"]=-1
 		c["yield_offset"]=0.0
 		c["recheck_after"]=0.0
+		c.merge(PoliceRecords.profile(id),true)
 		update_car(c)
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
@@ -360,7 +372,7 @@ func update_car(c: Dictionary) -> void:
 func first_on_edge(id: int,exclude: int=-1) -> float:
 	var first:=float(roads.edges[id]["length"])+GAP
 	for other in cars:
-		if int(other["id"])!=exclude and not other["turning"] and int(other["edge"])==id:
+		if other["state"]!="impounded" and int(other["id"])!=exclude and not other["turning"] and int(other["edge"])==id:
 			first=minf(first,float(other["s"]))
 	return first
 
@@ -369,7 +381,7 @@ func leader_limit(c: Dictionary) -> float:
 	var s: float=c["s"]
 	var end: float=roads.edges[id]["length"]
 	for other in cars:
-		if other["id"]!=c["id"] and not other["turning"] and other["edge"]==id and float(other["s"])>s:
+		if other["state"]!="impounded" and other["id"]!=c["id"] and not other["turning"] and other["edge"]==id and float(other["s"])>s:
 			end=minf(end,float(other["s"])-GAP)
 	return maxf(s,end)
 
@@ -382,7 +394,7 @@ func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0) -> bool:
 	if pos.distance_squared_to(patrol_car.position)<36.0 and patrol_car.overlaps(pos,angle,patrol_car):
 		return false
 	for other in cars:
-		if other["id"]==c["id"]:
+		if other["id"]==c["id"] or other["state"]=="impounded":
 			continue
 		var node:=other["node"] as Node3D
 		if pos.distance_squared_to(node.position)<36.0 and patrol_car.overlaps(pos,angle,node):
@@ -390,7 +402,7 @@ func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0) -> bool:
 	return true
 
 func wants_yield(c: Dictionary) -> bool:
-	if not patrol_car.siren_on or c["turning"] or c["state"]!="drive":
+	if not patrol_car.siren_on or c["turning"] or c["state"]!="drive" or c.get("fleeing",false):
 		return false
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
@@ -428,12 +440,17 @@ func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
 		red_events+=1
 
 func advance_car(c: Dictionary,dt: float) -> void:
+	if c["state"]=="impounded":
+		try_replace_impounded(c)
+		return
 	if c["state"]=="parked":
 		c["speed"]=0.0
 		return
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
 	var limit: float=c["desired"]
+	if c.get("fleeing",false):
+		limit=maxf(limit,19.0)
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
 	var can_enter:=false
@@ -507,6 +524,7 @@ func advance_traffic(dt: float) -> void:
 	for item in traffic_signals:
 		var lens:=item["lens"] as MeshInstance3D
 		lens.material_override=art.material(Color("#6cdb96") if roads.green(int(item["node"]),int(item["dir"]),clock) else Color("#e45445"),0.25,0.0,0.75)
+	update_pursuit(dt)
 
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
@@ -846,6 +864,8 @@ func closest() -> int:
 	return best
 
 func pick_target() -> void:
+	if pursuit.active():
+		return
 	if stopped_car>=0:
 		notice="Сначала завершите текущую проверку."
 		return
@@ -854,7 +874,7 @@ func pick_target() -> void:
 	update_hud()
 
 func request_stop() -> void:
-	if stopped_car>=0:
+	if stopped_car>=0 or pursuit.active():
 		return
 	if selected<0:
 		selected=closest()
@@ -865,17 +885,114 @@ func request_stop() -> void:
 	if officer.position.distance_to(node.position)>27.0 or c["state"]!="drive" or clock<float(c.get("recheck_after",0.0)):
 		selected=-1
 		notice="Авто далеко или уже проверено. Выберите другое."
+		update_hud()
 		return
-	# User acceptance requirement: stop now at the existing lane position.
-	# No bay target, teleport, lane change or delayed pull-over.
+	if c.get("refuses_stop",false) and not c.get("refused_once",false):
+		c["refused_once"]=true
+		c["refusal"]=true
+		c["fleeing"]=true
+		pursuit.start(selected)
+		notice="Отказ остановиться. Включите сирену и держитесь рядом."
+		update_hud()
+		return
+	park_target(selected)
+
+func park_target(index: int) -> void:
+	var c:=cars[index]
 	c["state"]="parked"
 	c["speed"]=0.0
-	stopped_car=selected
+	c["fleeing"]=false
+	selected=index
+	stopped_car=index
 	examined=false
 	checked_groups.clear()
 	charges.clear()
 	notice="Машина остановлена. Подойдите и запросите документы."
 	update_hud()
+
+func call_backup() -> void:
+	if pursuit.request_backup():
+		notice="Запрос принят. Радиоподдержка через 8 секунд."
+		update_hud()
+
+func abort_pursuit() -> void:
+	if pursuit.active():
+		finish_pursuit("lost")
+
+func finish_pursuit(outcome: String) -> void:
+	if not pursuit.active():
+		return
+	var index:=pursuit.target
+	var c:=cars[index]
+	c["fleeing"]=false
+	pursuit.reset()
+	if outcome=="surrender":
+		pursuits_resolved+=1
+		park_target(index)
+		notice="Подозреваемый остановился. Проверьте базу и оформите решение."
+	else:
+		pursuits_lost+=1
+		c["recheck_after"]=clock+15.0
+		score-=5
+		selected=-1
+		notice="Преследование завершено без остановки: -5."
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func update_pursuit(dt: float) -> void:
+	if not pursuit.active():
+		return
+	var c:=cars[pursuit.target]
+	var node:=c["node"] as Node3D
+	var distance:=officer.position.distance_to(node.position)
+	var result:=pursuit.tick(dt,distance,patrol_car.siren_on,driving)
+	if result!="":
+		finish_pursuit(result)
+
+func impound_vehicle(c: Dictionary) -> void:
+	if c["turning"]:
+		var edge: Dictionary=roads.edges[int(c["edge"])]
+		roads.release(int(edge["to"]),int(c["id"]))
+	var n:=c["node"] as Node3D
+	c["state"]="impounded"
+	c["speed"]=0.0
+	c["turning"]=false
+	c["next_edge"]=-1
+	c["yield_offset"]=0.0
+	c["impound_until"]=clock+18.0
+	n.visible=false
+	n.position=Vector3(500.0,0,500.0)
+
+func try_replace_impounded(c: Dictionary) -> void:
+	if clock<float(c["impound_until"]):
+		return
+	# Virtual transfer; replenish traffic at a free mid-lane pose.
+	for k in range(roads.edges.size()):
+		var edge_id:=posmod(int(c["id"])+k,roads.edges.size())
+		c["edge"]=edge_id
+		c["s"]=float(roads.edges[edge_id]["length"])*0.40
+		var safe:=true
+		for other in cars:
+			if other["id"]!=c["id"] and other["state"]!="impounded" and not other["turning"] and int(other["edge"])==edge_id and absf(float(other["s"])-float(c["s"]))<GAP:
+				safe=false
+				break
+		if not safe or not pose_clear(c,float(c["s"])):
+			continue
+		var generation:=int(c.get("generation",0))+1
+		c.merge(PoliceRecords.profile(int(c["id"]),generation),true)
+		c.merge(Rulebook.profile(int(c["id"])+generation*29),true)
+		c["license"]=true
+		c["insurance"]=true
+		c["peak"]=0.0
+		c["red_light"]=false
+		c["red_junction"]=-1
+		c["recheck_after"]=clock+8.0
+		c["state"]="drive"
+		update_car(c)
+		(c["node"] as Node3D).visible=true
+		return
+
 
 func can_examine() -> bool:
 	if driving or stopped_car<0: return false
@@ -921,7 +1038,7 @@ func close_tablet() -> void:
 	update_hud()
 
 func show_history() -> void:
-	if driving:
+	if driving or pursuit.active():
 		return
 	history_open=true
 	tablet_open=false
@@ -937,20 +1054,30 @@ func issue_warning() -> void:
 func resolve_case(action: String) -> void:
 	if not examined or not can_examine():
 		return
-	if action!="release" and charges.is_empty():
+	if action in ["fine","warning"] and charges.is_empty():
 		return
 	var c:=cars[stopped_car]
+	var mandatory:=PoliceRecords.detention_required(c)
+	if action=="detain" and not mandatory:
+		return
+	if action=="tow" and (mandatory or not PoliceRecords.tow_allowed(c)):
+		return
 	var picked: Array[String]=[]
 	if action!="release":
 		picked.assign(charges)
 	var result:=Rulebook.evaluate(c,picked)
-	var correct: bool=result["correct"]
-	var total: int=result["total"] if action=="fine" else 0
+	var correct: bool=result["correct"] and (not mandatory or action=="detain")
+	var total: int=result["total"] if action in ["fine","detain","tow"] else 0
 	if action=="warning":
 		correct=correct and Rulebook.warning_possible(c,picked)
 		if correct:
 			warnings_total+=1
-	var award:=5 if action=="warning" and correct else (10 if correct else -15)
+	if action=="detain":
+		detentions_total+=1
+		tows_total+=1
+	elif action=="tow":
+		tows_total+=1
+	var award:=5 if action=="warning" and correct else (15 if correct and action=="detain" else (10 if correct else -15))
 	score+=award
 	cases+=1
 	fine_total+=total
@@ -958,16 +1085,20 @@ func resolve_case(action: String) -> void:
 	if protocols.size()>30:
 		protocols.pop_front()
 	if correct:
-		notice="Предупреждение оформлено: +5." if action=="warning" else "Протокол верный: %d AZN, +10."%total
+		var verb: String={"warning":"Предупреждение","detain":"Задержание и передача авто","tow":"Передача на стоянку"}.get(action,"Протокол")
+		notice="%s: %d AZN, +%d."%[verb,total,award]
 	else:
 		notice="Решение ошибочно. Пропущено: %d. Принято %d AZN, -15."%[result["missed"],total]
-	# Resume exactly where stopped; preserve static attributes, reset observed evidence.
-	c["state"]="drive"
-	c["speed"]=0.0
-	c["peak"]=0.0
-	c["red_light"]=false
-	c["red_junction"]=-1
-	c["recheck_after"]=clock+35.0
+	if action in ["detain","tow"]:
+		impound_vehicle(c)
+	else:
+		c["state"]="drive"
+		c["speed"]=0.0
+		c["peak"]=0.0
+		c["red_light"]=false
+		c["red_junction"]=-1
+		c["refusal"]=false
+		c["recheck_after"]=clock+35.0
 	stopped_car=-1
 	selected=-1
 	examined=false
@@ -980,12 +1111,17 @@ func resolve_case(action: String) -> void:
 		save_profile()
 	update_hud()
 
+
 func save_profile() -> void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
 	cfg.set_value("career","warnings_total",warnings_total)
+	cfg.set_value("career","tows_total",tows_total)
+	cfg.set_value("career","detentions_total",detentions_total)
+	cfg.set_value("career","pursuits_lost",pursuits_lost)
+	cfg.set_value("career","pursuits_resolved",pursuits_resolved)
 	cfg.set_value("career","protocols",protocols)
 	cfg.set_value("controls","sensitivity",sensitivity)
 	cfg.set_value("graphics","quality",quality)
@@ -998,6 +1134,10 @@ func load_profile() -> void:
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
 		warnings_total=maxi(0,int(cfg.get_value("career","warnings_total",0)))
+		tows_total=maxi(0,int(cfg.get_value("career","tows_total",0)))
+		detentions_total=maxi(0,int(cfg.get_value("career","detentions_total",0)))
+		pursuits_lost=maxi(0,int(cfg.get_value("career","pursuits_lost",0)))
+		pursuits_resolved=maxi(0,int(cfg.get_value("career","pursuits_resolved",0)))
 		var stored: Variant=cfg.get_value("career","protocols",[])
 		if stored is Array:
 			for item in stored:
@@ -1076,6 +1216,8 @@ func build_hud() -> void:
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
+	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
+	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	build_tablet()
 
 func place_control(c: Control, r: Rect2) -> void:
@@ -1107,6 +1249,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(sprint_button,Rect2(w-401,h-87,133,65))
 	place_control(target_button,Rect2(w-256,h-226,240,62))
+	place_control(backup_button,Rect2(w-256,h-297,240,62))
+	place_control(abort_button,Rect2(w-256,h-226,240,62))
 	place_control(stop_button,Rect2(w-256,h-297 if driving else h-155,240,62))
 	place_control(doc_button,Rect2(w-256,h-155,240,62))
 	place_control(fine_button,Rect2(w-256,h-87,116,65))
@@ -1162,11 +1306,24 @@ func update_hud() -> void:
 		status.text="ПАТРУЛЬ • %03d км/ч  |  %s  |  Очки %d"%[roundi(absf(patrol_car.speed)*3.6),"R" if patrol_car.speed<-0.05 else "D",score]
 		if idx<0:
 			evidence.text="Лимит 50 км/ч  |  Контакты: %d  |  %s"%[collision_count,"Маячки включены" if patrol_car.siren_on else "Сирена выключена"]
-		target_button.visible=stopped_car<0 and absf(patrol_car.speed)<0.45
+		target_button.visible=stopped_car<0 and absf(patrol_car.speed)<12.0
 		stop_button.visible=target_button.visible
 		doc_button.visible=false
 		fine_button.visible=false
 		release_button.visible=false
+	backup_button.visible=pursuit.active()
+	backup_button.disabled=pursuit.backup_requested
+	abort_button.visible=pursuit.active()
+	if pursuit.active():
+		target_button.visible=false
+		stop_button.visible=false
+		history_button.visible=false
+		var suspect:=cars[pursuit.target]
+		var dist:=officer.position.distance_to((suspect["node"] as Node3D).position)
+		status.text="ПОГОНЯ  |  %s  |  %.0f сек."%[suspect["plate"],maxf(0.0,PursuitSession.TIME_LIMIT-pursuit.elapsed)]
+		var backup_text: String="Радиоподдержка: %.0f сек."%pursuit.backup_eta if pursuit.backup_requested and pursuit.backup_eta>0.0 else ("Радиоподдержка активна" if pursuit.backup_requested else "Можно вызвать поддержку")
+		evidence.text="Дистанция %.0f м  |  Готовность %.0f%%\n%s"%[dist,100.0*pursuit.compliance/PursuitSession.HOLD_SECONDS,backup_text]
+	overlay.pursuit_active=pursuit.active()
 	overlay.driving=driving
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
 	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
@@ -1177,6 +1334,8 @@ func update_hud() -> void:
 	overlay.player_yaw=yaw
 	overlay.car_positions.clear()
 	for car in cars:
+		if car["state"]=="impounded":
+			continue
 		var n:=car["node"] as Node3D
 		overlay.car_positions.append(Vector2(n.position.x,n.position.z))
 	overlay.pedestrian_positions.clear()
@@ -1242,6 +1401,11 @@ func smoke_test() -> void:
 	officer.position=original_pos+Vector3(2,0.16,0)
 	selected=chosen
 	c["license"]=false
+	c["refuses_stop"]=false
+	c["wanted"]=false
+	c["stolen"]=false
+	c["suspended"]=false
+	c["refusal"]=false
 	request_stop()
 	assert(stopped_car==chosen and c["state"]=="parked" and float(c["speed"])==0.0)
 	assert(n.position==original_pos and c["s"]==original_s and c["edge"]==original_edge and c["turning"]==original_turning)
@@ -1253,7 +1417,7 @@ func smoke_test() -> void:
 	assert(can_examine())
 	inspect_documents()
 	assert(tablet_open)
-	for g in range(4):
+	for g in range(Rulebook.GROUPS.size()):
 		run_check(g)
 	assert(examined)
 	charges.assign(Rulebook.actual(c))
@@ -1270,6 +1434,7 @@ func smoke_test() -> void:
 	checks+=vehicle_smoke()
 	checks+=fine_smoke()
 	checks+=living_smoke()
+	checks+=pursuit_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1432,7 +1597,7 @@ func capture_visuals() -> void:
 	selected=0
 	officer.position=(sample["node"] as Node3D).position+Vector3(2,0.16,0)
 	inspect_documents()
-	for g in range(4):
+	for g in range(Rulebook.GROUPS.size()):
 		run_check(g)
 	charges.assign(Rulebook.actual(sample))
 	refresh_tablet()
@@ -1555,6 +1720,8 @@ func build_tablet() -> void:
 	tablet_issue=tablet_button("Оформить",func(): conclude(true))
 	tablet_release=tablet_button("Без штрафа",func(): conclude(false))
 	tablet_warning=tablet_button("Предупреждение",issue_warning)
+	tablet_detain=tablet_button("Задержать",func(): resolve_case("detain"))
+	tablet_tow=tablet_button("Эвакуировать",func(): resolve_case("tow"))
 	tablet_close=tablet_button("Закрыть",close_tablet)
 	refresh_tablet()
 
@@ -1565,18 +1732,21 @@ func layout_tablet(size: Vector2) -> void:
 	var y:=(size.y-h)*0.5
 	place_control(tablet_panel,Rect2(x,y,w,h))
 	place_control(tablet_title,Rect2(x+18,y+10,w-36,36))
-	var column:=(w-48.0)/4.0
+	var column:=(w-52.0)/float(check_buttons.size())
 	for i in range(check_buttons.size()):
-		place_control(check_buttons[i],Rect2(x+18+i*(column+4.0),y+54,column,58))
-	place_control(tablet_result,Rect2(x+20,y+119,w-40,120))
-	var cw:=(w-49.0)/2.0
+		place_control(check_buttons[i],Rect2(x+18+i*(column+4.0),y+54,column,52))
+	place_control(tablet_result,Rect2(x+20,y+114,w-40,144))
+	var cw:=(w-60.0)/3.0
 	for i in range(charge_buttons.size()):
-		place_control(charge_buttons[i],Rect2(x+18+float(i%2)*(cw+12),y+248+floori(float(i)/2.0)*53.0,cw,47))
-	place_control(tablet_sum,Rect2(x+18,y+523,w-36,42))
-	place_control(tablet_issue,Rect2(x+18,y+h-76,250,57))
-	place_control(tablet_release,Rect2(x+282,y+h-76,210,57))
-	place_control(tablet_warning,Rect2(x+506,y+h-76,252,57))
-	place_control(tablet_close,Rect2(x+w-178,y+h-76,160,57))
+		place_control(charge_buttons[i],Rect2(x+18+float(i%3)*(cw+12),y+266+floori(float(i)/3.0)*52.0,cw,45))
+	place_control(tablet_sum,Rect2(x+18,y+485,w-36,40))
+	place_control(tablet_issue,Rect2(x+18,y+h-128,cw,49))
+	place_control(tablet_release,Rect2(x+18+cw+12,y+h-128,cw,49))
+	place_control(tablet_warning,Rect2(x+18+2.0*(cw+12),y+h-128,cw,49))
+	place_control(tablet_detain,Rect2(x+18,y+h-68,cw,49))
+	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
+	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
+
 
 func refresh_tablet() -> void:
 	if not is_instance_valid(tablet_panel):
@@ -1596,15 +1766,15 @@ func refresh_tablet() -> void:
 		var lines: Array[String]=[]
 		for i in range(protocols.size()-1,maxi(-1,protocols.size()-9),-1):
 			var row: Dictionary=protocols[i]
-			var kind: String={"fine":"Штраф","release":"Отпущен","warning":"Предупреждение"}.get(String(row.get("action","fine")),"Протокол")
+			var kind: String={"fine":"Штраф","release":"Отпущен","warning":"Предупреждение","detain":"Задержан","tow":"Эвакуирован"}.get(String(row.get("action","fine")),"Протокол")
 			lines.append("№%d   %s   |   %s   |   %d AZN   |   %s"%[row["number"],row["plate"],kind,row["amount"],"верно" if row["correct"] else "с ошибками"])
 		tablet_result.text="\n".join(lines) if not lines.is_empty() else "Протоколов пока нет."
-		tablet_sum.text="Штрафы: %d AZN   |   Предупреждения: %d   |   Игровые суммы"%[fine_total,warnings_total]
+		tablet_sum.text="Штрафы: %d AZN  |  Предупр.: %d  |  Задержания: %d  |  Эвакуации: %d"%[fine_total,warnings_total,detentions_total,tows_total]
 		return
 	if stopped_car<0:
 		return
 	var c:=cars[stopped_car]
-	tablet_title.text="ПРОВЕРКА  %s  ·  %d / 4"%[c["plate"],checked_groups.size()]
+	tablet_title.text="ПРОВЕРКА  %s  ·  %d / %d"%[c["plate"],checked_groups.size(),Rulebook.GROUPS.size()]
 	var results: Array[String]=[]
 	for i in range(check_buttons.size()):
 		var b:=check_buttons[i]
@@ -1624,7 +1794,8 @@ func refresh_tablet() -> void:
 		b.disabled=not checked or not can_examine()
 		var chosen:=charges.has(id)
 		var price:=Rulebook.amount(c,id)
-		b.text=("✓ " if chosen else "□ ")+String(rule["label"])+"   "+(str(price)+" AZN" if checked else "—")
+		b.add_theme_font_size_override("font_size",17)
+		b.text=("✓ " if chosen else "□ ")+String(rule["label"])+"  "+(str(price)+" AZN" if checked else "—")
 		if chosen:
 			total+=price
 	tablet_sum.text="Выбрано: %d AZN   |   Тарифы вымышленные, только для игры."%total
@@ -1634,9 +1805,18 @@ func refresh_tablet() -> void:
 	tablet_release.disabled=not examined or not can_examine()
 	tablet_warning.visible=true
 	tablet_warning.disabled=not examined or not can_examine() or not Rulebook.warning_possible(c,charges)
+	var mandatory:=checked_groups.has(4) and PoliceRecords.detention_required(c)
+	if mandatory:
+		tablet_issue.disabled=true
+		tablet_release.disabled=true
+		tablet_warning.disabled=true
+	tablet_detain.visible=true
+	tablet_detain.disabled=not examined or not can_examine() or not mandatory
+	tablet_tow.visible=true
+	tablet_tow.disabled=not examined or not can_examine() or mandatory or not PoliceRecords.tow_allowed(c)
 
 func fine_smoke() -> int:
-	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"peak":48.0}
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"peak":48.0}
 	var none: Array[String]=[]
 	var good:=Rulebook.evaluate(clean,none)
 	assert(good["correct"] and good["total"]==0)
@@ -1672,7 +1852,7 @@ func fine_smoke() -> int:
 	run_check(0)
 	toggle_charge(1)
 	assert(charges.has("insurance") and tablet_issue.disabled)
-	for group in [1,2,3]:
+	for group in [1,2,3,4]:
 		run_check(group)
 	assert(examined and not tablet_issue.disabled)
 	var before_total:=fine_total
@@ -1686,7 +1866,7 @@ func fine_smoke() -> int:
 	return 14
 
 func living_smoke() -> int:
-	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"peak":48.0}
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"peak":48.0}
 	var red: Dictionary=clean.duplicate(true)
 	record_signal_entry(red,4,false)
 	assert(red["red_light"] and red["red_junction"]==4)
@@ -1705,7 +1885,7 @@ func living_smoke() -> int:
 	charges.clear()
 	examined=false
 	inspect_documents()
-	for group in range(4):
+	for group in range(Rulebook.GROUPS.size()):
 		run_check(group)
 	charges.assign(Rulebook.actual(c))
 	refresh_tablet()
@@ -1765,3 +1945,60 @@ func living_smoke() -> int:
 	patrol_car.speed=0.0
 	print("LIVING_CITY_SMOKE_OK crossings=",population.completed," red=",red_events," yields=",yield_events," warnings=",warnings_total)
 	return 11
+
+func pursuit_smoke() -> int:
+	var session:=PursuitSession.new()
+	session.start(3)
+	assert(session.active() and session.target==3)
+	assert(session.request_backup() and not session.request_backup())
+	var outcome:=""
+	for k in range(8):
+		outcome=session.tick(1.0,28.0,true,true)
+		assert(outcome=="")
+	for k in range(5):
+		outcome=session.tick(1.0,28.0,true,true)
+		if outcome!="":
+			break
+	assert(outcome=="surrender")
+	session.start(7)
+	for k in range(18):
+		outcome=session.tick(1.0,70.0,false,false)
+	assert(outcome=="lost")
+	var c: Dictionary=cars[3]
+	var n:=c["node"] as Node3D
+	var original_pos:=n.position
+	c.merge(PoliceRecords.profile(3),true)
+	c["state"]="drive"
+	c["recheck_after"]=0.0
+	officer.position=n.position+Vector3(2,0.16,0)
+	selected=3
+	request_stop()
+	assert(pursuit.active() and stopped_car==-1 and c["fleeing"] and c["refusal"])
+	assert(n.position==original_pos)
+	request_stop()
+	assert(pursuit.active() and stopped_car==-1)
+	call_backup()
+	assert(pursuit.backup_requested)
+	finish_pursuit("surrender")
+	assert(not pursuit.active() and stopped_car==3 and c["state"]=="parked" and n.position==original_pos)
+	inspect_documents()
+	for group in range(Rulebook.GROUPS.size()):
+		run_check(group)
+	charges.assign(Rulebook.actual(c))
+	refresh_tablet()
+	assert(examined and not tablet_detain.disabled and tablet_release.disabled and charges.has("refusal"))
+	assert(Rulebook.amount(c,"refusal")==120 and PoliceRecords.detention_required(c))
+	var prior:=detentions_total
+	var prior_tows:=tows_total
+	resolve_case("detain")
+	assert(detentions_total==prior+1 and tows_total==prior_tows+1 and not n.visible and c["state"]=="impounded")
+	assert(protocols.back()["action"]=="detain" and protocols.back()["correct"])
+	var old_clock:=clock
+	try_replace_impounded(c)
+	assert(c["state"]=="impounded")
+	clock+=19.0
+	try_replace_impounded(c)
+	assert(c["state"]=="drive" and n.visible and c["generation"]==1)
+	clock=old_clock+19.0
+	print("PURSUIT_SMOKE_OK resolved=",pursuits_resolved," detained=",detentions_total," towed=",tows_total)
+	return 22

@@ -1,16 +1,16 @@
 # Changelog
 
-## 0.6.0 candidate
-18 crossing pedestrians, junction and footprint guards, driver personalities, actual red-light records, siren yielding, warning option, protocol action type, recheck cooldown, native tests and living-city preview. CI pending.
+## 0.7.0 candidate
+Pursuit and surrender, radio backup, fictional records, refusal citation, detention and virtual impound, journal counters and native regressions.
+
+## 0.6.0
+Verified living city APK and ZIP, pedestrians, red-light evidence, warnings and siren yielding.
 
 ## 0.5.1
-Published verified APK and ZIP, connected city, instant stop, tablet and fictional fines.
+Verified connected city, immediate stop, inspection tablet and fines.
 
 ## 0.5.0
 Failed import, superseded.
 
-## 0.4.0
-Published and owner-tested patrol car.
-
-## 0.1.0–0.3.0
-Published native patrol prototype, touch controls and visual upgrade.
+## 0.1–0.4.0
+Verified prior builds; v0.4.0 owner-tested.
