@@ -1,0 +1,521 @@
+extends Node3D
+# Original Godot 4 prototype: no external models or web wrapper.
+const SPEED_LIMIT := 50.0
+const EXTENT := 94.0
+const LANE := 3.25
+const GAP := 8.0
+const STOP_LINE := 8.5
+const BAY := 31.0
+const COLORS := [Color("#e1e4e5"), Color("#364e63"), Color("#b3654d"), Color("#a8b7b6"), Color("#cfac6b"), Color("#52595c")]
+var rng := RandomNumberGenerator.new()
+var cars: Array[Dictionary] = []
+var signals: Array[MeshInstance3D] = []
+var materials: Dictionary = {}
+var officer: Node3D
+var camera: Camera3D
+var yaw := 0.0
+var pitch := 0.30
+var first_person := false
+var held: Dictionary = {}
+var selected: int = -1
+var score := 0
+var cases := 0
+var clock := 0.0
+var clock_acc := 0.0
+var stopped_car := -1
+var examined := false
+var notice := "Выберите автомобиль рядом с инспектором."
+var ui: CanvasLayer
+var status: Label
+var evidence: Label
+var hint: Label
+var doc_button: Button
+var stop_button: Button
+var fine_button: Button
+var release_button: Button
+var target_button: Button
+var stopped_marker: MeshInstance3D
+var test_mode := false
+
+func _ready() -> void:
+	rng.seed = 813004
+	test_mode = "--smoke" in OS.get_cmdline_user_args()
+	build_world()
+	build_officer()
+	build_traffic()
+	build_hud()
+	load_profile()
+	update_camera(1.0)
+	update_hud()
+	if test_mode:
+		call_deferred("smoke_test")
+
+func mat(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if materials.has(key):
+		return materials[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.84
+	materials[key] = m
+	return m
+
+func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	node.material_override = mat(color)
+	node.position = pos
+	parent.add_child(node)
+	return node
+
+func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 12
+	node.mesh = mesh
+	node.material_override = mat(color)
+	node.position = pos
+	parent.add_child(node)
+	return node
+
+func build_world() -> void:
+	var env := WorldEnvironment.new()
+	var world := Environment.new()
+	world.background_mode = Environment.BG_COLOR
+	world.background_color = Color("#a7c5d6")
+	world.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.ambient_light_color = Color("#d5e5f0")
+	world.ambient_light_energy = 0.75
+	env.environment = world
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48, -34, 0)
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 80.0
+	add_child(sun)
+	box(self, Vector3(0,-0.21,0),Vector3(208,0.4,208),Color("#8d9f85"))
+	box(self,Vector3(0,0.01,0),Vector3(14,0.06,200),Color("#414b50"))
+	box(self,Vector3(0,0.02,0),Vector3(200,0.06,14),Color("#414b50"))
+	for side in [-1,1]:
+		box(self,Vector3(side*8.5,0.07,0),Vector3(3,0.16,200),Color("#c8c4b6"))
+		box(self,Vector3(0,0.08,side*8.5),Vector3(200,0.16,3),Color("#c8c4b6"))
+		for i in range(12,96,8):
+			box(self,Vector3(0,0.065,side*i),Vector3(0.14,0.018,3.6),Color("#e5d7ad"))
+			box(self,Vector3(side*i,0.075,0),Vector3(3.6,0.018,0.14),Color("#e5d7ad"))
+		for i in range(-6,7,2):
+			box(self,Vector3(i,0.09,side*7.1),Vector3(1.05,0.02,2.2),Color("#ebe8dc"))
+			box(self,Vector3(side*7.1,0.10,i),Vector3(2.2,0.02,1.05),Color("#ebe8dc"))
+		box(self,Vector3(3.3,0.09,side*9),Vector3(6.3,0.02,0.24),Color.WHITE)
+		box(self,Vector3(side*9,0.095,3.3),Vector3(0.24,0.02,6.3),Color.WHITE)
+	# Four marked shoulder bays, beyond the intersection.
+	for direction in range(4):
+		var bay := road_position(direction,BAY,5.65)
+		var outline := box(self,bay+Vector3(0,0.11,0),Vector3(2.5,0.02,12),Color("#587078"))
+		outline.rotation.y = heading(direction)
+		var lamp := Node3D.new()
+		lamp.position = road_position(direction,-10.5,8.4)
+		add_child(lamp)
+		cylinder(lamp,Vector3(0,1.8,0),0.09,3.6,Color("#586168"))
+		box(lamp,Vector3(0,3.65,0),Vector3(0.55,0.92,0.47),Color("#253038"))
+		var lens := box(lamp,Vector3(0,3.65,0),Vector3(0.62,0.47,0.54),Color.RED)
+		signals.append(lens)
+	# Varied masonry blocks, inset facades, shop fronts and rooftop details.
+	for sx in [-1,1]:
+		for sz in [-1,1]:
+			for ix in range(3):
+				for iz in range(3):
+					var x: float = sx*(21.0+ix*23.0)
+					var z: float = sz*(21.0+iz*23.0)
+					var height := rng.randf_range(7.5,17.0)
+					var wall := Color("#d5c4ad").lerp(Color("#929f9f"),rng.randf())
+					box(self,Vector3(x,height*0.5,z),Vector3(15,height,15),wall)
+					box(self,Vector3(x,height+0.24,z),Vector3(15.5,0.48,15.5),Color("#8b9391"))
+					for floor_i in range(int(height/3.0)):
+						for w in [-4.8,0.0,4.8]:
+							var y := 1.8+floor_i*3.0
+							box(self,Vector3(x+w,y,z-sz*7.53),Vector3(2.0,1.35,0.11),Color("#506c7a"))
+							box(self,Vector3(x-sx*7.53,y,z+w),Vector3(0.11,1.35,2.0),Color("#506c7a"))
+			for t in range(5):
+				var z: float = sz*(15+16*t)
+				var x: float = sx*11.6
+				cylinder(self,Vector3(x,1.0,z),0.18,2.0,Color("#705e49"))
+				var crown := MeshInstance3D.new()
+				var mesh := SphereMesh.new()
+				mesh.radius=1.65
+				mesh.height=3.3
+				mesh.radial_segments=10
+				mesh.rings=5
+				crown.mesh=mesh
+				crown.material_override=mat(Color("#5f8058"))
+				crown.position=Vector3(x,3.0,z)
+				add_child(crown)
+	# Street lamps, station shelter and a small parked patrol car.
+	for z in [-79,-46,-16,16,46,79]:
+		for x in [-9.4,9.4]:
+			cylinder(self,Vector3(x,2.8,z),0.09,5.6,Color("#59656a"))
+			box(self,Vector3(x,5.65,z),Vector3(1.5,0.22,0.36),Color("#d3d6cd"))
+	var police_car := car_model(Color("#e7e9e8"),true)
+	police_car.position=Vector3(12.8,0,3.0)
+	police_car.rotation.y=PI*0.5
+
+func build_officer() -> void:
+	officer=Node3D.new()
+	add_child(officer)
+	officer.position=Vector3(8.6,0.15,-13.0)
+	box(officer,Vector3(0,1.13,0),Vector3(0.5,0.67,0.30),Color("#263d53"))
+	box(officer,Vector3(0,0.70,0),Vector3(0.45,0.11,0.33),Color("#d3dbde"))
+	for side in [-1,1]:
+		box(officer,Vector3(side*0.14,0.37,0),Vector3(0.20,0.70,0.22),Color("#283844"))
+		box(officer,Vector3(side*0.32,1.03,0),Vector3(0.14,0.51,0.17),Color("#314c61"))
+		box(officer,Vector3(side*0.14,0.06,-0.07),Vector3(0.23,0.12,0.34),Color("#242b30"))
+	cylinder(officer,Vector3(0,1.68,0),0.145,0.29,Color("#b58b6e"))
+	cylinder(officer,Vector3(0,1.85,0),0.19,0.12,Color("#263d53"))
+	box(officer,Vector3(0,1.80,-0.16),Vector3(0.32,0.035,0.20),Color("#202c35"))
+	camera=Camera3D.new()
+	camera.fov=65
+	camera.far=220.0
+	add_child(camera)
+	camera.make_current()
+
+func car_model(color: Color, police: bool=false) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	box(n,Vector3(0,0.63,0),Vector3(1.85,0.70,4.4),color)
+	box(n,Vector3(0,1.14,0.18),Vector3(1.55,0.54,2.15),Color("#344c5b"))
+	box(n,Vector3(0,1.44,0.18),Vector3(1.59,0.09,1.85),color)
+	box(n,Vector3(0,0.48,-2.21),Vector3(1.79,0.17,0.10),Color("#41494e"))
+	box(n,Vector3(0,0.48,2.21),Vector3(1.79,0.17,0.10),Color("#41494e"))
+	for s in [-1,1]:
+		for z in [-1.32,1.32]:
+			var tire := cylinder(n,Vector3(s*0.93,0.34,z),0.34,0.24,Color("#252a2c"))
+			tire.rotation.z=PI/2
+			var rim := cylinder(n,Vector3(s*1.055,0.34,z),0.19,0.026,Color("#a1a8ac"))
+			rim.rotation.z=PI/2
+		box(n,Vector3(s*0.57,0.79,-2.21),Vector3(0.48,0.17,0.05),Color("#f1e6bf"))
+		box(n,Vector3(s*0.57,0.79,2.21),Vector3(0.45,0.15,0.05),Color("#b74c46"))
+	if police:
+		box(n,Vector3(0,1.62,0.25),Vector3(0.92,0.23,0.33),Color("#3267ab"))
+		box(n,Vector3(0.23,1.62,0.25),Vector3(0.46,0.25,0.34),Color("#b43d3e"))
+	return n
+
+# Longitudinal coordinate increases for every stream. Direction 0 north,
+# 1 east, 2 south, 3 west. Lateral is positive to its own right.
+func road_position(direction: int, progress: float, lateral: float=LANE) -> Vector3:
+	match direction:
+		0: return Vector3(lateral,0,-progress)
+		1: return Vector3(progress,0,lateral)
+		2: return Vector3(-lateral,0,progress)
+		_: return Vector3(-progress,0,-lateral)
+
+func heading(direction: int) -> float:
+	return -direction*PI/2.0
+
+func build_traffic() -> void:
+	for d in range(4):
+		for i in range(5):
+			var color: Color=COLORS[(d*5+i)%COLORS.size()]
+			var node := car_model(color)
+			var progress := -89.0+i*15.0
+			cars.append({"node":node,"id":d*5+i,"direction":d,"s":progress,"lateral":LANE,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"red":false,"entered":false,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":"AZ %02d-%s-%03d"%[10+d,["AB","CD","EF","GH"][d],100+i*61]})
+			update_car(cars.back())
+	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
+	stopped_marker.visible=false
+
+func update_car(c: Dictionary) -> void:
+	var node := c["node"] as Node3D
+	node.position=road_position(c["direction"],c["s"],c["lateral"])
+	node.rotation.y=heading(c["direction"])
+
+# Green for one axis, then all-red clearance before the other.
+func axis_green(d: int) -> bool:
+	var phase := fmod(clock,32.0)
+	return (d%2==0 and phase<11.0) or (d%2==1 and phase>=16.0 and phase<27.0)
+
+func crossing_clear(d: int) -> bool:
+	for other in cars:
+		if other["direction"]%2!=d%2 and absf(other["s"])<STOP_LINE+2.5 and other["state"]!="parked":
+			return false
+	return true
+
+func advance_traffic(dt: float) -> void:
+	clock+=dt
+	for d in range(4):
+		var stream: Array[Dictionary]=[]
+		for c in cars:
+			if c["direction"]==d:
+				stream.append(c)
+		stream.sort_custom(func(a: Dictionary,b: Dictionary)->bool: return a["s"]>b["s"])
+		var leader := EXTENT+GAP
+		for c in stream:
+			if c["state"]=="parked":
+				continue
+			if c["state"]=="merge":
+				var safe := true
+				for o in stream:
+					if o["id"]!=c["id"] and o["state"]!="parked" and absf(o["s"]-c["s"])<GAP+3.0:
+						safe=false
+				if not safe:
+					continue
+				c["lateral"]=move_toward(c["lateral"],LANE,1.2*dt)
+				update_car(c)
+				if absf(c["lateral"]-LANE)>0.01:
+					continue
+				c["state"]="drive"
+			var s: float=c["s"]
+			var limit: float=c["desired"]
+			var stop_at := leader-GAP
+			if s<=-STOP_LINE and (not axis_green(d) or not crossing_clear(d)):
+				stop_at=minf(stop_at,-STOP_LINE)
+			if c["state"]=="pulling":
+				stop_at=minf(stop_at,BAY)
+				limit=minf(limit,8.0)
+				if s>18.0:
+					c["lateral"]=move_toward(c["lateral"],5.65,1.6*dt)
+			var braking:=sqrt(maxf(0.0,2.0*5.0*(stop_at-s)))
+			var target:=minf(limit,braking)
+			c["speed"]=move_toward(c["speed"],target,(4.8 if target<c["speed"] else 2.5)*dt)
+			c["s"]=minf(s+c["speed"]*dt,maxf(s,stop_at))
+			c["peak"]=maxf(c["peak"],c["speed"]*3.6)
+			if s<=-STOP_LINE and c["s"]>-STOP_LINE:
+				c["entered"]=true
+			if c["state"]=="pulling" and c["s"]>=BAY-0.12 and c["speed"]<0.6:
+				c["s"]=BAY
+				c["speed"]=0.0
+				c["state"]="parked"
+				c["lateral"]=5.65
+				notice="Машина остановилась. Подойдите к ней и запросите документы."
+			if c["s"]>=EXTENT-0.01:
+				var clear_start:=true
+				for o in stream:
+					if o["id"]!=c["id"] and o["s"]<(-EXTENT+GAP):
+						clear_start=false
+				if clear_start:
+					c["s"]=-EXTENT
+					c["speed"]=0.0
+					c["peak"]=0.0
+					c["entered"]=false
+					c["state"]="drive"
+					c["lateral"]=LANE
+				else:
+					c["speed"]=0.0
+			if c["state"]!="parked":
+				leader=c["s"] if c["s"]>=s else s
+			update_car(c)
+	for d in range(4):
+		signals[d].material_override=mat(Color("#6cdb96") if axis_green(d) else Color("#e45445"))
+
+func _physics_process(dt: float) -> void:
+	if test_mode:
+		return
+	var input := Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
+	input.x+=float(int(held.get("right",false)))-float(int(held.get("left",false)))
+	input.y+=float(int(held.get("back",false)))-float(int(held.get("forward",false)))
+	var turn:=float(int(held.get("turn_r",false)))-float(int(held.get("turn_l",false)))
+	if Input.is_physical_key_pressed(KEY_Q): turn-=1.0
+	if Input.is_physical_key_pressed(KEY_E): turn+=1.0
+	yaw-=turn*dt*1.65
+	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
+	var next:=officer.position+motion*5.4*dt
+	# Restrict patrol to streets/sidewalks rather than entering procedural buildings.
+	if absf(next.x)<10.0 or absf(next.z)<10.0:
+		officer.position=Vector3(clampf(next.x,-90,90),0.16,clampf(next.z,-90,90))
+	officer.rotation.y=yaw
+	advance_traffic(dt)
+	update_camera(dt)
+	clock_acc+=dt
+	if clock_acc>=0.15:
+		clock_acc=0.0
+		update_hud()
+
+func update_camera(dt: float) -> void:
+	var offset:=Vector3(0,3.7,7.5).rotated(Vector3.UP,yaw)
+	var desired:=officer.position+offset
+	var aim:=officer.position+Vector3(0,1.35,0)
+	if first_person:
+		desired=officer.position+Vector3(0,1.76,0)
+		aim=desired+Vector3(0,-0.12,-10).rotated(Vector3.UP,yaw)
+	camera.position=camera.position.lerp(desired,clampf(dt*12,0,1))
+	if camera.position.distance_to(aim)>0.01: camera.look_at(aim)
+	officer.visible=not first_person
+
+func closest() -> int:
+	var best := -1
+	var distance := 27.0
+	for i in range(cars.size()):
+		var c:=cars[i]
+		if c["state"]!="drive" or c["s"]>20.0:
+			continue
+		var n:=c["node"] as Node3D
+		var d:=officer.position.distance_to(n.position)
+		if d<distance:
+			best=i
+			distance=d
+	return best
+
+func pick_target() -> void:
+	if stopped_car>=0:
+		notice="Сначала завершите текущую проверку."
+		return
+	selected=closest()
+	notice="Автомобиль выбран." if selected>=0 else "Подойдите ближе к движущемуся автомобилю."
+	update_hud()
+
+func request_stop() -> void:
+	if stopped_car>=0: return
+	if selected<0: selected=closest()
+	if selected<0: return
+	var c:=cars[selected]
+	if officer.position.distance_to((c["node"] as Node3D).position)>27.0 or c["s"]>20.0:
+		selected=-1
+		notice="Машина слишком далеко. Выберите другую."
+		return
+	c["state"]="pulling"
+	stopped_car=selected
+	examined=false
+	notice="Подан сигнал. Водитель едет к обозначенному карману."
+	update_hud()
+
+func can_examine() -> bool:
+	if stopped_car<0: return false
+	var c:=cars[stopped_car]
+	return c["state"]=="parked" and officer.position.distance_to((c["node"] as Node3D).position)<6.5
+
+func has_violation(c: Dictionary) -> bool:
+	return c["peak"]>SPEED_LIMIT+2.0 or not c["license"] or not c["insurance"]
+
+func inspect_documents() -> void:
+	if not can_examine():
+		notice="Подойдите к остановленной машине (до 6 м)."
+		return
+	examined=true
+	notice="Документы и радар проверены. Выберите решение."
+	update_hud()
+
+func conclude(issue: bool) -> void:
+	if not examined or not can_examine(): return
+	var c:=cars[stopped_car]
+	var correct:=issue==has_violation(c)
+	score+=10 if correct else -15
+	cases+=1
+	notice="Решение верное: +10." if correct else "Ошибка: -15. Проверяйте доказательства."
+	# Keep car in the shoulder until the nearest main-lane gap is safe.
+	c["state"]="merge"
+	c["speed"]=0.0
+	stopped_car=-1
+	selected=-1
+	examined=false
+	save_profile()
+	update_hud()
+
+func save_profile() -> void:
+	var cfg:=ConfigFile.new()
+	cfg.set_value("career","score",score)
+	cfg.set_value("career","cases",cases)
+	cfg.save("user://patrol_profile.cfg")
+
+func load_profile() -> void:
+	var cfg:=ConfigFile.new()
+	if cfg.load("user://patrol_profile.cfg")==OK:
+		score=int(cfg.get_value("career","score",0))
+		cases=maxi(0,int(cfg.get_value("career","cases",0)))
+
+func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
+	var l:=Label.new()
+	l.position=rect.position
+	l.size=rect.size
+	l.text=text_value
+	l.add_theme_font_size_override("font_size",font_size)
+	l.add_theme_color_override("font_color",Color("#f1f5f4"))
+	l.add_theme_color_override("font_shadow_color",Color("#15222c"))
+	l.add_theme_constant_override("shadow_offset_x",1)
+	l.add_theme_constant_override("shadow_offset_y",2)
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(l)
+	return l
+
+func button_at(text_value: String, rect: Rect2, action: Callable, key: String="") -> Button:
+	var b:=Button.new()
+	b.position=rect.position
+	b.size=rect.size
+	b.text=text_value
+	b.focus_mode=Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size",20)
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("#294353e8")
+	style.set_corner_radius_all(8)
+	b.add_theme_stylebox_override("normal",style)
+	var active:=style.duplicate() as StyleBoxFlat
+	active.bg_color=Color("#54798e")
+	b.add_theme_stylebox_override("pressed",active)
+	if key!="":
+		b.button_down.connect(func(): held[key]=true)
+		b.button_up.connect(func(): held[key]=false)
+	else:
+		b.pressed.connect(action)
+	ui.add_child(b)
+	return b
+
+func build_hud() -> void:
+	ui=CanvasLayer.new()
+	add_child(ui)
+	var panel:=ColorRect.new()
+	panel.position=Vector2(12,12)
+	panel.size=Vector2(660,120)
+	panel.color=Color("#172a38d9")
+	panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(panel)
+	status=label_at("FIRST PATROL",Rect2(25,18,635,30),24)
+	evidence=label_at("",Rect2(25,52,635,72),18)
+	hint=label_at("",Rect2(305,552,640,75),20)
+	button_at("▲",Rect2(93,480,76,70),Callable(),"forward")
+	button_at("◀",Rect2(15,555,76,70),Callable(),"left")
+	button_at("▼",Rect2(93,555,76,70),Callable(),"back")
+	button_at("▶",Rect2(171,555,76,70),Callable(),"right")
+	button_at("↶",Rect2(15,635,76,67),Callable(),"turn_l")
+	button_at("↷",Rect2(171,635,76,67),Callable(),"turn_r")
+	button_at("Вид",Rect2(1080,15,184,54),func(): first_person=not first_person)
+	target_button=button_at("Выбрать авто",Rect2(985,355,279,61),pick_target)
+	stop_button=button_at("Остановить",Rect2(985,425,279,61),request_stop)
+	doc_button=button_at("Документы",Rect2(985,495,279,61),inspect_documents)
+	fine_button=button_at("Штраф",Rect2(985,565,135,64),func(): conclude(true))
+	release_button=button_at("Отпустить",Rect2(1125,565,139,64),func(): conclude(false))
+
+func update_hud() -> void:
+	status.text="ДПС  •  Смена 1   |   Очки %d   |   Проверки %d"%[score,cases]
+	var idx:=stopped_car if stopped_car>=0 else selected
+	evidence.text="Лимит 50 км/ч · Выберите автомобиль"
+	if idx>=0 and idx<cars.size():
+		var c:=cars[idx]
+		var n:=c["node"] as Node3D
+		evidence.text="%s  |  Радар %d км/ч  |  Макс. %d км/ч\nДистанция %.0f м"%[c["plate"],roundi(c["speed"]*3.6),roundi(c["peak"]),officer.position.distance_to(n.position)]
+		if examined:
+			evidence.text+="  |  Права: %s  •  Страховка: %s"%["есть" if c["license"] else "нет","есть" if c["insurance"] else "нет"]
+		stopped_marker.position=n.position+Vector3(0,0.13,0)
+		stopped_marker.visible=true
+	else:
+		stopped_marker.visible=false
+	hint.text=notice
+	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	target_button.disabled=stopped_car>=0
+	stop_button.disabled=stopped_car>=0 or (selected<0 and closest()<0)
+	doc_button.disabled=not can_examine()
+	fine_button.disabled=not examined or not can_examine()
+	release_button.disabled=fine_button.disabled
+
+func smoke_test() -> void:
+	var checks:=0
+	for k in range(2400):
+		advance_traffic(0.05)
+		for c in cars:
+			assert(is_finite(c["s"]))
+			assert(c["speed"]>=0.0 and c["speed"]<22.0)
+			checks+=2
+	assert(cars.size()==20)
+	print("PATROL_SMOKE_OK checks=",checks)
+	get_tree().quit()

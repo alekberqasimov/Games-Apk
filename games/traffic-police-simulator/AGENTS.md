@@ -1,0 +1,2 @@
+# Development protocol
+Read STATUS.md and ROADMAP.md. Preserve separate Godot project and package az.demo.trafficpolice; do not modify Railway Horizons. Use Godot 4 native export, not HTML wrapper. Original or properly licensed assets only. Run headless import, smoke and device acceptance, maintain reproducible signing via secrets. Never publish keys. Deliver exact signed APK and byte-identical ZIP, verify actual files and GitHub paths before links. Do not describe an unbuilt source candidate as a release.
