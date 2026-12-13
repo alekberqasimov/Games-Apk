@@ -21,6 +21,13 @@ const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
+const CareerState = preload("res://scripts/career_state.gd")
+var career: CareerState=CareerState.new()
+var career_view := false
+var career_button: Button
+var history_career_tab: Button
+var career_start_button: Button
+var career_autosave := 0.0
 var dispatch: DispatchMission=DispatchMission.new()
 var dispatch_done := 0
 var dispatch_failed := 0
@@ -599,6 +606,8 @@ func clear_touches() -> void:
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		clear_touches()
+		if is_instance_valid(ui) and not test_mode and not preview_mode:
+			save_profile()
 
 func hit_button(pos: Vector2) -> Button:
 	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
@@ -736,6 +745,7 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 func _physics_process(dt: float) -> void:
 	if test_mode or preview_mode:
 		return
+	update_career(dt)
 	var input:=Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
@@ -743,6 +753,8 @@ func _physics_process(dt: float) -> void:
 	if tablet_open or history_open:
 		advance_traffic(dt)
 		patrol_car.update_lights(dt)
+		if career_view:
+			refresh_tablet()
 		return
 	if driving:
 		var throttle: float=-input.y
@@ -821,6 +833,7 @@ func drive_step(throttle: float, steer: float, brake: bool, dt: float) -> void:
 		notice="Контакт с препятствием. Сбавьте скорость."
 		if not test_mode and not preview_mode:
 			score-=5
+			career.register_event("collision")
 			save_profile()
 
 func update_vehicle_camera(dt: float) -> void:
@@ -892,6 +905,10 @@ func closest() -> int:
 	return best
 
 func pick_target() -> void:
+	if not career.can_accept():
+		notice="Начните следующую смену в разделе «Карьера»."
+		update_hud()
+		return
 	if pursuit.active() or dispatch.active():
 		return
 	if stopped_car>=0:
@@ -902,6 +919,8 @@ func pick_target() -> void:
 	update_hud()
 
 func request_stop() -> void:
+	if not career.can_accept():
+		return
 	if stopped_car>=0 or pursuit.active() or dispatch.active():
 		return
 	if selected<0:
@@ -956,10 +975,12 @@ func finish_pursuit(outcome: String) -> void:
 	pursuit.reset()
 	if outcome=="surrender":
 		pursuits_resolved+=1
+		career.register_event("pursuit_complete")
 		park_target(index)
 		notice="Подозреваемый остановился. Проверьте базу и оформите решение."
 	else:
 		pursuits_lost+=1
+		career.register_event("pursuit_lost")
 		c["recheck_after"]=clock+15.0
 		score-=5
 		selected=-1
@@ -1062,6 +1083,7 @@ func toggle_charge(index: int) -> void:
 	refresh_tablet()
 
 func close_tablet() -> void:
+	career_view=false
 	tablet_open=false
 	history_open=false
 	clear_touches()
@@ -1070,6 +1092,7 @@ func close_tablet() -> void:
 func show_history() -> void:
 	if driving or pursuit.active() or dispatch.active():
 		return
+	career_view=false
 	dispatch_history_view=false
 	history_open=true
 	tablet_open=false
@@ -1110,6 +1133,7 @@ func resolve_case(action: String) -> void:
 		tows_total+=1
 	var award:=5 if action=="warning" and correct else (15 if correct and action=="detain" else (10 if correct else -15))
 	score+=award
+	career.register_event("case_correct" if correct else "case_wrong",award)
 	cases+=1
 	fine_total+=total
 	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"action":action,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"]})
@@ -1146,6 +1170,7 @@ func resolve_case(action: String) -> void:
 func save_profile() -> void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
+	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
 	cfg.set_value("career","warnings_total",warnings_total)
@@ -1165,6 +1190,9 @@ func save_profile() -> void:
 func load_profile() -> void:
 	var cfg:=ConfigFile.new()
 	if cfg.load("user://patrol_profile.cfg")==OK:
+		var career_data: Variant=cfg.get_value("progression","state",{})
+		if career_data is Dictionary:
+			career.restore(career_data)
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
@@ -1263,6 +1291,7 @@ func build_hud() -> void:
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
+	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
@@ -1300,6 +1329,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(quality_button,Rect2(w-164,16,148,50))
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
+	place_control(career_button,Rect2(16,150,184,48))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
@@ -1382,6 +1412,16 @@ func update_hud() -> void:
 		var backup_text: String="Радиоподдержка: %.0f сек."%pursuit.backup_eta if pursuit.backup_requested and pursuit.backup_eta>0.0 else ("Радиоподдержка активна" if pursuit.backup_requested else "Можно вызвать поддержку")
 		evidence.text="Дистанция %.0f м  |  Готовность %.0f%%\n%s"%[dist,100.0*pursuit.compliance/PursuitSession.HOLD_SECONDS,backup_text]
 	update_dispatch_hud()
+	career_button.visible=not driving and not pursuit.active() and not dispatch.active() and stopped_car<0
+	career_button.text="Карьера" if career.active else "Новая смена"
+	if not career.can_accept() and stopped_car<0 and not pursuit.active() and not dispatch.active():
+		target_button.visible=false
+		stop_button.visible=false
+	if not pursuit.active() and not dispatch.active() and not driving:
+		status.text="Смена %d | %s | %d XP | %d AZN"%[career.shift_number,career.rank_name(),career.xp,career.balance]
+		if idx<0:
+			var left:=maxi(0,ceili(CareerState.SHIFT_SECONDS-career.elapsed))
+			evidence.text="Репутация %d/100 | Штрафы %d AZN | %s"%[career.reputation,fine_total,("%02d:%02d"%[left/60,left%60]) if career.active else "Смена завершена"]
 	overlay.pursuit_active=pursuit.active()
 	overlay.driving=driving
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
@@ -1496,6 +1536,7 @@ func smoke_test() -> void:
 	checks+=pursuit_smoke()
 	checks+=dispatch_smoke()
 	checks+=tablet_smoke()
+	checks+=career_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1737,6 +1778,18 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("07_dispatch.png"))!=OK:
 		get_tree().quit(10)
 		return
+	report_dispatch(0)
+	update_dispatch(8.1)
+	career.tick(CareerState.SHIFT_SECONDS)
+	settle_career_if_ready()
+	show_career()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("10_career.png"))!=OK:
+		get_tree().quit(13)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -1840,8 +1893,10 @@ func build_tablet() -> void:
 	tablet_detain=tablet_button("Задержать",func(): resolve_case("detain"))
 	tablet_tow=tablet_button("Эвакуировать",func(): resolve_case("tow"))
 	tablet_close=tablet_button("Закрыть",close_tablet)
-	history_patrol_tab=tablet_button("Протоколы",func(): dispatch_history_view=false; refresh_tablet())
-	history_dispatch_tab=tablet_button("Вызовы",func(): dispatch_history_view=true; refresh_tablet())
+	history_patrol_tab=tablet_button("Протоколы",func(): career_view=false; dispatch_history_view=false; refresh_tablet())
+	history_dispatch_tab=tablet_button("Вызовы",func(): career_view=false; dispatch_history_view=true; refresh_tablet())
+	history_career_tab=tablet_button("Карьера",func(): career_view=true; refresh_tablet())
+	career_start_button=tablet_button("Начать смену",start_career_shift)
 	refresh_tablet()
 
 func layout_tablet(size: Vector2) -> void:
@@ -1863,6 +1918,8 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_result,Rect2(x+20,y+174,w-40,304))
 	place_control(history_patrol_tab,Rect2(x+18,y+54,220,48))
 	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,48))
+	place_control(history_career_tab,Rect2(x+482,y+54,220,48))
+	place_control(career_start_button,Rect2(x+18,y+h-68,300,49))
 	var cw:=(w-60.0)/3.0
 	for i in range(charge_buttons.size()):
 		var slot:=posmod(i,CATALOG_PAGE_SIZE)
@@ -1929,6 +1986,10 @@ func refresh_tablet() -> void:
 	if history_open:
 		history_patrol_tab.visible=true
 		history_dispatch_tab.visible=true
+		history_career_tab.visible=true
+		if career_view:
+			refresh_career()
+			return
 		if dispatch_history_view:
 			refresh_dispatch_history()
 			return
@@ -2236,7 +2297,7 @@ func build_incident_scene() -> void:
 	incident_scene.visible=false
 
 func dispatch_available() -> bool:
-	return not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
+	return career.can_accept() and not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
 
 func offer_dispatch(kind: int=-1) -> bool:
 	if not dispatch_available():
@@ -2302,6 +2363,7 @@ func report_dispatch(choice: int) -> void:
 	var result:=dispatch.classify(choice,near_incident())
 	if result=="wrong":
 		score-=5
+		career.register_event("dispatch_wrong")
 		notice="Неверная классификация происшествия: -5. Осмотрите признаки."
 	elif result=="accepted":
 		notice="Доклад принят. Служба расчистки вызвана."
@@ -2323,6 +2385,7 @@ func finish_dispatch(outcome: String) -> void:
 		dispatch_done+=1
 		reward=int(scenario["bonus"])
 		dispatch_bonus+=reward
+		career.register_event("dispatch_complete",reward)
 		score+=int(scenario["points"])
 		result_name="Выполнен"
 		if dispatch.kind==2:
@@ -2339,6 +2402,7 @@ func finish_dispatch(outcome: String) -> void:
 		c["recheck_after"]=clock+12.0
 		if outcome in ["timeout","cancelled"]:
 			dispatch_failed+=1
+			career.register_event("dispatch_failed")
 			score-=5
 			result_name="Не выполнен"
 			notice="Вызов завершён без результата: -5."
@@ -2525,3 +2589,102 @@ func tablet_smoke() -> int:
 	assert(fine_total==before+140 and protocols.back()["correct"])
 	print("TABLET_SMOKE_OK categories=",Rulebook.CATALOG.size()," pages=",catalog_pages()," selected_total=140 prior_debt=80")
 	return 45
+
+func no_open_cases() -> bool:
+	return stopped_car<0 and not pursuit.active() and not dispatch.active()
+
+func settle_career_if_ready() -> bool:
+	var row:=career.settle(no_open_cases())
+	if row.is_empty():
+		return false
+	selected=-1
+	notice="Смена завершена. Начислено %d AZN. Откройте «Карьера»."%int(row["total"])
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+	return true
+
+func update_career(dt: float) -> void:
+	career.tick(dt)
+	settle_career_if_ready()
+	career_autosave+=dt
+	if career_autosave>=15.0:
+		career_autosave=0.0
+		save_profile()
+
+func show_career() -> void:
+	if driving or not no_open_cases():
+		return
+	career_view=true
+	dispatch_history_view=false
+	history_open=true
+	tablet_open=false
+	clear_touches()
+	update_hud()
+
+func start_career_shift() -> void:
+	if not no_open_cases() or not career.start_shift():
+		return
+	next_dispatch_at=clock+38.0
+	notice="Смена %d начата. Удачного патрулирования."%career.shift_number
+	if not test_mode and not preview_mode:
+		save_profile()
+	close_tablet()
+
+func refresh_career() -> void:
+	tablet_title.text="ЛИЧНОЕ ДЕЛО · %s"%career.rank_name()
+	var left:=maxi(0,ceili(CareerState.SHIFT_SECONDS-career.elapsed))
+	var shift_state: String="Завершена" if not career.active else ("Завершите текущий вызов / проверку" if career.due() else "Осталось %02d:%02d"%[left/60,left%60])
+	var lines: Array[String]=[
+		"Смена №%d · %s · Завершено смен: %d"%[career.shift_number,shift_state,career.shifts_completed],
+		"Опыт: %d XP · Репутация: %d/100 · Личный баланс: %d AZN"%[career.xp,career.reputation,career.balance],
+		"Следующее повышение: "+career.next_rank_text(),
+		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
+		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards]
+	]
+	if not career.statements.is_empty():
+		var last: Dictionary=career.statements.back()
+		lines.append("Последняя выплата: смена %d · %d AZN (оклад %d + премия %d + вызовы %d)"%[last["shift"],last["total"],last["salary"],last["quality"],last["rewards"]])
+	lines.append("Штрафы не являются личным доходом. Все суммы игровые.")
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
+	career_start_button.visible=not career.active
+	career_start_button.disabled=not no_open_cases()
+
+func career_smoke() -> int:
+	var probe:=CareerState.new()
+	assert(probe.active and probe.rank_name()=="Стажёр" and probe.balance==0)
+	for i in range(8):
+		probe.register_event("case_correct",10)
+	assert(probe.xp==80 and probe.rank_index==1 and probe.shift_salary==80)
+	probe.register_event("dispatch_complete",100)
+	probe.register_event("case_wrong")
+	assert(probe.quality_bonus()==34 and probe.projected_pay()==214)
+	probe.tick(479.0)
+	assert(probe.settle(true).is_empty())
+	probe.tick(1.0)
+	assert(not probe.can_accept() and probe.settle(false).is_empty())
+	var result:=probe.settle(true)
+	assert(result["total"]==214 and probe.balance==214 and probe.shifts_completed==1)
+	assert(probe.settle(true).is_empty() and probe.balance==214)
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.balance==214 and not restored.active and restored.statements.size()==1)
+	assert(restored.start_shift() and restored.shift_salary==100 and restored.pending_rewards==0 and restored.correct_cases==0)
+	assert(not restored.start_shift())
+	restored.register_event("case_wrong")
+	assert(restored.quality_bonus()==0)
+	var prior_fines:=fine_total
+	var before_wallet:=career.balance
+	career.tick(CareerState.SHIFT_SECONDS)
+	assert(settle_career_if_ready())
+	assert(not career.active and career.balance>before_wallet and fine_total==prior_fines)
+	var paid:=career.balance
+	assert(not settle_career_if_ready() and career.balance==paid)
+	assert(not dispatch_available())
+	show_career()
+	assert(history_open and career_view and career_start_button.visible and tablet_result.text.contains("Личный баланс"))
+	start_career_shift()
+	assert(career.active and not history_open and career.balance==paid)
+	print("CAREER_SMOKE_OK ranks=",CareerState.RANKS.size()," payout=",paid," shift=",career.shift_number)
+	return 19

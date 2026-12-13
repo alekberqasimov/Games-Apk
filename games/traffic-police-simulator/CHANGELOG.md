@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.8.1 candidate
+## 0.9.0 candidate
+Eight-minute shifts, six ranks, XP/reputation, one-time wages, quality premium and call reward settlement, wallet, statement history, career UI, persistence and regressions.
+
+## 0.8.1 verified published
 Four-tab tablet, expanded fictional database, 20 citations, exclusive licence status, paginated catalogue, plate history, prior debt separated, regressions and previews.
 
 ## 0.8.0 verified published
