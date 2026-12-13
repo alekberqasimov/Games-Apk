@@ -8,7 +8,7 @@ on:
       - '.github/workflows/traffic-police-android.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: traffic-police-android-${{ github.ref }}
@@ -74,7 +74,7 @@ jobs:
             printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$RUNNER_TEMP/traffic-police.keystore"
             chmod 600 "$RUNNER_TEMP/traffic-police.keystore"
             export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/traffic-police.keystore"
-            "$GODOT" --headless --path "$GAME" --export-release Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
+            "$GODOT" --headless --verbose --path "$GAME" --export-release Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
             echo "Persistent signing key configured" > "$OUT/SIGNING.txt"
           else
             # One-run debug key for first device acceptance. Do not promise update compatibility.
@@ -83,7 +83,7 @@ jobs:
             export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEY"
             export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
             export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-            "$GODOT" --headless --path "$GAME" --export-debug Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
+            "$GODOT" --headless --verbose --path "$GAME" --export-debug Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
             echo "Temporary test signature; future CI runs may require uninstalling this test app. Set repository signing secrets for compatible updates." > "$OUT/SIGNING.txt"
           fi
           test -s "$OUT/$APK_NAME"
@@ -113,6 +113,25 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 30
+      - name: Publish verified APK and ZIP to main
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET="$GAME/builds/v0.1.0"
+          mkdir -p "$TARGET"
+          cp "dist/$APK_NAME" dist/Traffic_Police_Simulator_v0.1.0.zip dist/SHA256SUMS.txt dist/SIGNING.txt dist/signature.txt "$TARGET/"
+          (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$TARGET/"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish verified Traffic Police Simulator v0.1.0 Android test build"
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$APK_NAME" Traffic_Police_Simulator_v0.1.0.zip; do
+            git show "origin/main:$TARGET/$FILE" | cmp - "$TARGET/$FILE"
+          done
       - name: Upload diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
