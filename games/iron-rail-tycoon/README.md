@@ -37,3 +37,6 @@ Open Меню for trains, trucks/walking, buses, city services, transfers, curre
 
 ## v1.9–v2.0
 Passenger trains share one reserved track block. East bus commuters can transfer to rail. The top clock opens world settings (automatic/day/night, graphics quality, save export/import and help). Transport and district shortcuts are available on the map. v2.0 is a separate Android app; automatic transfer of old native saves is not available. Native Android installation and GPU performance remain unverified. See latest QA and STATUS for exact scope.
+
+## Next corrective release (planned)
+[v2.0.1 Stability & Traffic Fix](docs/PLAN-v2.0.1.md) is mandatory before v2.1. Owner feedback identifies buses entering rail/buildings and poor controls. Current downloadable version remains v2.0; no v2.0.1 APK has been built. Freeze new feature expansion until the corrective release gate is met.

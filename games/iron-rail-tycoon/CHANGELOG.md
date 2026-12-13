@@ -1,5 +1,8 @@
 # Changelog
 
+## Planned v2.0.1 — Stability & Traffic Fix (2026-12-13)
+- Owner reported critical movement/traffic defects in v2.0. Added corrective plan and release gate before v2.1; reviewed spatial and bus route code. No gameplay code or APK changed in this planning commit.
+
 ## v2.0 — Open World (2026-12-13)
 - Added saved world clock, automatic day/night color presentation, fixed day/night selection, three internal render resolutions, transport and district shortcuts, larger menu buttons and control help.
 - Added text save export/import with confirmation and basic validation. Preserved v1.9 shared-block, bus/rail transfer and other gameplay.

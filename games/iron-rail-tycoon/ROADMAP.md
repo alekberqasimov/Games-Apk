@@ -1,4 +1,4 @@
-# Roadmap to v2.0
+# Roadmap and corrective release gate
 
 Mobile-first, stylized low-poly 3D industrial valley, one continuous world, shared economy and save. The player may automate or operate trains and eventually other vehicles. Rail gameplay takes precedence following the owner's v1.4 request.
 
@@ -14,7 +14,9 @@ Mobile-first, stylized low-poly 3D industrial valley, one continuous world, shar
 | 1.7 | 2.93x map area, connected streets, joystick/pedals, civic services, traffic signals and passenger interchanges | Implemented; device QA pending |
 | 1.8 | Vehicle-exit and walking fix, compact management UI, two bus routes and live transport panel | Implemented; device QA pending |
 | 1.9 | Shared passenger track block, longer city rail loop, bus-to-rail transfers | Implemented; device QA pending |
-| 2.0 | Integration release, day/night presentation, graphics settings, shortcuts, save export/import | Prototype built; device QA pending |
+| 2.0 | Integration release, day/night presentation, graphics settings, shortcuts, save export/import | Prototype built; owner reported movement/traffic defects |
+| 2.0.1 | Stability & Traffic Fix: road/rail separation, collision geometry, bus stops, controls, camera, save migration and QA | Mandatory next; plan only |
+| 2.1 | Mobile optimization and playability | Blocked until v2.0.1 acceptance |
 
 ## v1.5 proposed acceptance targets
 - Preserve v1.4 branch selection, three selectable trains, cab free-look, platform view, population conservation and save compatibility.
@@ -43,5 +45,8 @@ Fixed walking after vehicle exit and during automatic trucking, introduced a com
 - Retain later goals: mining equipment, free construction, emergency dispatch, lighting, day/night and sound. Do not compress unfinished work into an unsupported v2.0 completion claim.
 - Deliver signed APK and ZIP fallback in chat, archive the exact APK/source and QA in GitHub.
 
-## After v2.0
-v2.0 is a version milestone, not 100% feature readiness. Prioritize v2.1 real-device playability, mobile performance, signing continuity, save import/export validation and remaining movement issues. Later: wider rail network, more traffic and services, emergency dispatch, arbitrary construction, mining machinery, actual lighting and schedule simulation. Preserve all functioning modes and deliver actual APK plus ZIP in chat. Original v1.x package is separate from v2.0 due to missing original signing key.
+## Mandatory v2.0.1 corrective milestone
+Read [PLAN-v2.0.1](docs/PLAN-v2.0.1.md). Owner reported road/rail overlap, buses entering buildings and poor controls. Freeze expansion and v2.1 until core spatial and control issues are resolved and device acceptance is obtained. Browser logic tests alone cannot confirm geometry or mobile usability. Current version remains v2.0.
+
+## After v2.0.1
+v2.1: device optimization and playability. Later: wider rail network, more traffic and services, emergency dispatch, arbitrary construction, mining machinery, actual lighting and schedule simulation. Preserve all functioning modes and deliver actual APK plus ZIP in chat. v2.0 uses a separate package from v1.x; verify signer before an update.
