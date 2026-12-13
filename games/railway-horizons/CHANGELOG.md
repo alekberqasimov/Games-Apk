@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.1 (2026-12-13) — Massive Economy
+Twelve level-1–100 upgrades, exact bulk pricing and MAX affordability, capacity up to 1040 people and 1545 t, scalable storage/stations, recurring production, ore delivery and material conversion ledger. Same train geometry and speed envelope; schema-3 migration. Verified same-signer APK and ZIP, browser stress and economy tests; native Android/GPU QA pending. Construction deferred to v1.2.2.
+
 ## v1.2.0 (2026-12-13) — Dual Railway
 Two simultaneous independent passenger and freight trains, industrial railway loop, automatic shared-block protection and signals, shared cash, independent stats, schema-2 migration. Browser stress test and signed APK verified; Android/GPU QA pending. Download recovery preserves APK bytes and publishes both APK and ZIP.
 

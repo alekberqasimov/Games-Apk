@@ -5,6 +5,6 @@ Shared repository for independent Android games. Every game has its own folder u
 | Game | Current version | Next milestone |
 |---|---|---|
 | [Iron & Rail Tycoon 3D](games/iron-rail-tycoon/) | v2.0.1 Stability & Traffic Fix | v2.0.2 foundation review (proposed; v2.0.1 rejected) |
-| [Railway Horizons 3D](games/railway-horizons/) | v1.2.0 Dual Railway | v1.2.1 Massive Economy |
+| [Railway Horizons 3D](games/railway-horizons/) | v1.2.1 Massive Economy | v1.2.2 Land and Infrastructure |
 
 Read [AGENTS.md](AGENTS.md) before continuing development. This is a public repository; never publish signing keys or credentials.

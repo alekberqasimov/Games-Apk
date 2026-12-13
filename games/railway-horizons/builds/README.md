@@ -6,3 +6,5 @@
 [v1.1.0 APK](v1.1.0/Railway_Horizons_v1.1.0.apk) · [ZIP](v1.1.0/Railway110.zip) — SHA-256 of APK `e059e58475077ee620e9a6793d5e03022185ecb501139ab27f57f2716104ff5b`. Same signer/package, Android device testing pending.
 
 [v1.2.0 APK](v1.2.0/Railway_Horizons_v1.2.0.apk) · [ZIP](v1.2.0/Railway120.zip) — SHA-256 of APK `837044738b403f45bf5a5aa43d9d7db71b0b5f1a3f02e6249b884c6ab66ca70a`. Same signer/package; actual Android testing pending.
+
+[v1.2.1 APK](v1.2.1/Railway_Horizons_v1.2.1.apk) · [ZIP](v1.2.1/Railway121.zip) — APK SHA-256 `12a3ba57889d5070f5783973bb765802539df6150cdb42ffd1e80a34f603c4bf`; ZIP SHA-256 `9f570396fbfd449dcd050e2ba28362fbb2aba420d45a2ebadfc25973de444bf2`. Same signer/package; device QA pending.
