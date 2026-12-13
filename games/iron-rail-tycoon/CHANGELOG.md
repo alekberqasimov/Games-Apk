@@ -1,5 +1,8 @@
 # Changelog
 
+## Architecture review (2026-12-13)
+- Owner rejected v2.0.1 playability. Static review identifies systemic geometry, simulation, input and scale issues. Recorded proposed foundation refactor and acceptance gates; no gameplay or APK change.
+
 ## v2.0.1 — Stability & Traffic Fix (2026-12-13)
 - Replaced bus routes with dedicated rounded road loops and eight physical stop platforms/shelters. Repaired main road topology, removed unsafe shortcuts, added static ground-solid collision registry and sampled truck hull checks.
 - Added stopped-only D/R gear selector, separate brake, reverse camera and lane-constrained bus reverse, including backing from a dock without repeat service. Improved joystick/camera/UI.
