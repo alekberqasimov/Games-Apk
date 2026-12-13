@@ -1,8 +1,9 @@
 # IRON & RAIL — Hybrid Tycoon 3D
 
-Offline stylized industrial tycoon and train simulator with one shared 3D world and economy. Russian UI. Current: v2.0 Open World (development prototype).
+Offline stylized industrial tycoon and train simulator with one shared 3D world and economy. Russian UI. Current: v2.0.1 Stability & Traffic Fix (corrective prototype, owner Android acceptance pending).
 
 ## Android APK archive
+- [Download v2.0.1](builds/v2.0.1/Iron_Rail_Tycoon_v2.0.1.apk) — same package/signing certificate as v2.0; export save before update
 - [Download v2.0](builds/v2.0/Iron_Rail_Tycoon_v2.0.apk) — standalone app, not an in-place v1.x update
 - [Download v1.9](builds/v1.9/Iron_Rail_Tycoon_v1.9.apk)
 - [Download v1.8](builds/v1.8/Iron_Rail_Tycoon_v1.8.apk)
@@ -16,8 +17,8 @@ Offline stylized industrial tycoon and train simulator with one shared 3D world 
 - [Download v1.0](builds/v1.0/Iron_Rail_Tycoon_v1.0.apk)
 
 - [Current HTML source](app/src/main/assets/index.html)
-- [v1.0](versions/v1.0/index.html), [v1.1](versions/v1.1/index.html), [v1.2](versions/v1.2/index.html), [v1.3](versions/v1.3/index.html), [v1.4](versions/v1.4/index.html), [v1.5](versions/v1.5/index.html), [v1.6](versions/v1.6/index.html), [v1.7](versions/v1.7/index.html), [v1.8](versions/v1.8/index.html), [v1.9](versions/v1.9/index.html)
-- [STATUS](STATUS.md), [ROADMAP](ROADMAP.md), [CHANGELOG](CHANGELOG.md), [QA v2.0](docs/QA-v2.0.md), [QA v1.9](docs/QA-v1.9.md), [APK checksums](builds/README.md)
+- [v1.0](versions/v1.0/index.html), [v1.1](versions/v1.1/index.html), [v1.2](versions/v1.2/index.html), [v1.3](versions/v1.3/index.html), [v1.4](versions/v1.4/index.html), [v1.5](versions/v1.5/index.html), [v1.6](versions/v1.6/index.html), [v1.7](versions/v1.7/index.html), [v1.8](versions/v1.8/index.html), [v1.9](versions/v1.9/index.html), [v2.0](versions/v2.0/index.html)
+- [STATUS](STATUS.md), [ROADMAP](ROADMAP.md), [CHANGELOG](CHANGELOG.md), [QA v2.0.1](docs/QA-v2.0.1.md), [QA v2.0](docs/QA-v2.0.md), [QA v1.9](docs/QA-v1.9.md), [APK checksums](builds/README.md)
 
 Open Меню → Поезда to control the city express, regional express or freight train. Other trains return to autopilot. At Vostochny station select the regional branch before boarding. Swipe inside the cab to look around; ВПЕРЁД resets the view. Cycle camera to exterior and platform view at a stop. ТЯГА, ТОРМОЗ and ДВЕРИ operate the selected train. Overhead map drag pans, pinch zooms, and the rotate control changes its angle.
 
@@ -38,5 +39,5 @@ Open Меню for trains, trucks/walking, buses, city services, transfers, curre
 ## v1.9–v2.0
 Passenger trains share one reserved track block. East bus commuters can transfer to rail. The top clock opens world settings (automatic/day/night, graphics quality, save export/import and help). Transport and district shortcuts are available on the map. v2.0 is a separate Android app; automatic transfer of old native saves is not available. Native Android installation and GPU performance remain unverified. See latest QA and STATUS for exact scope.
 
-## Next corrective release (planned)
-[v2.0.1 Stability & Traffic Fix](docs/PLAN-v2.0.1.md) is mandatory before v2.1. Owner feedback identifies buses entering rail/buildings and poor controls. Current downloadable version remains v2.0; no v2.0.1 APK has been built. Freeze new feature expansion until the corrective release gate is met.
+## v2.0.1 corrective build
+Separate bus-only loops and physical stops, ordinary road repair, D/R forward/reverse and separate gas/brake for truck and buses. Switch gear after stopping. Buses follow their lane; reverse is restricted, including a short backing manoeuvre at a stop. Export the v2.0 save before installing over it. See [plan](docs/PLAN-v2.0.1.md) and [QA](docs/QA-v2.0.1.md). Device acceptance remains pending, so v2.1 is frozen.

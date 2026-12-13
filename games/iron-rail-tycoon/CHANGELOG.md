@@ -1,7 +1,10 @@
 # Changelog
 
-## Planned v2.0.1 — Stability & Traffic Fix (2026-12-13)
-- Owner reported critical movement/traffic defects in v2.0. Added corrective plan and release gate before v2.1; reviewed spatial and bus route code. No gameplay code or APK changed in this planning commit.
+## v2.0.1 — Stability & Traffic Fix (2026-12-13)
+- Replaced bus routes with dedicated rounded road loops and eight physical stop platforms/shelters. Repaired main road topology, removed unsafe shortcuts, added static ground-solid collision registry and sampled truck hull checks.
+- Added stopped-only D/R gear selector, separate brake, reverse camera and lane-constrained bus reverse, including backing from a dock without repeat service. Improved joystick/camera/UI.
+- Added protected western compound rail-road crossing and approximate road traffic clearance; preserved previous shared passenger rail block and all 392 inhabitants. Old bus and truck pose migration retains accounting and resources.
+- Browser geometry, reverse, walking, targeted crossing, migration and four-hour economy/transport simulation verified. Signed APK reuses v2.0 certificate and package, versionCode 12. Physical Android acceptance and remaining full traffic/control regression pending. v2.1 still blocked.
 
 ## v2.0 — Open World (2026-12-13)
 - Added saved world clock, automatic day/night color presentation, fixed day/night selection, three internal render resolutions, transport and district shortcuts, larger menu buttons and control help.

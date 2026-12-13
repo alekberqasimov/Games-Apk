@@ -4,6 +4,7 @@ Original development-signed APKs, with byte-identical Git blob hashes verified o
 
 | Version | APK | SHA-256 |
 | --- | --- | --- |
+| v2.0.1 | [APK](v2.0.1/Iron_Rail_Tycoon_v2.0.1.apk) | `ede129cb4f015e3d91e12b613894580fa4b7981cb335b1b0267d5454359c52d0` |
 | v2.0 | [APK](v2.0/Iron_Rail_Tycoon_v2.0.apk) | `37c1b668b7b5b24f0648ac327d09f40b052956ab394b569b0b94be6fa52d0262` |
 | v1.9 | [APK](v1.9/Iron_Rail_Tycoon_v1.9.apk) | `2dc5788d4d4908d38ffae07258aa8cce84dd61f1025a815892acad1b29387722` |
 | v1.8 | [APK](v1.8/Iron_Rail_Tycoon_v1.8.apk) | `8a3adf11423fa0b0661ec4d4c242a593a2199f08cfc4134bf864bbd24a46b777` |
@@ -17,3 +18,5 @@ Original development-signed APKs, with byte-identical Git blob hashes verified o
 | v1.0 | [APK](v1.0/Iron_Rail_Tycoon_v1.0.apk) | `9a6490409008a4dcc171540218c1b6dd9007953e4d68eaedac3289fd94c6edc3` |
 
 **Signing note:** v2.0 is standalone az.demo.ironrail with a different development certificate. Install alongside v1.x, not over it. Native v1.x saves remain in the old application. Keep keys outside GitHub.
+
+**v2.0.1:** Same package and certificate as v2.0; APK verified, actual Android update not tested. Export save first.
