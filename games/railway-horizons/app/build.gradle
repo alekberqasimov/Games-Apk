@@ -2,5 +2,5 @@ plugins { id 'com.android.application' }
 android {
  namespace 'az.demo.railways'
  compileSdk 35
- defaultConfig { applicationId 'az.demo.railways'; minSdk 24; targetSdk 32; versionCode 5; versionName '1.2.1' }
+ defaultConfig { applicationId 'az.demo.railways'; minSdk 24; targetSdk 32; versionCode 6; versionName '1.2.2' }
 }

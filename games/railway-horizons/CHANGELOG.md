@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.2 (2026-12-13) — Land & Infrastructure
+Map construction mode, four buyable land projects, two connected road sections and two operating passenger bypasses, resource and coin debit, automatic route cycling, schema-4 migration. Retained both trains and all level-100 economy upgrades. Verified signed APK and ZIP, construction and regression tests; physical Android/GPU QA pending. No arbitrary rail placement, new buildings or road traffic yet.
+
 ## v1.2.1 (2026-12-13) — Massive Economy
 Twelve level-1–100 upgrades, exact bulk pricing and MAX affordability, capacity up to 1040 people and 1545 t, scalable storage/stations, recurring production, ore delivery and material conversion ledger. Same train geometry and speed envelope; schema-3 migration. Verified same-signer APK and ZIP, browser stress and economy tests; native Android/GPU QA pending. Construction deferred to v1.2.2.
 
