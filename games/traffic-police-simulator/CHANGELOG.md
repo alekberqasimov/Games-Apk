@@ -1,13 +1,16 @@
 # Changelog
 
-## 0.5.1 candidate
-Fix RoadNetwork method conflict; inspection tablet, nine charges and tiered speed tariff, fictional AZN fine totals, validation, saved journal, smoke tests and real tablet preview.
+## 0.6.0 candidate
+18 crossing pedestrians, junction and footprint guards, driver personalities, actual red-light records, siren yielding, warning option, protocol action type, recheck cooldown, native tests and living-city preview. CI pending.
 
-## 0.5.0 candidate (failed CI)
-Immediate stop and connected nine-junction road network. Superseded by 0.5.1.
+## 0.5.1
+Published verified APK and ZIP, connected city, instant stop, tablet and fictional fines.
+
+## 0.5.0
+Failed import, superseded.
 
 ## 0.4.0
-Published native APK/ZIP; owner confirmed phone operation.
+Published and owner-tested patrol car.
 
 ## 0.1.0–0.3.0
-Published first patrol, controls and visual upgrades.
+Published native patrol prototype, touch controls and visual upgrade.

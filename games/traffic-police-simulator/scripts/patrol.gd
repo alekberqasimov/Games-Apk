@@ -17,6 +17,12 @@ const CityArt = preload("res://scripts/city_art.gd")
 const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const Rulebook = preload("res://scripts/rulebook.gd")
+const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
+var population: PedestrianPopulation=PedestrianPopulation.new()
+var red_events := 0
+var yield_events := 0
+var warnings_total := 0
+var tablet_warning: Button
 var tablet_open := false
 var checked_groups: Dictionary={}
 var charges: Array[String]=[]
@@ -107,6 +113,7 @@ func _ready() -> void:
 	build_world()
 	build_officer()
 	build_traffic()
+	population.build(self,roads,art)
 	build_hud()
 	if not test_mode and not preview_mode:
 		load_profile()
@@ -322,15 +329,27 @@ func build_traffic() -> void:
 		var node:=car_model(color,false,id%3,plate)
 		drive_obstacles.append(node)
 		cars.append({"node":node,"id":id,"edge":id,"next_edge":-1,"s":12.0+float((id*13)%28),"turning":false,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate,"hops":0,"turns":0})
-		cars.back().merge(Rulebook.profile(id),true)
-		update_car(cars.back())
+		var c: Dictionary=cars.back()
+		c.merge(Rulebook.profile(id),true)
+		var personality:=id%3
+		c["personality"]=personality
+		c["desired"]=[10.8,14.1,19.2][personality]+rng.randf_range(-0.5,0.5)
+		c["red_light"]=false
+		c["red_junction"]=-1
+		c["yield_offset"]=0.0
+		c["recheck_after"]=0.0
+		update_car(c)
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
 
-func car_pose(c: Dictionary,s: float) -> Dictionary:
+func car_pose(c: Dictionary,s: float,override_offset: float=-1.0) -> Dictionary:
 	if c["turning"]:
 		return roads.connector_pose(int(c["edge"]),int(c["next_edge"]),s)
-	return roads.edge_pose(int(c["edge"]),s)
+	var pose:=roads.edge_pose(int(c["edge"]),s)
+	var offset:=float(c.get("yield_offset",0.0)) if override_offset<0.0 else override_offset
+	var direction: int=roads.edges[int(c["edge"])]["dir"]
+	pose["position"]=(pose["position"] as Vector3)+roads.right_vector(direction)*offset
+	return pose
 
 func update_car(c: Dictionary) -> void:
 	var node:=c["node"] as Node3D
@@ -354,10 +373,12 @@ func leader_limit(c: Dictionary) -> float:
 			end=minf(end,float(other["s"])-GAP)
 	return maxf(s,end)
 
-func pose_clear(c: Dictionary,s: float) -> bool:
-	var pose:=car_pose(c,s)
+func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0) -> bool:
+	var pose:=car_pose(c,s,override_offset)
 	var pos: Vector3=pose["position"]
 	var angle: float=pose["yaw"]
+	if population.blocks_vehicle(pos,angle):
+		return false
 	if pos.distance_squared_to(patrol_car.position)<36.0 and patrol_car.overlaps(pos,angle,patrol_car):
 		return false
 	for other in cars:
@@ -367,6 +388,44 @@ func pose_clear(c: Dictionary,s: float) -> bool:
 		if pos.distance_squared_to(node.position)<36.0 and patrol_car.overlaps(pos,angle,node):
 			return false
 	return true
+
+func wants_yield(c: Dictionary) -> bool:
+	if not patrol_car.siren_on or c["turning"] or c["state"]!="drive":
+		return false
+	var edge: Dictionary=roads.edges[int(c["edge"])]
+	var s: float=c["s"]
+	if s<7.0 or s>float(edge["length"])-12.0:
+		return false
+	var forward:=roads.direction_vector(int(edge["dir"]))
+	var right:=roads.right_vector(int(edge["dir"]))
+	var delta: Vector3=(c["node"] as Node3D).position-patrol_car.position
+	var behind:=delta.dot(forward)
+	var heading:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
+	return behind>0.0 and behind<27.0 and absf(delta.dot(right))<5.0 and heading.dot(forward)>0.6
+
+func update_yield(c: Dictionary,dt: float) -> bool:
+	if c["turning"]:
+		c["yield_offset"]=0.0
+		return false
+	var wanted:=wants_yield(c)
+	var previous:=float(c.get("yield_offset",0.0))
+	var desired:=1.8 if wanted else 0.0
+	var candidate:=move_toward(previous,desired,dt*1.35)
+	if absf(candidate-previous)>0.00001 and pose_clear(c,float(c["s"]),candidate):
+		c["yield_offset"]=candidate
+		if previous<0.15 and candidate>=0.15 and wanted:
+			yield_events+=1
+		update_car(c)
+	return wanted
+
+func may_run_red(c: Dictionary) -> bool:
+	return int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
+
+func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
+	if not green_now:
+		c["red_light"]=true
+		c["red_junction"]=junction
+		red_events+=1
 
 func advance_car(c: Dictionary,dt: float) -> void:
 	if c["state"]=="parked":
@@ -378,13 +437,17 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
 	var can_enter:=false
+	var yielding:=update_yield(c,dt)
+	if yielding:
+		limit=minf(limit,2.5)
 	if c["turning"]:
 		end=float(roads.connectors[roads.connector_key(int(c["edge"]),int(c["next_edge"]))]["length"])
 		limit=minf(limit,7.5)
 	else:
 		if int(c["next_edge"])<0:
 			c["next_edge"]=roads.route_next(int(c["edge"]),rng.randi_range(0,1000000))
-		can_enter=roads.junction_available(junction) and roads.green(junction,int(edge["dir"]),clock) and first_on_edge(int(c["next_edge"]))>=GAP+1.0
+		var green_now:=roads.green(junction,int(edge["dir"]),clock)
+		can_enter=roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
 	var stop_at:=end if c["turning"] else leader_limit(c)
 	# Slow down near the junction whether proceeding or waiting.
 	if not c["turning"] and end-s<12.0:
@@ -417,7 +480,9 @@ func advance_car(c: Dictionary,dt: float) -> void:
 				c["turning"]=false
 			else:
 				c["speed"]=0.0
-		elif can_enter and roads.junction_available(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
+		elif can_enter and roads.junction_available(junction) and not population.junction_blocked(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
+			record_signal_entry(c,junction,roads.green(junction,int(edge["dir"]),clock))
+			c["yield_offset"]=0.0
 			roads.reserve(junction,int(c["id"]))
 			c["turning"]=true
 			c["s"]=0.0
@@ -427,6 +492,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 
 func advance_traffic(dt: float) -> void:
 	clock+=dt
+	population.tick(dt,clock,roads,cars,patrol_car)
 	# Finish reserved crossings first, then process each lane front-to-back.
 	var ordered: Array[Dictionary]=[]
 	ordered.assign(cars)
@@ -698,7 +764,7 @@ func toggle_siren() -> void:
 func drive_step(throttle: float, steer: float, brake: bool, dt: float) -> void:
 	var old_heading:=patrol_car.rotation.y
 	var was_speed:=absf(patrol_car.speed)
-	var hit:=patrol_car.step(throttle,steer,brake,dt,drive_obstacles)
+	var hit:=patrol_car.step(throttle,steer,brake,dt,drive_obstacles,population.bodies)
 	yaw=wrapf(yaw+wrapf(patrol_car.rotation.y-old_heading,-PI,PI),-PI,PI)
 	officer.position=patrol_car.position
 	officer.rotation.y=patrol_car.rotation.y
@@ -770,7 +836,7 @@ func closest() -> int:
 	var distance := 27.0
 	for i in range(cars.size()):
 		var c:=cars[i]
-		if c["state"]!="drive":
+		if c["state"]!="drive" or clock<float(c.get("recheck_after",0.0)):
 			continue
 		var n:=c["node"] as Node3D
 		var d:=officer.position.distance_to(n.position)
@@ -796,9 +862,9 @@ func request_stop() -> void:
 		return
 	var c:=cars[selected]
 	var node:=c["node"] as Node3D
-	if officer.position.distance_to(node.position)>27.0 or c["state"]!="drive":
+	if officer.position.distance_to(node.position)>27.0 or c["state"]!="drive" or clock<float(c.get("recheck_after",0.0)):
 		selected=-1
-		notice="Машина слишком далеко. Выберите другую."
+		notice="Авто далеко или уже проверено. Выберите другое."
 		return
 	# User acceptance requirement: stop now at the existing lane position.
 	# No bay target, teleport, lane change or delayed pull-over.
@@ -863,28 +929,45 @@ func show_history() -> void:
 	update_hud()
 
 func conclude(issue: bool) -> void:
+	resolve_case("fine" if issue else "release")
+
+func issue_warning() -> void:
+	resolve_case("warning")
+
+func resolve_case(action: String) -> void:
 	if not examined or not can_examine():
 		return
-	if issue and charges.is_empty():
+	if action!="release" and charges.is_empty():
 		return
 	var c:=cars[stopped_car]
 	var picked: Array[String]=[]
-	if issue:
+	if action!="release":
 		picked.assign(charges)
 	var result:=Rulebook.evaluate(c,picked)
 	var correct: bool=result["correct"]
-	var total: int=result["total"]
-	score+=10 if correct else -15
+	var total: int=result["total"] if action=="fine" else 0
+	if action=="warning":
+		correct=correct and Rulebook.warning_possible(c,picked)
+		if correct:
+			warnings_total+=1
+	var award:=5 if action=="warning" and correct else (10 if correct else -15)
+	score+=award
 	cases+=1
 	fine_total+=total
-	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"]})
+	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"action":action,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"]})
 	if protocols.size()>30:
 		protocols.pop_front()
-	notice=("Протокол верный: %d AZN, +10."%total) if correct else ("Ошибки: %d, пропущено: %d. Принято %d AZN, -15."%[result["incorrect"],result["missed"],total])
-	# Resume the exact lane/connector. Reset observed speed after adjudication.
+	if correct:
+		notice="Предупреждение оформлено: +5." if action=="warning" else "Протокол верный: %d AZN, +10."%total
+	else:
+		notice="Решение ошибочно. Пропущено: %d. Принято %d AZN, -15."%[result["missed"],total]
+	# Resume exactly where stopped; preserve static attributes, reset observed evidence.
 	c["state"]="drive"
 	c["speed"]=0.0
 	c["peak"]=0.0
+	c["red_light"]=false
+	c["red_junction"]=-1
+	c["recheck_after"]=clock+35.0
 	stopped_car=-1
 	selected=-1
 	examined=false
@@ -902,6 +985,7 @@ func save_profile() -> void:
 	cfg.set_value("career","score",score)
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
+	cfg.set_value("career","warnings_total",warnings_total)
 	cfg.set_value("career","protocols",protocols)
 	cfg.set_value("controls","sensitivity",sensitivity)
 	cfg.set_value("graphics","quality",quality)
@@ -913,6 +997,7 @@ func load_profile() -> void:
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
+		warnings_total=maxi(0,int(cfg.get_value("career","warnings_total",0)))
 		var stored: Variant=cfg.get_value("career","protocols",[])
 		if stored is Array:
 			for item in stored:
@@ -1043,6 +1128,8 @@ func update_hud() -> void:
 		var c:=cars[idx]
 		var n:=c["node"] as Node3D
 		evidence.text="%s  |  Радар %d км/ч  |  Макс. %d км/ч\nДистанция %.0f м"%[c["plate"],roundi(c["speed"]*3.6),roundi(c["peak"]),officer.position.distance_to(n.position)]
+		if c.get("red_light",false):
+			evidence.text+="  |  Красный: зафиксирован"
 		if examined:
 			evidence.text+="  |  Права: %s  •  Страховка: %s"%["есть" if c["license"] else "нет","есть" if c["insurance"] else "нет"]
 		stopped_marker.position=n.position+Vector3(0,0.13,0)
@@ -1092,6 +1179,9 @@ func update_hud() -> void:
 	for car in cars:
 		var n:=car["node"] as Node3D
 		overlay.car_positions.append(Vector2(n.position.x,n.position.z))
+	overlay.pedestrian_positions.clear()
+	for person in population.bodies:
+		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
 	overlay.target_visible=idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
@@ -1118,6 +1208,12 @@ func smoke_test() -> void:
 				checks+=2
 		assert(owned.size()==roads.owners.size())
 		checks+=1
+		if k%10==0:
+			checks+=population.validate(roads)
+			for c in cars:
+				var n:=c["node"] as Node3D
+				assert(not population.blocks_vehicle(n.position,n.rotation.y))
+				checks+=1
 	assert(cars.size()==24)
 	assert(route_transitions>100 and turning_transitions>40)
 	var moved:=0
@@ -1125,6 +1221,9 @@ func smoke_test() -> void:
 		if int(c["hops"])>=2:
 			moved+=1
 	assert(moved>=20,"Traffic must keep moving across linked streets")
+	assert(population.completed>=9,"Pedestrian crossings must complete")
+	assert(red_events>0,"Reckless drivers must generate actual red-light evidence")
+	print("LIVING_NETWORK_OK pedestrians=",population.completed," red=",red_events)
 	checks+=3
 	print("NETWORK_SMOKE_OK transitions=",route_transitions," turns=",turning_transitions," moving=",moved)
 	# Test the actual signal, hold and resume without moving the selected car.
@@ -1170,6 +1269,7 @@ func smoke_test() -> void:
 	checks+=visual_smoke()
 	checks+=vehicle_smoke()
 	checks+=fine_smoke()
+	checks+=living_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1343,6 +1443,26 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("05_tablet.png"))!=OK:
 		get_tree().quit(7)
 		return
+	close_tablet()
+	# Capture a crossing from the actual live city, not a mock-up.
+	for k in range(100):
+		advance_traffic(0.05)
+	var walker: Dictionary=population.people[0]
+	for person in population.people:
+		if person["crossing"]:
+			walker=person
+			break
+	var body:=walker["body"] as Node3D
+	ui.visible=false
+	camera.position=body.position+Vector3(5.0,3.2,6.8)
+	camera.look_at(body.position+Vector3(0,0.9,0))
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("06_living_city.png"))!=OK:
+		get_tree().quit(8)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -1434,6 +1554,7 @@ func build_tablet() -> void:
 		charge_buttons.append(tablet_button(String(Rulebook.CATALOG[i]["label"]),func(): toggle_charge(index)))
 	tablet_issue=tablet_button("Оформить",func(): conclude(true))
 	tablet_release=tablet_button("Без штрафа",func(): conclude(false))
+	tablet_warning=tablet_button("Предупреждение",issue_warning)
 	tablet_close=tablet_button("Закрыть",close_tablet)
 	refresh_tablet()
 
@@ -1454,6 +1575,7 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_sum,Rect2(x+18,y+523,w-36,42))
 	place_control(tablet_issue,Rect2(x+18,y+h-76,250,57))
 	place_control(tablet_release,Rect2(x+282,y+h-76,210,57))
+	place_control(tablet_warning,Rect2(x+506,y+h-76,252,57))
 	place_control(tablet_close,Rect2(x+w-178,y+h-76,160,57))
 
 func refresh_tablet() -> void:
@@ -1474,9 +1596,10 @@ func refresh_tablet() -> void:
 		var lines: Array[String]=[]
 		for i in range(protocols.size()-1,maxi(-1,protocols.size()-9),-1):
 			var row: Dictionary=protocols[i]
-			lines.append("№%d   %s   |   %d AZN   |   %s"%[row["number"],row["plate"],row["amount"],"верно" if row["correct"] else "с ошибками"])
+			var kind: String={"fine":"Штраф","release":"Отпущен","warning":"Предупреждение"}.get(String(row.get("action","fine")),"Протокол")
+			lines.append("№%d   %s   |   %s   |   %d AZN   |   %s"%[row["number"],row["plate"],kind,row["amount"],"верно" if row["correct"] else "с ошибками"])
 		tablet_result.text="\n".join(lines) if not lines.is_empty() else "Протоколов пока нет."
-		tablet_sum.text="Всего подтверждённых штрафов: %d AZN (игровые суммы)"%fine_total
+		tablet_sum.text="Штрафы: %d AZN   |   Предупреждения: %d   |   Игровые суммы"%[fine_total,warnings_total]
 		return
 	if stopped_car<0:
 		return
@@ -1509,9 +1632,11 @@ func refresh_tablet() -> void:
 	tablet_issue.disabled=not examined or charges.is_empty() or not can_examine()
 	tablet_release.visible=true
 	tablet_release.disabled=not examined or not can_examine()
+	tablet_warning.visible=true
+	tablet_warning.disabled=not examined or not can_examine() or not Rulebook.warning_possible(c,charges)
 
 func fine_smoke() -> int:
-	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"peak":48.0}
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"peak":48.0}
 	var none: Array[String]=[]
 	var good:=Rulebook.evaluate(clean,none)
 	assert(good["correct"] and good["total"]==0)
@@ -1559,3 +1684,84 @@ func fine_smoke() -> int:
 	assert(not history_open)
 	print("FINE_SMOKE_OK categories=",Rulebook.CATALOG.size()," cases=",cases," total=",fine_total)
 	return 14
+
+func living_smoke() -> int:
+	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"peak":48.0}
+	var red: Dictionary=clean.duplicate(true)
+	record_signal_entry(red,4,false)
+	assert(red["red_light"] and red["red_junction"]==4)
+	var red_ids: Array[String]=["red_light"]
+	var red_result:=Rulebook.evaluate(red,red_ids)
+	assert(red_result["correct"] and red_result["total"]==90)
+	assert(not Rulebook.warning_possible(red,red_ids))
+	var c: Dictionary=cars[0]
+	c.merge(clean,true)
+	c["lights"]=false
+	c["state"]="parked"
+	c["speed"]=0.0
+	stopped_car=0
+	officer.position=(c["node"] as Node3D).position+Vector3(2,0.16,0)
+	checked_groups.clear()
+	charges.clear()
+	examined=false
+	inspect_documents()
+	for group in range(4):
+		run_check(group)
+	charges.assign(Rulebook.actual(c))
+	refresh_tablet()
+	assert(not tablet_warning.disabled)
+	var before_total:=fine_total
+	var before_warnings:=warnings_total
+	var before_score:=score
+	issue_warning()
+	assert(fine_total==before_total and warnings_total==before_warnings+1 and score==before_score+5)
+	assert(c["recheck_after"]>clock and protocols.back()["action"]=="warning")
+	# An isolated candidate exercises actual siren response without perturbing other cars.
+	var edge: Dictionary=roads.edges[0]
+	var ghost:=Node3D.new()
+	add_child(ghost)
+	var probe: Dictionary={"id":-99,"edge":0,"s":25.0,"turning":false,"state":"drive","yield_offset":0.0,"node":ghost}
+	update_car(probe)
+	var old_pos:=patrol_car.position
+	var old_yaw:=patrol_car.rotation.y
+	var forward:=roads.direction_vector(int(edge["dir"]))
+	patrol_car.position=ghost.position-forward*13.0
+	patrol_car.rotation.y=roads.heading(int(edge["dir"]))
+	patrol_car.set_siren(true,false)
+	assert(wants_yield(probe))
+	var previous_yields:=yield_events
+	# Isolate unrelated traffic during the unit probe; the runtime uses real guards.
+	var old_cars: Array[Dictionary]=[]
+	old_cars.assign(cars)
+	cars.clear()
+	for i in range(16):
+		update_yield(probe,0.1)
+	assert(float(probe["yield_offset"])>1.7 and yield_events>previous_yields)
+	patrol_car.set_siren(false,false)
+	for i in range(16):
+		update_yield(probe,0.1)
+	assert(float(probe["yield_offset"])<0.01)
+	cars.assign(old_cars)
+	patrol_car.position=old_pos
+	patrol_car.rotation.y=old_yaw
+	ghost.queue_free()
+	var empty: Array[Node3D]=[]
+	var pedestrian:=Node3D.new()
+	add_child(pedestrian)
+	patrol_car.position=Vector3(3.25,0.08,-30.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	pedestrian.position=patrol_car.position+Vector3(0,0,-3.1)
+	var ped_list: Array[Node3D]=[pedestrian]
+	var hit:=false
+	for i in range(15):
+		if patrol_car.step(1.0,0.0,false,0.1,empty,ped_list):
+			hit=true
+			break
+	assert(hit and not PatrolVehicle.footprint_hits_point(patrol_car.position,patrol_car.rotation.y,pedestrian.position))
+	pedestrian.queue_free()
+	patrol_car.position=old_pos
+	patrol_car.rotation.y=old_yaw
+	patrol_car.speed=0.0
+	print("LIVING_CITY_SMOKE_OK crossings=",population.completed," red=",red_events," yields=",yield_events," warnings=",warnings_total)
+	return 11

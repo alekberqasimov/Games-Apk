@@ -7,6 +7,7 @@ var map_rect:=Rect2(1100,82,144,144)
 var player_pos:=Vector2.ZERO
 var player_yaw:=0.0
 var car_positions: Array[Vector2]=[]
+var pedestrian_positions: Array[Vector2]=[]
 var target_visible:=false
 var target_pos:=Vector2.ZERO
 var driving:=false
@@ -38,6 +39,8 @@ func _draw() -> void:
 		draw_line(a,b,Color("#86969c"),7.0,true)
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
+	for pos in pedestrian_positions:
+		draw_circle(map_point(pos),1.25,Color("#8fdca7"))
 	if target_visible:
 		draw_circle(map_point(target_pos),4.5,Color("#f5c66d"))
 	draw_rect(Rect2(map_point(patrol_pos)-Vector2(3.0,3.0),Vector2(6.0,6.0)),Color("#4992e1"))

@@ -1,10 +1,13 @@
 # Roadmap
-- 0.1.0–0.4.0 published; v0.4.0 device accepted.
-- 0.5.0 failed native import; superseded by 0.5.1.
-- 0.5.1 connected grid, immediate stop, inspection tablet and fictional fines; CI pending.
-- 0.5.x pedestrians, lane changing, traffic response, refinements.
-- 0.6.0 extended documents, evidence and case management.
-- 0.7.0 dispatch, incidents and pursuits.
-- 0.8.0 career.
-- 0.9.0 district streaming.
+- 0.1.0–0.4.0 published; v0.4.0 accepted on phone.
+- 0.5.0 failed native import, superseded.
+- 0.5.1 verified published network, instant stop, tablet and fines.
+- 0.6.0 Living City: pedestrians, driver personalities, recorded red-light violation, siren yielding, warnings; candidate.
+- 0.6.x traffic/pedestrian refinements, real multi-lane routing, game database and wanted alerts.
+- 0.7.0 refusal to stop, pursuit, safe resolution.
+- 0.8.0 dispatch, incidents and reporting.
+- 0.9.0 career, ranks, salary and reputation.
+- 0.10.0 station, garage and fleet.
+- 0.11.0 weather and day/night.
+- 0.12.0 expanded city and graphics/performance.
 - 1.0.0 validated release.

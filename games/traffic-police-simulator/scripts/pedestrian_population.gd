@@ -1,0 +1,145 @@
+extends RefCounted
+# Shared junction admission: pedestrians cross only when no car owns the junction.
+# One crossing at a time per node; positions are continuous and collision checked.
+const Vehicle = preload("res://scripts/patrol_vehicle.gd")
+const WALK_SPEED := 1.85
+var people: Array[Dictionary]=[]
+var bodies: Array[Node3D]=[]
+var active_nodes: Dictionary={}
+var completed := 0
+var started := 0
+var palette: Array[Color]=[Color("#577c85"),Color("#9b6550"),Color("#59715a"),Color("#9d9277"),Color("#53617d"),Color("#a87b81")]
+
+func build(root: Node3D,roads,art) -> void:
+	for junction in range(roads.nodes.size()):
+		var center: Vector3=roads.nodes[junction]
+		# Cross the vertical road on the interior side of the junction.
+		var side:=1.0 if center.z<83.0 else -1.0
+		var z:=center.z+side*7.3
+		# Continuous marked zebra crossing across both travel directions.
+		for k in range(8):
+			var x:=center.x-6.3+float(k)*1.8
+			art.cube(root,Vector3(x,0.105,z),Vector3(0.92,0.018,2.25),art.material(Color("#e9e7dd"),0.9))
+		for person in range(2):
+			var body:=Node3D.new()
+			body.name="Pedestrian_%02d"%people.size()
+			root.add_child(body)
+			var a:=Vector3(center.x-8.3,0.16,z-0.42+person*0.84)
+			var b:=Vector3(center.x+8.3,0.16,z-0.42+person*0.84)
+			if person==1:
+				var temp:=a
+				a=b
+				b=temp
+			body.position=a
+			var shirt: StandardMaterial3D=art.material(palette[(junction+person*3)%palette.size()],0.92)
+			var pants: StandardMaterial3D=art.material(Color("#343c42"),0.92)
+			var skin: StandardMaterial3D=art.material([Color("#c3a088"),Color("#b38d70"),Color("#96745c")][(junction+person)%3],0.9)
+			var shoes: StandardMaterial3D=art.material(Color("#252b30"),0.88)
+			art.oval(body,Vector3(0,1.16,0),Vector3(0.43,0.63,0.28),shirt)
+			art.oval(body,Vector3(0,1.61,0),Vector3(0.245,0.285,0.24),skin)
+			art.oval(body,Vector3(0,1.73,0.025),Vector3(0.25,0.12,0.245),pants)
+			var legs: Array[Node3D]=[]
+			var arms: Array[Node3D]=[]
+			for limb in [-1,1]:
+				var leg:=Node3D.new()
+				leg.position=Vector3(float(limb)*0.115,0.77,0)
+				body.add_child(leg)
+				legs.append(leg)
+				art.taper(leg,Vector3(0,-0.29,0),0.092,0.063,0.60,pants)
+				art.oval(leg,Vector3(0,-0.66,-0.055),Vector3(0.16,0.15,0.28),shoes)
+				var arm:=Node3D.new()
+				arm.position=Vector3(float(limb)*0.245,1.35,0)
+				body.add_child(arm)
+				arms.append(arm)
+				art.taper(arm,Vector3(0,-0.15,0),0.063,0.052,0.30,shirt)
+				art.oval(arm,Vector3(0,-0.34,0),Vector3(0.09,0.16,0.09),skin)
+			var dir:=b-a
+			body.rotation.y=atan2(-dir.x,-dir.z)
+			bodies.append(body)
+			people.append({"id":people.size(),"junction":junction,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
+
+func junction_blocked(node_id: int) -> bool:
+	return active_nodes.has(node_id)
+
+func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
+	if pos.distance_squared_to(patrol.position)<10.0 and Vehicle.footprint_hits_point(patrol.position,patrol.rotation.y,pos):
+		return false
+	for c in cars:
+		var n:=c["node"] as Node3D
+		if pos.distance_squared_to(n.position)<10.0 and Vehicle.footprint_hits_point(n.position,n.rotation.y,pos):
+			return false
+	return true
+
+func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
+	# Sampling before starting; active crossings reserve the junction.
+	for i in range(12):
+		if not point_clear(a.lerp(b,float(i)/11.0),cars,patrol):
+			return false
+	return true
+
+func blocks_vehicle(pos: Vector3,angle: float) -> bool:
+	for body in bodies:
+		if pos.distance_squared_to(body.position)<10.0 and Vehicle.footprint_hits_point(pos,angle,body.position):
+			return true
+	return false
+
+func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D) -> void:
+	for person in people:
+		var junction: int=person["junction"]
+		var body:=person["body"] as Node3D
+		var a: Vector3=person["a"]
+		var b: Vector3=person["b"]
+		if not person["crossing"]:
+			if clock<float(person["ready"]) or junction_blocked(junction):
+				continue
+			if not roads.junction_available(junction) or roads.green(junction,0,clock):
+				continue
+			if not path_clear(a,b,cars,patrol):
+				continue
+			person["crossing"]=true
+			person["progress"]=0.0
+			active_nodes[junction]=int(person["id"])
+			started+=1
+		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*WALK_SPEED)
+		var candidate:=a.lerp(b,progress/a.distance_to(b))
+		if not point_clear(candidate,cars,patrol):
+			continue
+		person["progress"]=progress
+		body.position=candidate
+		var direction:=b-a
+		body.rotation.y=atan2(-direction.x,-direction.z)
+		var swing:=sin(progress*7.5)*0.48
+		var legs: Array=person["legs"]
+		var arms: Array=person["arms"]
+		for i in range(2):
+			(legs[i] as Node3D).rotation.x=swing if i==0 else -swing
+			(arms[i] as Node3D).rotation.x=-swing if i==0 else swing
+		if progress>=a.distance_to(b)-0.0001:
+			person["crossing"]=false
+			person["a"]=b
+			person["b"]=a
+			person["progress"]=0.0
+			# Space out repeat crossings; alternating walkers can use the same zebra.
+			person["ready"]=clock+29.0+float((int(person["id"])*11+completed)%25)
+			active_nodes.erase(junction)
+			completed+=1
+			for i in range(2):
+				(legs[i] as Node3D).rotation.x=0.0
+				(arms[i] as Node3D).rotation.x=0.0
+
+func validate(roads) -> int:
+	assert(people.size()==18 and bodies.size()==18)
+	var checks:=1
+	for person in people:
+		var a: Vector3=person["a"]
+		var b: Vector3=person["b"]
+		var body:=person["body"] as Node3D
+		assert(absf(a.distance_to(b)-16.6)<0.01)
+		assert(body.position.distance_to(a.lerp(b,float(person["progress"])/16.6))<0.02)
+		checks+=2
+		if person["crossing"]:
+			var node_id: int=person["junction"]
+			assert(int(active_nodes.get(node_id,-1))==int(person["id"]))
+			assert(roads.junction_available(node_id))
+			checks+=2
+	return checks

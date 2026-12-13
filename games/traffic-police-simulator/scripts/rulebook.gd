@@ -11,7 +11,8 @@ const CATALOG := [
 	{"id":"phone","group":1,"label":"Телефон за рулём","amount":60},
 	{"id":"lights","group":2,"label":"Неисправны фары","amount":30},
 	{"id":"speed","group":3,"label":"Превышение скорости","amount":20},
-	{"id":"alcohol","group":3,"label":"Положительный алкотест","amount":200}
+	{"id":"alcohol","group":3,"label":"Положительный алкотест","amount":200},
+	{"id":"red_light","group":1,"label":"Проезд на красный","amount":90}
 ]
 
 static func profile(id: int) -> Dictionary:
@@ -22,7 +23,7 @@ static func profile(id: int) -> Dictionary:
 static func offense(c: Dictionary,id: String) -> bool:
 	match id:
 		"speed": return float(c.get("peak",0.0))>52.0
-		"phone","alcohol": return bool(c.get(id,false))
+		"phone","alcohol","red_light": return bool(c.get(id,false))
 		_: return not bool(c.get(id,true))
 
 static func amount(c: Dictionary,id: String) -> int:
@@ -47,7 +48,7 @@ static func actual(c: Dictionary) -> Array[String]:
 static func group_result(c: Dictionary,group: int) -> String:
 	match group:
 		0: return "Права: %s · Страховка: %s · Регистрация: %s"%["да" if c["license"] else "нет","да" if c["insurance"] else "нет","да" if c["registration"] else "нет"]
-		1: return "Ремень: %s · Телефон: %s"%["пристёгнут" if c["belt"] else "нет","использован" if c["phone"] else "нет"]
+		1: return "Ремень: %s · Телефон: %s · Красный: %s"%["пристёгнут" if c["belt"] else "нет","использован" if c["phone"] else "нет","зафиксирован" if c.get("red_light",false) else "нет"]
 		2: return "Техосмотр: %s · Фары: %s"%["есть" if c["inspection"] else "нет","исправны" if c["lights"] else "неисправны"]
 		_: return "Радар: %.0f / 50 км/ч · Алкотест: %s"%[float(c["peak"]),"положит." if c["alcohol"] else "отриц."]
 
@@ -71,3 +72,11 @@ static func evaluate(c: Dictionary,selected: Array[String]) -> Dictionary:
 		if not unique.has(id):
 			missed+=1
 	return {"correct":incorrect==0 and missed==0,"total":total,"accepted":accepted,"incorrect":incorrect,"missed":missed}
+
+static func warning_possible(c: Dictionary,selected: Array[String]) -> bool:
+	if selected.is_empty():
+		return false
+	for id in selected:
+		if amount(c,id)>40 or id not in ["speed","belt","lights"]:
+			return false
+	return true

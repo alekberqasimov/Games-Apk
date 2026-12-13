@@ -44,7 +44,13 @@ func overlaps(pos: Vector3, angle: float, other: Node3D) -> bool:
 			return false
 	return true
 
-func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Array[Node3D]) -> bool:
+static func footprint_hits_point(pos: Vector3,angle: float,point: Vector3) -> bool:
+	var delta:=Vector2(point.x-pos.x,point.z-pos.z)
+	var side:=Vector2(cos(angle),-sin(angle))
+	var forward:=Vector2(-sin(angle),-cos(angle))
+	return absf(delta.dot(side))<HALF_WIDTH+0.34 and absf(delta.dot(forward))<HALF_LENGTH+0.34
+
+func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Array[Node3D], pedestrians: Array[Node3D]=[]) -> bool:
 	var time:=clampf(dt,0.0,0.2)
 	var count:=maxi(1,ceili(time/0.02))
 	var sub:=time/float(count)
@@ -68,6 +74,11 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 		if clear:
 			for other in obstacles:
 				if is_instance_valid(other) and overlaps(pos,angle,other):
+					clear=false
+					break
+		if clear:
+			for person in pedestrians:
+				if is_instance_valid(person) and pos.distance_squared_to(person.position)<10.0 and footprint_hits_point(pos,angle,person.position):
 					clear=false
 					break
 		if not clear:
