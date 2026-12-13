@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.0 (2026-12-13) — Dual Railway
+Two simultaneous independent passenger and freight trains, industrial railway loop, automatic shared-block protection and signals, shared cash, independent stats, schema-2 migration. Browser stress test and signed APK verified; Android/GPU QA pending. Download recovery preserves APK bytes and publishes both APK and ZIP.
+
 ## v1.1.0 (2026-12-13) — Living World
 Owner-approved landscape, cities, station detail, boarding/alighting animation, river bridges, hollow tunnel, directional light/static shadows, Port depot, optional sounds, perspective cab, freight consist and economy. Retained all existing six stations, nine routes, passenger accounting and old save compatibility. Same-signer signed APK and browser regression; physical Android and GPU QA pending. One active train only.
 

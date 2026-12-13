@@ -1,15 +1,10 @@
 # Roadmap
-
-- v1.0.0: First Journey, archived.
-- v1.0.1: Visual Experience, archived.
-- v1.1.0: Living World, owner-approved scope implemented in prototype and signed APK; Android acceptance pending.
-- v1.1.x: device fixes and visual/performance corrections as needed.
-- v1.2: Railway Operations — switches, signals, reverse, shunting; design and acceptance first.
-- v1.3: Fleet Management — several trains, shared track block protection.
-- v1.4: Railway Empire — employees, operating costs, company management.
-- v1.5: Construction — track construction, station development.
-- v1.6: Cargo Logistics — deeper industrial chains.
-- v1.7: Regional Expansion.
-- v1.8: Dynamic World.
-- v1.9: Performance.
-- v2.0: integrated accepted game.
+- v1.0.0 First Journey, archived.
+- v1.0.1 Visual Experience, archived.
+- v1.1.0 Living World, archived.
+- v1.2.0 Dual Railway: two independent trains, protected shared section, tested prototype; Android acceptance pending.
+- v1.2.1 Massive Economy: 1–100 levels, bulk +1/+5/+10/MAX, renewable resource production and expandable storage.
+- v1.2.2 Land and infrastructure: purchase plots, build rail/road segments on 3D map, connect routes with safe signalling.
+- v1.2.3 Buildings and industry: houses, mines, factories, warehouses, stations, depots.
+- v1.2.4 Integrate resource supply, construction, production and passenger demand.
+- Future: manual points and reverse/shunting; additional trains with general interlocking; company management, regional expansion and optimization. Preserve validated features and 3D map; test actual device where possible.

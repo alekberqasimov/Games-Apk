@@ -4,3 +4,6 @@ Each game belongs in `games/<game-slug>/`. Keep its source, Android project, ver
 
 ## Delivery requirement
 After every game update, provide the user with the actual versioned APK as a direct downloadable attachment/link in the current chat, along with its version number. Verify the file exists and its integrity before linking. GitHub source commits alone do not constitute delivery. If an APK cannot be built, explicitly report the blocker rather than claiming delivery.
+
+## Mandatory download verification
+Owner requirement (2026-12-13): before presenting any release links, confirm the exact local APK exists, CRC/embedded payload and signer checks pass, and the ZIP contains byte-identical APK bytes. Publish both APK and ZIP in the intended GitHub branch. After updating the ref, fetch each exact published path and compare returned blob hashes with the intended artifacts. Never present an unverified repository link or claim publication before the ref and files are confirmed. Give APK and ZIP links in the chat and verified GitHub alternatives. Distinguish file integrity from successful download or install on the owner's phone. If a gate fails, disclose it and fix the publication before proceeding.
