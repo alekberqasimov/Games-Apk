@@ -9,6 +9,8 @@ var player_yaw:=0.0
 var car_positions: Array[Vector2]=[]
 var target_visible:=false
 var target_pos:=Vector2.ZERO
+var driving:=false
+var patrol_pos:=Vector2.ZERO
 
 func map_point(world: Vector2) -> Vector2:
 	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
@@ -20,6 +22,8 @@ func _draw() -> void:
 	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		draw_line(joy_center+axis*(joy_radius-13.0),joy_center+axis*(joy_radius-4.0),Color("#e0ebf0a6"),3.0,true)
 	var knob:=joy_center+joy_vector*joy_radius*0.72
+	if driving:
+		draw_arc(joy_center,joy_radius-12.0,PI*0.15,PI*0.85,24,Color("#dce8f0bc"),3.0,true)
 	draw_circle(knob,27.0,Color("#18354ed9"))
 	draw_circle(knob,24.0,Color("#c6d8dfaf"))
 	draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
@@ -32,6 +36,7 @@ func _draw() -> void:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
 	if target_visible:
 		draw_circle(map_point(target_pos),4.5,Color("#f5c66d"))
+	draw_rect(Rect2(map_point(patrol_pos)-Vector2(3.0,3.0),Vector2(6.0,6.0)),Color("#4992e1"))
 	var here:=map_point(player_pos)
 	draw_circle(here,4.8,Color("#63d7ec"))
 	var forward:=Vector2(-sin(player_yaw),-cos(player_yaw))

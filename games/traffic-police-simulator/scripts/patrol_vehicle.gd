@@ -1,0 +1,172 @@
+extends Node3D
+# Arcade kinematic vehicle. Signed speed, bicycle steering, swept substeps.
+const MAX_FORWARD := 23.0
+const MAX_REVERSE := 6.0
+const HALF_WIDTH := 1.10
+const HALF_LENGTH := 2.26
+const WHEELBASE := 2.68
+var speed := 0.0
+var steering := 0.0
+var siren_on := false
+var flash_phase := 0.0
+var shell: Node3D
+var cockpit: Node3D
+var blue: MeshInstance3D
+var red: MeshInstance3D
+var blue_material: StandardMaterial3D
+var red_material: StandardMaterial3D
+var siren_audio: AudioStreamPlayer3D
+var wheel: Node3D
+
+func axes(angle: float) -> Array[Vector2]:
+	return [Vector2(cos(angle),-sin(angle)),Vector2(-sin(angle),-cos(angle))]
+
+func road_clear(pos: Vector3, angle: float) -> bool:
+	var basis2:=axes(angle)
+	for x in [-HALF_WIDTH,HALF_WIDTH]:
+		for z in [-HALF_LENGTH,HALF_LENGTH]:
+			var point:=Vector2(pos.x,pos.z)+basis2[0]*float(x)+basis2[1]*float(z)
+			if absf(point.x)>92.0 or absf(point.y)>92.0:
+				return false
+			if absf(point.x)>9.25 and absf(point.y)>9.25:
+				return false
+	return true
+
+func overlaps(pos: Vector3, angle: float, other: Node3D) -> bool:
+	var own:=axes(angle)
+	var theirs:=axes(other.rotation.y)
+	var delta:=Vector2(other.position.x-pos.x,other.position.z-pos.z)
+	var all_axes: Array[Vector2]=[own[0],own[1],theirs[0],theirs[1]]
+	for axis in all_axes:
+		var a:=absf(axis.dot(own[0]))*HALF_WIDTH+absf(axis.dot(own[1]))*HALF_LENGTH
+		var b:=absf(axis.dot(theirs[0]))*1.10+absf(axis.dot(theirs[1]))*2.25
+		if absf(delta.dot(axis))>=a+b+0.08:
+			return false
+	return true
+
+func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Array[Node3D]) -> bool:
+	var time:=clampf(dt,0.0,0.2)
+	var count:=maxi(1,ceili(time/0.02))
+	var sub:=time/float(count)
+	var collided:=false
+	for i in range(count):
+		steering=move_toward(steering,clampf(steer,-1.0,1.0),5.0*sub)
+		if brake:
+			speed=move_toward(speed,0.0,12.0*sub)
+		elif absf(throttle)<0.06:
+			speed=move_toward(speed,0.0,1.35*sub)
+		elif throttle*speed<-0.04:
+			speed=move_toward(speed,0.0,9.5*sub)
+		else:
+			var target:=MAX_FORWARD*throttle if throttle>0.0 else MAX_REVERSE*throttle
+			speed=move_toward(speed,target,(4.2 if throttle>0.0 else 2.8)*sub)
+		var limit:=lerpf(0.51,0.16,clampf(absf(speed)/MAX_FORWARD,0.0,1.0))
+		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit)*sub,-PI,PI)
+		var forward:=Vector3(-sin(angle),0,-cos(angle))
+		var pos:=position+forward*speed*sub
+		var clear:=road_clear(pos,angle)
+		if clear:
+			for other in obstacles:
+				if is_instance_valid(other) and overlaps(pos,angle,other):
+					clear=false
+					break
+		if not clear:
+			speed=0.0
+			collided=true
+			break
+		position=pos
+		rotation.y=angle
+	if is_instance_valid(wheel):
+		wheel.rotation.z=-steering*0.95
+	return collided
+
+func make_siren() -> AudioStreamWAV:
+	# Original synthesized two-tone siren, seamless 1.6 s cycle.
+	var sample_rate:=22050
+	var samples:=35280
+	var data:=PackedByteArray()
+	data.resize(samples*2)
+	var phase:=0.0
+	for i in range(samples):
+		var t:=float(i)/float(sample_rate)
+		var hz:=650.0+260.0*(0.5-0.5*cos(TAU*t/1.6))
+		phase+=TAU*hz/float(sample_rate)
+		var sample:=int((sin(phase)+0.16*sin(phase*2.0))*8500.0)
+		data.encode_s16(i*2,sample)
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=sample_rate
+	stream.stereo=false
+	stream.data=data
+	stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin=0
+	stream.loop_end=samples
+	return stream
+
+func setup_visuals(art) -> void:
+	shell=Node3D.new()
+	add_child(shell)
+	art.make_vehicle(shell,Color("#e7e9e8"),1,true,"PATROL 01")
+	blue_material=StandardMaterial3D.new()
+	blue_material.albedo_color=Color("#2048a0")
+	blue_material.emission_enabled=true
+	blue_material.emission=Color("#307aff")
+	red_material=StandardMaterial3D.new()
+	red_material.albedo_color=Color("#9d2535")
+	red_material.emission_enabled=true
+	red_material.emission=Color("#ff3344")
+	blue=art.cube(shell,Vector3(-0.27,2.05,0.12),Vector3(0.48,0.12,0.32),blue_material)
+	red=art.cube(shell,Vector3(0.27,2.05,0.12),Vector3(0.48,0.12,0.32),red_material)
+	cockpit=Node3D.new()
+	add_child(cockpit)
+	var dash=art.material(Color("#29333a"),0.9)
+	var trim=art.material(Color("#172126"),0.8)
+	var paint=art.material(Color("#e0e6e9"),0.4,0.1)
+	art.cube(cockpit,Vector3(0,0.92,-1.45),Vector3(1.65,0.12,1.20),paint)
+	art.cube(cockpit,Vector3(0,1.15,-0.91),Vector3(1.65,0.26,0.45),dash)
+	art.cube(cockpit,Vector3(-0.44,1.29,-0.80),Vector3(0.55,0.14,0.20),trim)
+	for side in [-1,1]:
+		var pillar: MeshInstance3D=art.cube(cockpit,Vector3(side*0.78,1.52,-0.79),Vector3(0.09,0.72,0.11),dash)
+		pillar.rotation.x=-0.30
+		art.cube(cockpit,Vector3(side*0.78,1.07,0.1),Vector3(0.15,0.44,1.6),dash)
+	wheel=Node3D.new()
+	wheel.position=Vector3(-0.40,1.28,-0.59)
+	wheel.rotation.x=-0.25
+	cockpit.add_child(wheel)
+	var ring:=TorusMesh.new()
+	ring.inner_radius=0.125
+	ring.outer_radius=0.185
+	ring.rings=16
+	ring.ring_segments=10
+	var rim: MeshInstance3D=art.mesh_node(wheel,ring,Vector3.ZERO,trim)
+	rim.rotation.x=PI*0.5
+	art.cube(wheel,Vector3.ZERO,Vector3(0.29,0.055,0.055),trim)
+	art.cube(wheel,Vector3(0,-0.07,0),Vector3(0.055,0.16,0.055),trim)
+	siren_audio=AudioStreamPlayer3D.new()
+	siren_audio.stream=make_siren()
+	siren_audio.volume_db=-19.0
+	siren_audio.unit_size=5.0
+	siren_audio.max_distance=60.0
+	add_child(siren_audio)
+	cockpit.visible=false
+	set_siren(false,false)
+
+func set_siren(enabled: bool, audible: bool=true) -> void:
+	siren_on=enabled
+	if is_instance_valid(siren_audio):
+		if enabled and audible:
+			if not siren_audio.playing:
+				siren_audio.play()
+		else:
+			siren_audio.stop()
+	update_lights(0.0)
+
+func update_lights(dt: float) -> void:
+	flash_phase=fmod(flash_phase+dt,0.8)
+	if is_instance_valid(blue_material):
+		blue_material.emission_energy_multiplier=3.5 if siren_on and flash_phase<0.4 else 0.0
+		red_material.emission_energy_multiplier=3.5 if siren_on and flash_phase>=0.4 else 0.0
+
+func set_inside(inside: bool) -> void:
+	shell.visible=not inside
+	cockpit.visible=inside

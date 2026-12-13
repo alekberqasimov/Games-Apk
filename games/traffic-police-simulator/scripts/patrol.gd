@@ -15,6 +15,17 @@ var officer: Node3D
 var camera: Camera3D
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
 const CityArt = preload("res://scripts/city_art.gd")
+const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
+var patrol_car: PatrolVehicle
+var driving := false
+var enter_button: Button
+var gas_button: Button
+var brake_button: Button
+var reverse_button: Button
+var siren_button: Button
+var drive_obstacles: Array[Node3D]=[]
+var collision_count := 0
+var collision_cooldown := 0.0
 var art: CityArt = CityArt.new()
 var preview_mode := false
 const NO_TOUCH := -999
@@ -52,7 +63,7 @@ var clock := 0.0
 var clock_acc := 0.0
 var stopped_car := -1
 var examined := false
-var notice := "Выберите автомобиль рядом с инспектором."
+var notice := "Служебная машина рядом. Подойдите и нажмите «Сесть»."
 var ui: CanvasLayer
 var status: Label
 var evidence: Label
@@ -209,9 +220,11 @@ func build_world() -> void:
 			box(self,Vector3(x,5.65,z),Vector3(1.5,0.22,0.36),Color("#d3d6cd"))
 	art.street_details(self)
 	art.batch_static(self)
-	var police_car := car_model(Color("#e7e9e8"),true,1,"PATROL 01")
-	police_car.position=Vector3(12.8,0,3.0)
-	police_car.rotation.y=PI*0.5
+	patrol_car=PatrolVehicle.new()
+	add_child(patrol_car)
+	patrol_car.position=Vector3(7.8,0.08,-17.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.setup_visuals(art)
 
 func build_officer() -> void:
 	officer=Node3D.new()
@@ -288,6 +301,7 @@ func build_traffic() -> void:
 			var color: Color=COLORS[(d*5+i)%COLORS.size()]
 			var plate: String="AZ %02d-%s-%03d"%[10+d,["AB","CD","EF","GH"][d],100+i*61]
 			var node := car_model(color,false,(d*5+i)%3,plate)
+			drive_obstacles.append(node)
 			var progress := -89.0+i*15.0
 			cars.append({"node":node,"id":d*5+i,"direction":d,"s":progress,"lateral":LANE,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"red":false,"entered":false,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate})
 			update_car(cars.back())
@@ -309,6 +323,22 @@ func crossing_clear(d: int) -> bool:
 		if other["direction"]%2!=d%2 and other["s"]>-STOP_LINE+0.01 and other["s"]<STOP_LINE+2.5 and other["state"]!="parked":
 			return false
 	return true
+
+func patrol_traffic_limit(d: int, c: Dictionary) -> float:
+	# Project the parked/player car onto the current lane; brake before its footprint.
+	if not is_instance_valid(patrol_car):
+		return EXTENT+GAP
+	var forward:=road_position(d,1.0,0.0)
+	var lateral_axis:=road_position(d,0.0,1.0)
+	var along:=patrol_car.position.dot(forward)
+	var across:=patrol_car.position.dot(lateral_axis)
+	var axis:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
+	var right:=Vector3(cos(patrol_car.rotation.y),0,-sin(patrol_car.rotation.y))
+	var width:=absf(axis.dot(lateral_axis))*2.26+absf(right.dot(lateral_axis))*1.1
+	var length:=absf(axis.dot(forward))*2.26+absf(right.dot(forward))*1.1
+	if absf(across-float(c["lateral"]))<width+1.20 and along>float(c["s"])-0.1:
+		return along-length-2.35
+	return EXTENT+GAP
 
 func advance_traffic(dt: float) -> void:
 	clock+=dt
@@ -337,6 +367,7 @@ func advance_traffic(dt: float) -> void:
 			var s: float=c["s"]
 			var limit: float=c["desired"]
 			var stop_at := leader-GAP
+			stop_at=minf(stop_at,patrol_traffic_limit(d,c))
 			if s<=-STOP_LINE and (not axis_green(d) or not crossing_clear(d)):
 				stop_at=minf(stop_at,-STOP_LINE)
 			if c["state"]=="pulling":
@@ -406,9 +437,9 @@ func toggle_view() -> void:
 	update_hud()
 
 func reset_view() -> void:
-	yaw=officer.rotation.y
+	yaw=patrol_car.rotation.y if driving else officer.rotation.y
 	pitch=0.10 if first_person else 0.33
-	camera_distance=6.5
+	camera_distance=8.0 if driving else 6.5
 	update_camera(1.0)
 
 func clear_touches() -> void:
@@ -447,6 +478,8 @@ func touch_begin(id: int, pos: Vector2) -> void:
 	var b:=hit_button(pos)
 	if b!=null:
 		action_touches[id]=b
+		if not b.disabled and b.has_meta("hold_key"):
+			held[String(b.get_meta("hold_key"))]=true
 		return
 	if pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
 		joy_id=id
@@ -487,6 +520,9 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 	elif action_touches.has(id):
 		var b: Button=action_touches[id]
 		action_touches.erase(id)
+		if is_instance_valid(b) and b.has_meta("hold_key"):
+			held[String(b.get_meta("hold_key"))]=false
+			return
 		if not cancelled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
 			b.pressed.emit()
 	else:
@@ -557,13 +593,108 @@ func _physics_process(dt: float) -> void:
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
 	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
-	move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
+	if driving:
+		var throttle: float=-input.y
+		if held.get("gas",false):
+			throttle=1.0
+		if held.get("reverse",false):
+			throttle=-1.0
+		var braking: bool=bool(held.get("brake",false)) or Input.is_physical_key_pressed(KEY_SPACE)
+		drive_step(throttle,input.x,braking,dt)
+	else:
+		move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
+	patrol_car.update_lights(dt)
 	update_camera(dt)
 	clock_acc+=dt
 	if clock_acc>=0.10:
 		clock_acc=0.0
 		update_hud()
+
+func nearby_patrol_car() -> bool:
+	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
+
+func enter_exit_vehicle() -> void:
+	if driving:
+		if absf(patrol_car.speed)>0.45:
+			notice="Сначала остановите машину."
+			return
+		var exit_pos:=patrol_car.position+Vector3(-1.85,0.08,0.0).rotated(Vector3.UP,patrol_car.rotation.y)
+		if not walkable(exit_pos):
+			exit_pos=patrol_car.position+Vector3(1.85,0.08,0.0).rotated(Vector3.UP,patrol_car.rotation.y)
+		if not walkable(exit_pos):
+			notice="Нет места для выхода. Припаркуйтесь."
+			return
+		driving=false
+		patrol_car.speed=0.0
+		patrol_car.set_siren(false)
+		patrol_car.set_inside(false)
+		officer.position=Vector3(exit_pos.x,0.16,exit_pos.z)
+		officer.rotation.y=patrol_car.rotation.y
+		yaw=officer.rotation.y
+		camera_distance=6.5
+		notice="Пеший патруль. Выберите автомобиль."
+	else:
+		if not nearby_patrol_car():
+			notice="Подойдите ближе к служебной машине."
+			return
+		driving=true
+		patrol_car.speed=0.0
+		officer.position=patrol_car.position
+		yaw=patrol_car.rotation.y
+		camera_distance=8.0
+		notice="Газ и задний ход справа. Руль слева. Тормоз перед выходом."
+	first_person=false
+	pitch=0.33
+	clear_touches()
+	update_camera(1.0)
+	update_hud()
+
+func toggle_siren() -> void:
+	if not driving:
+		return
+	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
+	update_hud()
+
+func drive_step(throttle: float, steer: float, brake: bool, dt: float) -> void:
+	var old_heading:=patrol_car.rotation.y
+	var was_speed:=absf(patrol_car.speed)
+	var hit:=patrol_car.step(throttle,steer,brake,dt,drive_obstacles)
+	yaw=wrapf(yaw+wrapf(patrol_car.rotation.y-old_heading,-PI,PI),-PI,PI)
+	officer.position=patrol_car.position
+	officer.rotation.y=patrol_car.rotation.y
+	collision_cooldown=maxf(0.0,collision_cooldown-dt)
+	if hit and was_speed>1.0 and collision_cooldown<=0.0:
+		collision_count+=1
+		collision_cooldown=1.0
+		notice="Контакт с препятствием. Сбавьте скорость."
+		if not test_mode and not preview_mode:
+			score-=5
+			save_profile()
+
+func update_vehicle_camera(dt: float) -> void:
+	var center:=patrol_car.position
+	patrol_car.set_inside(first_person)
+	officer.visible=false
+	if first_person:
+		camera.position=center+Vector3(-0.40,1.55,0.07).rotated(Vector3.UP,patrol_car.rotation.y)
+		var relative:=clampf(wrapf(yaw-patrol_car.rotation.y,-PI,PI),-1.30,1.30)
+		var view_yaw:=patrol_car.rotation.y+relative
+		var look:=Vector3(0,-sin(pitch),-cos(pitch)).rotated(Vector3.UP,view_yaw)
+		camera.look_at(camera.position+look*10.0)
+		return
+	var aim:=center+Vector3(0,1.30,0)
+	var elevation:=maxf(0.18,pitch)
+	var radius:=maxf(4.6,camera_distance)
+	var desired:=aim+Vector3(0,sin(elevation)*radius,cos(elevation)*radius).rotated(Vector3.UP,yaw)
+	for i in range(1,21):
+		if not camera_clear(aim.lerp(desired,float(i)/20.0)):
+			desired=aim.lerp(desired,float(i-1)/20.0)
+			break
+	var smoothed:=camera.position.lerp(desired,1.0-exp(-dt*12.0))
+	camera.position=smoothed if camera_clear(smoothed) and smoothed.distance_to(aim)>0.2 else desired
+	if camera.position.distance_to(aim)>0.05:
+		camera.look_at(aim)
 
 func camera_clear(pos: Vector3) -> bool:
 	# Procedural building footprints start 13.5 m from the road center.
@@ -571,6 +702,10 @@ func camera_clear(pos: Vector3) -> bool:
 	return pos.y>0.45 and (absf(pos.x)<12.5 or absf(pos.z)<12.5)
 
 func update_camera(dt: float) -> void:
+	if driving:
+		update_vehicle_camera(dt)
+		return
+	patrol_car.set_inside(false)
 	var aim:=officer.position+Vector3(0,1.35,0)
 	var elevation:=maxf(0.09,pitch)
 	var offset:=Vector3(0,sin(elevation)*camera_distance,cos(elevation)*camera_distance).rotated(Vector3.UP,yaw)
@@ -629,7 +764,7 @@ func request_stop() -> void:
 	update_hud()
 
 func can_examine() -> bool:
-	if stopped_car<0: return false
+	if driving or stopped_car<0: return false
 	var c:=cars[stopped_car]
 	return c["state"]=="parked" and officer.position.distance_to((c["node"] as Node3D).position)<6.5
 
@@ -706,6 +841,7 @@ func button_at(text_value: String, rect: Rect2, action: Callable, key: String=""
 	active.bg_color=Color("#54798e")
 	b.add_theme_stylebox_override("pressed",active)
 	if key!="":
+		b.set_meta("hold_key",key)
 		b.button_down.connect(func(): held[key]=true)
 		b.button_up.connect(func(): held[key]=false)
 	else:
@@ -738,6 +874,11 @@ func build_hud() -> void:
 	doc_button=button_at("Документы",Rect2(0,0,244,60),inspect_documents)
 	fine_button=button_at("Штраф",Rect2(0,0,120,64),func(): conclude(true))
 	release_button=button_at("Отпустить",Rect2(0,0,124,64),func(): conclude(false))
+	enter_button=button_at("Сесть",Rect2(0,0,128,58),enter_exit_vehicle)
+	gas_button=button_at("ГАЗ",Rect2(0,0,118,75),Callable(),"gas")
+	brake_button=button_at("ТОРМОЗ",Rect2(0,0,118,75),Callable(),"brake")
+	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
+	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
 
 func place_control(c: Control, r: Rect2) -> void:
 	c.position=r.position
@@ -772,6 +913,11 @@ func apply_layout(size: Vector2) -> void:
 	place_control(fine_button,Rect2(w-256,h-87,116,65))
 	place_control(release_button,Rect2(w-135,h-87,119,65))
 	place_control(hint,Rect2(258,h-110,maxf(180.0,w-700),94))
+	place_control(enter_button,Rect2(w-401,h-165,133,58))
+	place_control(siren_button,Rect2(w-401,h-231,133,58))
+	place_control(gas_button,Rect2(w-135,h-169,119,75))
+	place_control(brake_button,Rect2(w-256,h-169,116,75))
+	place_control(reverse_button,Rect2(w-135,h-87,119,65))
 	overlay.queue_redraw()
 
 func update_hud() -> void:
@@ -801,7 +947,27 @@ func update_hud() -> void:
 	fine_button.disabled=not examined or not close
 	release_button.visible=fine_button.visible
 	release_button.disabled=fine_button.disabled
-	view_button.text="1-е лицо" if first_person else "3-е лицо"
+	enter_button.visible=driving or nearby_patrol_car()
+	enter_button.text="Выйти" if driving else "Сесть"
+	enter_button.disabled=driving and absf(patrol_car.speed)>0.45
+	gas_button.visible=driving
+	brake_button.visible=driving
+	reverse_button.visible=driving
+	siren_button.visible=driving
+	siren_button.text="Сирена: ВКЛ" if patrol_car.siren_on else "Сирена"
+	sprint_button.visible=not driving
+	if driving:
+		status.text="ПАТРУЛЬ • %03d км/ч  |  %s  |  Очки %d"%[roundi(absf(patrol_car.speed)*3.6),"R" if patrol_car.speed<-0.05 else "D",score]
+		if idx<0:
+			evidence.text="Лимит 50 км/ч  |  Контакты: %d  |  %s"%[collision_count,"Маячки включены" if patrol_car.siren_on else "Сирена выключена"]
+		target_button.visible=false
+		stop_button.visible=false
+		doc_button.visible=false
+		fine_button.visible=false
+		release_button.visible=false
+	overlay.driving=driving
+	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
+	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
 	sensitivity_button.text="Камера x%.1f"%sensitivity
 	quality_button.text=["Low · 30","Med · 45","High · 60"][quality]
 	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
@@ -872,6 +1038,7 @@ func smoke_test() -> void:
 	checks+=5
 	checks+=controls_smoke()
 	checks+=visual_smoke()
+	checks+=vehicle_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -997,5 +1164,96 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("02_vehicle.png"))!=OK:
 		get_tree().quit(4)
 		return
+	# Actual driving UI and cockpit captures.
+	ui.visible=true
+	patrol_car.position=Vector3(5.5,0.08,-25.0)
+	patrol_car.rotation.y=0.0
+	officer.position=patrol_car.position+Vector3(2,0.1,0)
+	enter_exit_vehicle()
+	patrol_car.set_siren(true,false)
+	patrol_car.speed=8.0
+	update_camera(1.0)
+	update_hud()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("03_driving.png"))!=OK:
+		get_tree().quit(5)
+		return
+	toggle_view()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("04_cockpit.png"))!=OK:
+		get_tree().quit(6)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
+
+func vehicle_smoke() -> int:
+	var checks:=0
+	var empty: Array[Node3D]=[]
+	patrol_car.position=Vector3(5.0,0.08,-20.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	officer.position=patrol_car.position+Vector3(2.0,0.08,0)
+	update_hud()
+	assert(nearby_patrol_car() and enter_button.visible)
+	enter_exit_vehicle()
+	assert(driving and not officer.visible and gas_button.visible)
+	assert(not can_examine())
+	var start:=patrol_car.position
+	for i in range(25):
+		assert(not patrol_car.step(1.0,0.0,false,0.1,empty))
+	assert(patrol_car.speed>9.0 and patrol_car.position.z<start.z-5.0)
+	checks+=29
+	var before:=patrol_car.position
+	enter_exit_vehicle()
+	assert(driving and patrol_car.position==before)
+	for i in range(30):
+		patrol_car.step(0.0,0.0,true,0.1,empty)
+	assert(absf(patrol_car.speed)<0.01)
+	var angle:=patrol_car.rotation.y
+	for i in range(8):
+		patrol_car.step(-1.0,0.35,false,0.1,empty)
+	assert(patrol_car.speed<-1.0 and absf(patrol_car.rotation.y-angle)>0.01)
+	checks+=3
+	patrol_car.position=Vector3(7.7,0.08,-30.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	assert(patrol_car.road_clear(patrol_car.position,0.0))
+	assert(not patrol_car.road_clear(Vector3(14,0,-30),0.0))
+	var blocker:=Node3D.new()
+	add_child(blocker)
+	blocker.position=patrol_car.position+Vector3(0,0,-5.0)
+	var obstacles: Array[Node3D]=[blocker]
+	var hit:=false
+	for i in range(30):
+		if patrol_car.step(1.0,0.0,false,0.1,obstacles):
+			hit=true
+			break
+	assert(hit and absf(patrol_car.speed)<0.01)
+	assert(not patrol_car.overlaps(patrol_car.position,patrol_car.rotation.y,blocker))
+	blocker.queue_free()
+	checks+=4
+	toggle_siren()
+	assert(patrol_car.siren_on)
+	patrol_car.update_lights(0.2)
+	assert(patrol_car.blue_material.emission_energy_multiplier+patrol_car.red_material.emission_energy_multiplier>0.0)
+	toggle_view()
+	assert(first_person and patrol_car.cockpit.visible and not patrol_car.shell.visible)
+	toggle_view()
+	assert(not first_person and patrol_car.shell.visible and not patrol_car.cockpit.visible)
+	var gas_pos:=gas_button.get_global_rect().get_center()
+	touch_begin(61,gas_pos)
+	assert(held.get("gas",false))
+	touch_end(61,gas_pos,true)
+	assert(not held.get("gas",false))
+	enter_exit_vehicle()
+	assert(not driving and officer.visible and not patrol_car.siren_on)
+	assert(not gas_button.visible)
+	checks+=8
+	print("VEHICLE_SMOKE_OK checks=",checks)
+	return checks

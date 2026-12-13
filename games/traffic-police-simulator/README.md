@@ -1,12 +1,9 @@
-# Traffic Police Simulator — native Godot
+# Traffic Police Simulator — Godot 4.4.1
 
-v0.3.0 Visual Upgrade candidate. Godot 4.4.1 / GDScript / Compatibility renderer, original procedural 3D assets. Native Android APK and ZIP are published by CI only after verification. Previous [v0.2.0 APK](builds/v0.2.0/Traffic_Police_Simulator_v0.2.0.apk) is preserved.
+v0.4.0 Patrol Vehicle source candidate. The previous [v0.3.0 APK](builds/v0.3.0/Traffic_Police_Simulator_v0.3.0.apk) remains available. New Android APK and ZIP only after CI verification.
 
-## Controls
-Left analog joystick, drag to orbit camera, two look fingers to zoom, first/third person, recenter, sprint, sensitivity, quality presets, minimap. Desktop WASD, Q/E, Shift, mouse drag/wheel. Select a vehicle, stop, approach shoulder, inspect and decide.
+## Patrol controls
+Walk to the nearby police car and tap Сесть. Left joystick steers and can control signed throttle; hold ГАЗ / ТОРМОЗ / НАЗАД for dedicated pedals. Stop to exit. Tap Сирена for synthesized siren and flashing lights; view switches chase/cockpit. On foot the original joystick, camera, sprint, minimap and inspection loop remain. Desktop WASD, Space brake, Q/E camera, mouse drag/wheel; buttons use mouse too.
 
-## Visual upgrade
-Three different generated car silhouettes with bevelled 3D hulls, glass, painted roofs, wheels, trim and plate text. Original textured pavement, masonry and grass; street furniture, storefronts, sky/light; detailed articulated officer. Stationary box geometry grouped into MultiMesh renderers by material and 40 m cell. Native preview mode captures actual rendered game frames if CI renderer is available.
-
-## Limitations
-Stylized procedural art, not photorealistic. No driving or complete traffic graph yet. Headless tests are not device touch or visual performance acceptance. Debug signer is temporary until persistent secrets configured; reinstall may remove saves. See STATUS.md.
+## Scope
+Arcade kinematic vehicle, not realistic suspension or crash physics. Road-envelope and vehicle overlap guards; AI brakes around patrol car. Original procedural city and car assets. No physical device FPS, touch or sound tests yet. Keep prior builds; changing debug signer may require uninstall/reinstall. See STATUS.md.
