@@ -1,0 +1,11 @@
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+LIVING_NETWORK_OK pedestrians=96 red=11
+NETWORK_SMOKE_OK transitions=214 turns=173 moving=24
+IMMEDIATE_STOP_SMOKE_OK
+CONTROLS_SMOKE_OK checks=119
+VISUAL_SMOKE_OK batched=2648 batches=136 styles=3
+VEHICLE_SMOKE_OK checks=44
+FINE_SMOKE_OK categories=10 cases=2 total=290
+LIVING_CITY_SMOKE_OK crossings=98 red=12 yields=1 warnings=1
+PATROL_SMOKE_OK checks=372697
