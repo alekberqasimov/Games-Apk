@@ -20,6 +20,25 @@ const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
+const DispatchMission = preload("res://scripts/dispatch_mission.gd")
+var dispatch: DispatchMission=DispatchMission.new()
+var dispatch_done := 0
+var dispatch_failed := 0
+var dispatch_bonus := 0
+var dispatch_log: Array[Dictionary]=[]
+var next_dispatch_at := 38.0
+var dispatch_request_button: Button
+var dispatch_action_button: Button
+var dispatch_cancel_button: Button
+var dispatch_report_buttons: Array[Button]=[]
+var dispatch_history_view := false
+var history_patrol_tab: Button
+var history_dispatch_tab: Button
+var incident_scene: Node3D
+var incident_cones: Node3D
+var incident_damage: Node3D
+var incident_hazard: Node3D
+var incident_label: Label3D
 var pursuit: PursuitSession=PursuitSession.new()
 var pursuits_resolved := 0
 var pursuits_lost := 0
@@ -125,6 +144,7 @@ func _ready() -> void:
 	build_officer()
 	build_traffic()
 	population.build(self,roads,art)
+	build_incident_scene()
 	build_hud()
 	if not test_mode and not preview_mode:
 		load_profile()
@@ -443,7 +463,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	if c["state"]=="impounded":
 		try_replace_impounded(c)
 		return
-	if c["state"]=="parked":
+	if c["state"] in ["parked","incident"]:
 		c["speed"]=0.0
 		return
 	var edge: Dictionary=roads.edges[int(c["edge"])]
@@ -525,6 +545,7 @@ func advance_traffic(dt: float) -> void:
 		var lens:=item["lens"] as MeshInstance3D
 		lens.material_override=art.material(Color("#6cdb96") if roads.green(int(item["node"]),int(item["dir"]),clock) else Color("#e45445"),0.25,0.0,0.75)
 	update_pursuit(dt)
+	update_dispatch(dt)
 
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
@@ -864,7 +885,7 @@ func closest() -> int:
 	return best
 
 func pick_target() -> void:
-	if pursuit.active():
+	if pursuit.active() or dispatch.active():
 		return
 	if stopped_car>=0:
 		notice="Сначала завершите текущую проверку."
@@ -874,7 +895,7 @@ func pick_target() -> void:
 	update_hud()
 
 func request_stop() -> void:
-	if stopped_car>=0 or pursuit.active():
+	if stopped_car>=0 or pursuit.active() or dispatch.active():
 		return
 	if selected<0:
 		selected=closest()
@@ -1038,8 +1059,9 @@ func close_tablet() -> void:
 	update_hud()
 
 func show_history() -> void:
-	if driving or pursuit.active():
+	if driving or pursuit.active() or dispatch.active():
 		return
+	dispatch_history_view=false
 	history_open=true
 	tablet_open=false
 	clear_touches()
@@ -1118,6 +1140,10 @@ func save_profile() -> void:
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
 	cfg.set_value("career","warnings_total",warnings_total)
+	cfg.set_value("career","dispatch_done",dispatch_done)
+	cfg.set_value("career","dispatch_failed",dispatch_failed)
+	cfg.set_value("career","dispatch_bonus",dispatch_bonus)
+	cfg.set_value("career","dispatch_log",dispatch_log)
 	cfg.set_value("career","tows_total",tows_total)
 	cfg.set_value("career","detentions_total",detentions_total)
 	cfg.set_value("career","pursuits_lost",pursuits_lost)
@@ -1134,6 +1160,18 @@ func load_profile() -> void:
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
 		warnings_total=maxi(0,int(cfg.get_value("career","warnings_total",0)))
+		dispatch_done=maxi(0,int(cfg.get_value("career","dispatch_done",0)))
+		dispatch_failed=maxi(0,int(cfg.get_value("career","dispatch_failed",0)))
+		dispatch_bonus=maxi(0,int(cfg.get_value("career","dispatch_bonus",0)))
+		var saved_calls: Variant=cfg.get_value("career","dispatch_log",[])
+		if saved_calls is Array:
+			for item in saved_calls:
+				if item is Dictionary and item.has("id") and item.has("type") and item.has("plate") and item.has("result") and item.has("bonus"):
+					dispatch_log.append(item)
+			while dispatch_log.size()>20:
+				dispatch_log.pop_front()
+			if not dispatch_log.is_empty():
+				dispatch.serial=maxi(0,int(dispatch_log.back()["id"]))
 		tows_total=maxi(0,int(cfg.get_value("career","tows_total",0)))
 		detentions_total=maxi(0,int(cfg.get_value("career","detentions_total",0)))
 		pursuits_lost=maxi(0,int(cfg.get_value("career","pursuits_lost",0)))
@@ -1218,6 +1256,12 @@ func build_hud() -> void:
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
+	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
+	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
+	dispatch_cancel_button=button_at("Отказ",Rect2(0,0,133,58),cancel_dispatch)
+	for i in range(DispatchMission.CATALOG.size()):
+		var choice:=i
+		dispatch_report_buttons.append(button_at(String(DispatchMission.CATALOG[i]["name"]),Rect2(0,0,240,62),func(): report_dispatch(choice)))
 	build_tablet()
 
 func place_control(c: Control, r: Rect2) -> void:
@@ -1247,6 +1291,11 @@ func apply_layout(size: Vector2) -> void:
 	place_control(quality_button,Rect2(w-164,16,148,50))
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
+	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
+	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
+	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
+	for i in range(dispatch_report_buttons.size()):
+		place_control(dispatch_report_buttons[i],Rect2(w-256,h-365+float(i)*69.0,240,62))
 	place_control(sprint_button,Rect2(w-401,h-87,133,65))
 	place_control(target_button,Rect2(w-256,h-226,240,62))
 	place_control(backup_button,Rect2(w-256,h-297,240,62))
@@ -1323,6 +1372,7 @@ func update_hud() -> void:
 		status.text="ПОГОНЯ  |  %s  |  %.0f сек."%[suspect["plate"],maxf(0.0,PursuitSession.TIME_LIMIT-pursuit.elapsed)]
 		var backup_text: String="Радиоподдержка: %.0f сек."%pursuit.backup_eta if pursuit.backup_requested and pursuit.backup_eta>0.0 else ("Радиоподдержка активна" if pursuit.backup_requested else "Можно вызвать поддержку")
 		evidence.text="Дистанция %.0f м  |  Готовность %.0f%%\n%s"%[dist,100.0*pursuit.compliance/PursuitSession.HOLD_SECONDS,backup_text]
+	update_dispatch_hud()
 	overlay.pursuit_active=pursuit.active()
 	overlay.driving=driving
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
@@ -1435,6 +1485,7 @@ func smoke_test() -> void:
 	checks+=fine_smoke()
 	checks+=living_smoke()
 	checks+=pursuit_smoke()
+	checks+=dispatch_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1628,6 +1679,37 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("06_living_city.png"))!=OK:
 		get_tree().quit(8)
 		return
+	# Capture a real incident after the inspection and living city previews.
+	sample["state"]="drive"
+	stopped_car=-1
+	selected=-1
+	examined=false
+	checked_groups.clear()
+	charges.clear()
+	ui.visible=true
+	for i in range(80):
+		if offer_dispatch(0):
+			break
+		advance_traffic(0.1)
+	if not dispatch.active():
+		get_tree().quit(9)
+		return
+	dispatch_action()
+	var incident_car:=cars[dispatch.target]["node"] as Node3D
+	officer.position=incident_car.position+Vector3(2.0,0.16,0)
+	dispatch_action()
+	dispatch_action()
+	dispatch_action()
+	camera.position=incident_car.position+Vector3(7.0,4.4,6.0)
+	camera.look_at(incident_car.position+Vector3(0,0.8,0))
+	update_hud()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("07_dispatch.png"))!=OK:
+		get_tree().quit(10)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -1723,6 +1805,8 @@ func build_tablet() -> void:
 	tablet_detain=tablet_button("Задержать",func(): resolve_case("detain"))
 	tablet_tow=tablet_button("Эвакуировать",func(): resolve_case("tow"))
 	tablet_close=tablet_button("Закрыть",close_tablet)
+	history_patrol_tab=tablet_button("Протоколы",func(): dispatch_history_view=false; refresh_tablet())
+	history_dispatch_tab=tablet_button("Вызовы",func(): dispatch_history_view=true; refresh_tablet())
 	refresh_tablet()
 
 func layout_tablet(size: Vector2) -> void:
@@ -1736,6 +1820,8 @@ func layout_tablet(size: Vector2) -> void:
 	for i in range(check_buttons.size()):
 		place_control(check_buttons[i],Rect2(x+18+i*(column+4.0),y+54,column,52))
 	place_control(tablet_result,Rect2(x+20,y+114,w-40,144))
+	place_control(history_patrol_tab,Rect2(x+18,y+54,220,52))
+	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,52))
 	var cw:=(w-60.0)/3.0
 	for i in range(charge_buttons.size()):
 		place_control(charge_buttons[i],Rect2(x+18+float(i%3)*(cw+12),y+266+floori(float(i)/3.0)*52.0,cw,45))
@@ -1762,6 +1848,11 @@ func refresh_tablet() -> void:
 		return
 	tablet_close.visible=true
 	if history_open:
+		history_patrol_tab.visible=true
+		history_dispatch_tab.visible=true
+		if dispatch_history_view:
+			refresh_dispatch_history()
+			return
 		tablet_title.text="ЖУРНАЛ ПРОТОКОЛОВ · %d проверок"%cases
 		var lines: Array[String]=[]
 		for i in range(protocols.size()-1,maxi(-1,protocols.size()-9),-1):
@@ -2002,3 +2093,279 @@ func pursuit_smoke() -> int:
 	clock=old_clock+19.0
 	print("PURSUIT_SMOKE_OK resolved=",pursuits_resolved," detained=",detentions_total," towed=",tows_total)
 	return 22
+
+func build_incident_scene() -> void:
+	incident_scene=Node3D.new()
+	add_child(incident_scene)
+	incident_cones=Node3D.new()
+	incident_scene.add_child(incident_cones)
+	var orange:=Color("#f79b2e")
+	for point in [Vector3(-1.62,0,3.8),Vector3(1.62,0,3.8),Vector3(-1.62,0,-3.4),Vector3(1.62,0,-3.4)]:
+		box(incident_cones,point+Vector3(0,0.04,0),Vector3(0.5,0.08,0.5),Color("#34424a"))
+		var cone:=MeshInstance3D.new()
+		var mesh:=CylinderMesh.new()
+		mesh.top_radius=0.045
+		mesh.bottom_radius=0.23
+		mesh.height=0.54
+		mesh.radial_segments=12
+		cone.mesh=mesh
+		cone.material_override=mat(orange)
+		cone.position=point+Vector3(0,0.32,0)
+		incident_cones.add_child(cone)
+		cylinder(incident_cones,point+Vector3(0,0.32,0),0.14,0.095,Color("#f4efe4"))
+	incident_damage=Node3D.new()
+	incident_scene.add_child(incident_damage)
+	var bumper:=box(incident_damage,Vector3(0.10,0.36,-2.21),Vector3(1.6,0.16,0.18),Color("#42474a"))
+	bumper.rotation.z=0.19
+	bumper.rotation.y=0.11
+	for i in range(6):
+		var scrap:=box(incident_damage,Vector3(-0.6+float(i%3)*0.52,0.08,-2.8-float(i/3)*0.25),Vector3(0.17,0.045,0.12),Color("#465158"))
+		scrap.rotation.y=float(i)*0.81
+	incident_hazard=Node3D.new()
+	incident_scene.add_child(incident_hazard)
+	for side in [-1,1]:
+		for end in [-1,1]:
+			art.cube(incident_hazard,Vector3(float(side)*0.8,0.75,float(end)*2.15),Vector3(0.19,0.13,0.14),art.material(orange,0.4,0.0,2.0))
+	incident_label=Label3D.new()
+	incident_label.position=Vector3(0,2.55,0)
+	incident_label.font_size=40
+	incident_label.pixel_size=0.008
+	incident_label.modulate=Color("#ffd58a")
+	incident_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	incident_label.no_depth_test=false
+	incident_scene.add_child(incident_label)
+	incident_scene.visible=false
+
+func dispatch_available() -> bool:
+	return not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
+
+func offer_dispatch(kind: int=-1) -> bool:
+	if not dispatch_available():
+		return false
+	var candidates: Array[int]=[]
+	for i in range(cars.size()):
+		var c:=cars[i]
+		if c["state"]!="drive" or c["turning"] or c.get("fleeing",false):
+			continue
+		if clock<float(c.get("recheck_after",0.0)):
+			continue
+		var progress: float=c["s"]
+		var length: float=roads.edges[int(c["edge"])]["length"]
+		if progress<13.0 or progress>length-12.0:
+			continue
+		var n:=c["node"] as Node3D
+		if officer.position.distance_to(n.position)<11.0 or patrol_car.position.distance_to(n.position)<11.0:
+			continue
+		candidates.append(i)
+	if candidates.is_empty():
+		notice="Диспетчер: сейчас нет свободных вызовов."
+		next_dispatch_at=clock+8.0
+		update_hud()
+		return false
+	var chosen:=candidates[rng.randi_range(0,candidates.size()-1)]
+	var scenario:=posmod(dispatch.serial,DispatchMission.CATALOG.size()) if kind<0 else kind
+	if not dispatch.begin(chosen,scenario):
+		return false
+	var c: Dictionary=cars[chosen]
+	var n:=c["node"] as Node3D
+	c["state"]="incident"
+	c["speed"]=0.0
+	selected=-1
+	incident_scene.position=n.position
+	incident_scene.rotation.y=n.rotation.y
+	incident_scene.visible=true
+	incident_cones.visible=false
+	incident_damage.visible=scenario==0
+	incident_hazard.visible=true
+	incident_label.text="ВЫЗОВ %03d"%dispatch.serial
+	notice="Новый вызов диспетчера. Примите или отклоните."
+	update_hud()
+	return true
+
+func near_incident() -> bool:
+	if not dispatch.active() or driving:
+		return false
+	var n:=cars[dispatch.target]["node"] as Node3D
+	return officer.position.distance_to(n.position)<9.0
+
+func dispatch_action() -> void:
+	if not dispatch.active():
+		return
+	if dispatch.act(near_incident()):
+		if dispatch.phase in ["survey","report"]:
+			incident_cones.visible=true
+		notice=dispatch.instructions()
+	else:
+		notice="Остановитесь, выйдите и подойдите к месту вызова."
+	update_hud()
+
+func report_dispatch(choice: int) -> void:
+	var result:=dispatch.classify(choice,near_incident())
+	if result=="wrong":
+		score-=5
+		notice="Неверная классификация происшествия: -5. Осмотрите признаки."
+	elif result=="accepted":
+		notice="Доклад принят. Служба расчистки вызвана."
+	update_hud()
+
+func cancel_dispatch() -> void:
+	if not dispatch.active() or dispatch.phase=="service":
+		return
+	finish_dispatch("declined" if dispatch.phase=="offered" else "cancelled")
+
+func finish_dispatch(outcome: String) -> void:
+	if not dispatch.active():
+		return
+	var c: Dictionary=cars[dispatch.target]
+	var scenario: Dictionary=DispatchMission.CATALOG[dispatch.kind]
+	var reward:=0
+	var result_name: String=outcome
+	if outcome=="complete":
+		dispatch_done+=1
+		reward=int(scenario["bonus"])
+		dispatch_bonus+=reward
+		score+=int(scenario["points"])
+		result_name="Выполнен"
+		if dispatch.kind==2:
+			c["state"]="drive"
+			c["speed"]=0.0
+			c["recheck_after"]=clock+20.0
+		else:
+			# Virtual roadside assistance / removal, not a simulated tow vehicle.
+			impound_vehicle(c)
+		notice="Вызов выполнен. +%d очков, +%d AZN бонус."%[int(scenario["points"]),reward]
+	else:
+		c["state"]="drive"
+		c["speed"]=0.0
+		c["recheck_after"]=clock+12.0
+		if outcome in ["timeout","cancelled"]:
+			dispatch_failed+=1
+			score-=5
+			result_name="Не выполнен"
+			notice="Вызов завершён без результата: -5."
+		else:
+			result_name="Отклонён"
+			notice="Диспетчер: вызов передан другой смене."
+	dispatch_log.append({"id":dispatch.serial,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
+	if dispatch_log.size()>20:
+		dispatch_log.pop_front()
+	dispatch.reset()
+	incident_scene.visible=false
+	next_dispatch_at=clock+42.0
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func update_dispatch(dt: float) -> void:
+	if dispatch.active():
+		incident_hazard.visible=fmod(clock,0.9)<0.45
+		var result:=dispatch.tick(dt)
+		if result!="":
+			finish_dispatch(result)
+	elif not test_mode and not preview_mode and clock>=next_dispatch_at and dispatch_available():
+		offer_dispatch()
+
+func update_dispatch_hud() -> void:
+	dispatch_request_button.visible=dispatch_available()
+	dispatch_action_button.visible=false
+	dispatch_cancel_button.visible=false
+	for b in dispatch_report_buttons:
+		b.visible=false
+	overlay.incident_visible=dispatch.active()
+	if not dispatch.active():
+		return
+	var c:=cars[dispatch.target]
+	var n:=c["node"] as Node3D
+	overlay.incident_pos=Vector2(n.position.x,n.position.z)
+	target_button.visible=false
+	stop_button.visible=false
+	doc_button.visible=false
+	history_button.visible=false
+	var distance:=officer.position.distance_to(n.position)
+	status.text="ДИСПЕТЧЕР  |  Вызов %03d  |  %.0f сек."%[dispatch.serial,dispatch.remaining]
+	evidence.text="До места %.0f м  |  %s\n%s"%[distance,c["plate"],dispatch.instructions()]
+	dispatch_cancel_button.visible=dispatch.phase!="service"
+	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
+	dispatch_action_button.visible=dispatch.phase!="report"
+	dispatch_action_button.text=dispatch.action_text()
+	dispatch_action_button.disabled=dispatch.phase=="service" or (dispatch.phase!="offered" and not near_incident())
+	if dispatch.phase=="report":
+		for b in dispatch_report_buttons:
+			b.visible=true
+			b.disabled=not near_incident()
+
+func refresh_dispatch_history() -> void:
+	tablet_title.text="ЖУРНАЛ ВЫЗОВОВ · ДИСПЕТЧЕР"
+	var lines: Array[String]=[]
+	for i in range(dispatch_log.size()-1,maxi(-1,dispatch_log.size()-6),-1):
+		var row: Dictionary=dispatch_log[i]
+		lines.append("№%03d  |  %s  |  %s  |  %s  |  +%d AZN"%[row["id"],row["type"],row["plate"],row["result"],row["bonus"]])
+	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Вызовов пока нет."
+	tablet_sum.text="Выполнено: %d  |  Не выполнено: %d  |  Бонусы: %d AZN (игровые)"%[dispatch_done,dispatch_failed,dispatch_bonus]
+
+func dispatch_smoke() -> int:
+	var probe:=DispatchMission.new()
+	assert(probe.begin(1,0) and not probe.begin(2,1))
+	assert(probe.tick(25.0)=="expired")
+	probe.reset()
+	assert(probe.begin(1,1) and probe.act(false))
+	assert(not probe.act(false) and probe.phase=="enroute")
+	assert(probe.act(true) and probe.phase=="secure")
+	assert(probe.act(true) and probe.phase=="survey")
+	assert(probe.act(true) and probe.phase=="report")
+	assert(probe.classify(0,true)=="wrong" and probe.errors==1)
+	assert(probe.classify(1,false)=="" and probe.phase=="report")
+	assert(probe.classify(1,true)=="accepted")
+	assert(probe.tick(7.0)=="" and probe.tick(1.0)=="complete")
+	probe.reset()
+	assert(probe.begin(2,2) and probe.act(false) and probe.tick(180.0)=="timeout")
+	var started:=false
+	for i in range(80):
+		if offer_dispatch(0):
+			started=true
+			break
+		advance_traffic(0.1)
+	assert(started and dispatch.active() and incident_damage.visible)
+	var c: Dictionary=cars[dispatch.target]
+	var n:=c["node"] as Node3D
+	var position_before:=n.position
+	var edge_before: int=c["edge"]
+	var progress_before: float=c["s"]
+	assert(c["state"]=="incident" and not c["turning"])
+	for i in range(20):
+		advance_traffic(0.05)
+		assert(n.position==position_before and c["edge"]==edge_before and c["s"]==progress_before and c["speed"]==0.0)
+	request_stop()
+	assert(stopped_car==-1)
+	dispatch_action()
+	assert(dispatch.phase=="enroute")
+	dispatch_action()
+	assert(dispatch.phase=="enroute")
+	officer.position=n.position+Vector3(2.0,0.16,0)
+	dispatch_action()
+	assert(dispatch.phase=="secure")
+	dispatch_action()
+	assert(dispatch.phase=="survey" and incident_cones.visible)
+	dispatch_action()
+	assert(dispatch.phase=="report")
+	var prior_bonus:=dispatch_bonus
+	var prior_done:=dispatch_done
+	var prior_fines:=fine_total
+	report_dispatch(1)
+	assert(dispatch.phase=="report" and dispatch.errors==1)
+	report_dispatch(0)
+	assert(dispatch.phase=="service")
+	update_dispatch(8.1)
+	assert(not dispatch.active() and dispatch_done==prior_done+1 and dispatch_bonus==prior_bonus+100 and fine_total==prior_fines)
+	assert(c["state"]=="impounded" and not n.visible and not incident_scene.visible)
+	assert(dispatch_log.back()["result"]=="Выполнен")
+	update_dispatch(1.0)
+	assert(dispatch_bonus==prior_bonus+100)
+	show_history()
+	assert(history_open)
+	dispatch_history_view=true
+	refresh_tablet()
+	assert(tablet_result.text.contains("ДТП") and tablet_sum.text.contains("100 AZN"))
+	close_tablet()
+	print("DISPATCH_SMOKE_OK completed=",dispatch_done," bonus=",dispatch_bonus," history=",dispatch_log.size())
+	return 51

@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.7.0 candidate
+## 0.8.0 candidate
+Periodic/manual dispatch, staged collision and breakdown, assistance, actual incident locations/props, timer, classification, virtual service, separate bonuses and saved call history, native smoke and preview.
+
+## 0.7.0 verified published
 Pursuit and surrender, radio backup, fictional records, refusal citation, detention and virtual impound, journal counters and native regressions.
 
 ## 0.6.0
