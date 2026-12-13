@@ -1,0 +1,38 @@
+extends Control
+# Pure display. Input ownership is handled by the patrol controller.
+var joy_center:=Vector2(128,594)
+var joy_radius:=78.0
+var joy_vector:=Vector2.ZERO
+var map_rect:=Rect2(1100,82,144,144)
+var player_pos:=Vector2.ZERO
+var player_yaw:=0.0
+var car_positions: Array[Vector2]=[]
+var target_visible:=false
+var target_pos:=Vector2.ZERO
+
+func map_point(world: Vector2) -> Vector2:
+	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
+
+func _draw() -> void:
+	draw_circle(joy_center,joy_radius+7.0,Color("#0d22364d"))
+	draw_circle(joy_center,joy_radius,Color("#d9e9f249"),false,2.0,true)
+	draw_circle(joy_center,joy_radius*0.72,Color("#dae4e024"),false,1.0,true)
+	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		draw_line(joy_center+axis*(joy_radius-13.0),joy_center+axis*(joy_radius-4.0),Color("#e0ebf0a6"),3.0,true)
+	var knob:=joy_center+joy_vector*joy_radius*0.72
+	draw_circle(knob,27.0,Color("#18354ed9"))
+	draw_circle(knob,24.0,Color("#c6d8dfaf"))
+	draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
+	draw_rect(map_rect,Color("#172c35d9"))
+	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
+	var center:=map_rect.get_center()
+	draw_rect(Rect2(center.x-5.0,map_rect.position.y+5.0,10.0,map_rect.size.y-10.0),Color("#86969c"))
+	draw_rect(Rect2(map_rect.position.x+5.0,center.y-5.0,map_rect.size.x-10.0,10.0),Color("#86969c"))
+	for pos in car_positions:
+		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
+	if target_visible:
+		draw_circle(map_point(target_pos),4.5,Color("#f5c66d"))
+	var here:=map_point(player_pos)
+	draw_circle(here,4.8,Color("#63d7ec"))
+	var forward:=Vector2(-sin(player_yaw),-cos(player_yaw))
+	draw_line(here,here+forward*10.0,Color("#e9fbff"),2.5,true)

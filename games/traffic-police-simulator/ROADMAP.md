@@ -1,7 +1,11 @@
 # Roadmap
-- 0.1.0 First Patrol: 3D block and evidence-based stop prototype; source candidate.
-- 0.2.0 City Traffic: connected lane graph, turning, right-of-way, collision handling, pedestrians, animated characters.
-- 0.3.0 Visual benchmark: one high-detail intersection, authored cars, textured materials, lighting and profiling on Android.
-- 0.4.0 Patrol vehicle: drivable car, controls, siren, camera, collision physics.
-- 0.5.0 Operations: dispatch, incident evidence, reports and career missions.
-- 1.0.0 First release after device acceptance, complete export/signing and validated gameplay.
+- 0.1.0 First Patrol — published signed test APK, device acceptance pending.
+- 0.2.0 Controls & Camera — analog touch joystick, independent camera orbit, pinch, first/third person, sprint, minimap, responsive HUD, graphics presets. CI/device acceptance pending.
+- 0.3.0 Visual benchmark — high-detail intersection, original car/character models, textured materials, lighting, Android profiling.
+- 0.4.0 Patrol vehicle — drivable car, siren, physics, camera.
+- 0.5.0 City traffic — connected lane graph, turns, pedestrians and collisions.
+- 0.6.0 Documents, evidence and tablet.
+- 0.7.0 Dispatch, accidents and pursuits.
+- 0.8.0 Career, shifts, salaries and reputation.
+- 0.9.0 District streaming and performance.
+- 1.0.0 First validated release.

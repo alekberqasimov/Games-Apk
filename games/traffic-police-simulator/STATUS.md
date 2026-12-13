@@ -1,10 +1,6 @@
 # Checkpoint
-- Candidate 0.1.0 First Patrol. Godot 4.4.1 + GDScript; GL Compatibility; separate package az.demo.trafficpolice.
-- Native 3D prototype source committed. Twenty cars, signal phases, stop request, documents and career decision.
-- CI build workflow added: .github/workflows/traffic-police-android.yml. It downloads exact engine and matching export templates, configures Java/Android SDK, imports, runs smoke, exports, verifies signer/package/native Godot library/CRC/ZIP identity, then uploads artifact. Actual run/export not yet verified.
-- Corrected intersection admission deadlock in source (stopped upstream vehicles no longer count as crossing occupants), stopping speed clamp, and made smoke test exercise traffic and inspection without changing profile.
-- Local runner has Java 21 but no Godot, SDK, or usable network DNS. Cannot export locally.
-- Optional persistent signing secrets TRAFFIC_POLICE_KEYSTORE_BASE64, TRAFFIC_POLICE_KEY_ALIAS, TRAFFIC_POLICE_KEY_PASSWORD; without them CI generates a temporary debug key, so future test updates may require reinstall. Never commit private keys.
-- No APK release claimed until actual artifact and publication are verified. Native device and visual testing pending.
-
-- CI run 49147277286: real Godot 4.4.1 import and headless smoke passed (98,405 checks); Android export failed with blank configuration diagnostic. Added Android ETC2/ASTC import setting required by Godot Android project validation, verbose export diagnostics, and post-verification APK/ZIP publication step. Rebuild result pending. No APK yet.
+- v0.1.0 First Patrol: signed native Godot 4.4.1 APK published and CI verified, 98,405 smoke assertions, commit 5f6b09932542dd45b85107636535b495e3ff38cc. Device acceptance pending. Existing APK/ZIP retained.
+- v0.2.0 Controls & Camera: source candidate, code 2, same package az.demo.trafficpolice. Analog joystick, independent touch camera, camera-only pinch, view/reset, adjustable sensitivity, responsive landscape HUD, minimap, sprint and primitive limb animation, three graphics/FPS-cap presets. Previous gameplay/career file preserved. Source CI pending; never claim export or release before verification.
+- New headless tests: touch ownership, cancellation, pinch, movement speed, first/third-person, touch button activation, layout across three aspect ratios; prior traffic/inspection regression retained. No actual touch-device or visual verification yet.
+- Signing: prior build used temporary test key, so new CI debug key will differ unless persistent signing secrets are configured. Same package means Android may require removing prior test app (loses local profile); do not claim upgrade compatibility. Never publish keys.
+- Next: after verified APK and phone testing, visual benchmark and car/character models, then driveable patrol car. No new scope before acceptance.

@@ -13,10 +13,35 @@ var signals: Array[MeshInstance3D] = []
 var materials: Dictionary = {}
 var officer: Node3D
 var camera: Camera3D
+const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
+const NO_TOUCH := -999
+const MOUSE_TOUCH := -100
+const JOY_RADIUS := 78.0
 var yaw := 0.0
-var pitch := 0.30
+var pitch := 0.33
 var first_person := false
 var held: Dictionary = {}
+var joy_id := NO_TOUCH
+var joy_vector := Vector2.ZERO
+var joy_center := Vector2(138,570)
+var look_touches: Dictionary = {}
+var action_touches: Dictionary = {}
+var sensitivity := 1.0
+var camera_distance := 6.5
+var sprint_enabled := false
+var quality := 1
+var sun_light: DirectionalLight3D
+var overlay: MobileOverlay
+var hud_panel: ColorRect
+var view_button: Button
+var sensitivity_button: Button
+var quality_button: Button
+var sprint_button: Button
+var reset_button: Button
+var action_buttons: Array[Button] = []
+var arms: Array[Node3D] = []
+var legs: Array[Node3D] = []
+var gait_phase := 0.0
 var selected: int = -1
 var score := 0
 var cases := 0
@@ -46,6 +71,9 @@ func _ready() -> void:
 	build_hud()
 	if not test_mode:
 		load_profile()
+	apply_quality()
+	layout_hud()
+	get_viewport().size_changed.connect(layout_hud)
 	update_camera(1.0)
 	update_hud()
 	if test_mode:
@@ -100,6 +128,7 @@ func build_world() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
+	sun_light=sun
 	box(self, Vector3(0,-0.21,0),Vector3(208,0.4,208),Color("#8d9f85"))
 	box(self,Vector3(0,0.01,0),Vector3(14,0.06,200),Color("#414b50"))
 	box(self,Vector3(0,0.02,0),Vector3(200,0.06,14),Color("#414b50"))
@@ -172,9 +201,17 @@ func build_officer() -> void:
 	box(officer,Vector3(0,1.13,0),Vector3(0.5,0.67,0.30),Color("#263d53"))
 	box(officer,Vector3(0,0.70,0),Vector3(0.45,0.11,0.33),Color("#d3dbde"))
 	for side in [-1,1]:
-		box(officer,Vector3(side*0.14,0.37,0),Vector3(0.20,0.70,0.22),Color("#283844"))
-		box(officer,Vector3(side*0.32,1.03,0),Vector3(0.14,0.51,0.17),Color("#314c61"))
-		box(officer,Vector3(side*0.14,0.06,-0.07),Vector3(0.23,0.12,0.34),Color("#242b30"))
+		var leg := Node3D.new()
+		leg.position=Vector3(side*0.14,0.73,0)
+		officer.add_child(leg)
+		legs.append(leg)
+		box(leg,Vector3(0,-0.35,0),Vector3(0.20,0.70,0.22),Color("#283844"))
+		box(leg,Vector3(0,-0.67,-0.07),Vector3(0.23,0.12,0.34),Color("#242b30"))
+		var arm := Node3D.new()
+		arm.position=Vector3(side*0.32,1.29,0)
+		officer.add_child(arm)
+		arms.append(arm)
+		box(arm,Vector3(0,-0.25,0),Vector3(0.14,0.51,0.17),Color("#314c61"))
 	cylinder(officer,Vector3(0,1.68,0),0.145,0.29,Color("#b58b6e"))
 	cylinder(officer,Vector3(0,1.85,0),0.19,0.12,Color("#263d53"))
 	box(officer,Vector3(0,1.80,-0.16),Vector3(0.32,0.035,0.20),Color("#202c35"))
@@ -313,38 +350,216 @@ func advance_traffic(dt: float) -> void:
 	for d in range(4):
 		signals[d].material_override=mat(Color("#6cdb96") if axis_green(d) else Color("#e45445"))
 
+func apply_quality() -> void:
+	quality=clampi(quality,0,2)
+	sun_light.shadow_enabled=quality>0
+	sun_light.directional_shadow_max_distance=[0.0,48.0,85.0][quality]
+	camera.far=[115.0,165.0,220.0][quality]
+	Engine.max_fps=[30,45,60][quality]
+
+func cycle_quality() -> void:
+	quality=(quality+1)%3
+	apply_quality()
+	if not test_mode:
+		save_profile()
+	update_hud()
+
+func cycle_sensitivity() -> void:
+	sensitivity=1.0 if sensitivity<0.85 else (1.4 if sensitivity<1.2 else 0.7)
+	if not test_mode:
+		save_profile()
+	update_hud()
+
+func toggle_view() -> void:
+	first_person=not first_person
+	pitch=0.10 if first_person else 0.33
+	update_camera(1.0)
+	update_hud()
+
+func reset_view() -> void:
+	yaw=officer.rotation.y
+	pitch=0.10 if first_person else 0.33
+	camera_distance=6.5
+	update_camera(1.0)
+
+func clear_touches() -> void:
+	joy_id=NO_TOUCH
+	joy_vector=Vector2.ZERO
+	look_touches.clear()
+	action_touches.clear()
+	held.clear()
+	if is_instance_valid(overlay):
+		overlay.joy_vector=Vector2.ZERO
+		overlay.queue_redraw()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		clear_touches()
+
+func hit_button(pos: Vector2) -> Button:
+	for b in action_buttons:
+		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
+			return b
+	return null
+
+func has_touch(id: int) -> bool:
+	return id==joy_id or look_touches.has(id) or action_touches.has(id)
+
+func update_joystick(pos: Vector2) -> void:
+	var raw: Vector2=((pos-joy_center)/JOY_RADIUS).limit_length(1.0)
+	var amount:=raw.length()
+	joy_vector=Vector2.ZERO if amount<0.10 else raw.normalized()*((amount-0.10)/0.90)
+	overlay.joy_vector=joy_vector
+	overlay.queue_redraw()
+
+func touch_begin(id: int, pos: Vector2) -> void:
+	if has_touch(id):
+		return
+	var b:=hit_button(pos)
+	if b!=null:
+		action_touches[id]=b
+		return
+	if pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
+		joy_id=id
+		update_joystick(pos)
+	elif look_touches.size()<2:
+		look_touches[id]=pos
+
+func pinch_span() -> float:
+	if look_touches.size()!=2:
+		return 0.0
+	var values:=look_touches.values()
+	var a: Vector2=values[0]
+	var b: Vector2=values[1]
+	return a.distance_to(b)
+
+func touch_move(id: int, pos: Vector2) -> void:
+	if id==joy_id:
+		update_joystick(pos)
+	elif look_touches.has(id):
+		var old: Vector2=look_touches[id]
+		var old_span:=pinch_span()
+		look_touches[id]=pos
+		if look_touches.size()==2:
+			var new_span:=pinch_span()
+			if not first_person and old_span>12.0 and new_span>12.0:
+				camera_distance=clampf(camera_distance*old_span/new_span,3.0,12.0)
+		else:
+			var delta:=pos-old
+			yaw=wrapf(yaw-delta.x*0.0042*sensitivity,-PI,PI)
+			pitch=clampf(pitch+delta.y*0.0036*sensitivity,-0.65,1.05)
+
+func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
+	if id==joy_id:
+		joy_id=NO_TOUCH
+		joy_vector=Vector2.ZERO
+		overlay.joy_vector=Vector2.ZERO
+		overlay.queue_redraw()
+	elif action_touches.has(id):
+		var b: Button=action_touches[id]
+		action_touches.erase(id)
+		if not cancelled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
+			b.pressed.emit()
+	else:
+		look_touches.erase(id)
+
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(overlay):
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			touch_begin(event.index,event.position)
+		else:
+			touch_end(event.index,event.position,event.canceled)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		touch_move(event.index,event.position)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT:
+			if event.pressed and hit_button(event.position)==null:
+				touch_begin(MOUSE_TOUCH,event.position)
+				get_viewport().set_input_as_handled()
+			elif not event.pressed and has_touch(MOUSE_TOUCH):
+				touch_end(MOUSE_TOUCH,event.position)
+				get_viewport().set_input_as_handled()
+		elif event.pressed and not first_person:
+			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
+				camera_distance=clampf(camera_distance-0.7,3.0,12.0)
+			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
+				camera_distance=clampf(camera_distance+0.7,3.0,12.0)
+	elif event is InputEventMouseMotion and has_touch(MOUSE_TOUCH):
+		touch_move(MOUSE_TOUCH,event.position)
+		get_viewport().set_input_as_handled()
+
+func walkable(pos: Vector3) -> bool:
+	return (absf(pos.x)<10.0 or absf(pos.z)<10.0) and absf(pos.x)<=90.0 and absf(pos.z)<=90.0
+
+func move_officer(input: Vector2, dt: float, running: bool) -> void:
+	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
+	var speed:=7.5 if running else 3.6
+	var step:=motion*speed*dt
+	var start:=officer.position
+	var next:=start+Vector3(step.x,0,0)
+	if walkable(next):
+		officer.position=next
+	next=officer.position+Vector3(0,0,step.z)
+	if walkable(next):
+		officer.position=next
+	var traveled:=officer.position.distance_to(start)
+	if first_person:
+		officer.rotation.y=yaw
+	elif traveled>0.0001:
+		var face:=atan2(-motion.x,-motion.z)
+		officer.rotation.y=lerp_angle(officer.rotation.y,face,clampf(dt*14.0,0.0,1.0))
+	var swing:=0.0
+	if traveled>0.0001:
+		gait_phase+=traveled*4.8
+		swing=sin(gait_phase)*(0.68 if running else 0.43)
+	for i in range(legs.size()):
+		var signed_swing:=swing if i==0 else -swing
+		legs[i].rotation.x=lerpf(legs[i].rotation.x,signed_swing,clampf(dt*14.0,0.0,1.0))
+		arms[i].rotation.x=lerpf(arms[i].rotation.x,-signed_swing*0.8,clampf(dt*14.0,0.0,1.0))
+
 func _physics_process(dt: float) -> void:
 	if test_mode:
 		return
-	var input := Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
-	input.x+=float(int(held.get("right",false)))-float(int(held.get("left",false)))
-	input.y+=float(int(held.get("back",false)))-float(int(held.get("forward",false)))
-	var turn:=float(int(held.get("turn_r",false)))-float(int(held.get("turn_l",false)))
-	if Input.is_physical_key_pressed(KEY_Q): turn-=1.0
-	if Input.is_physical_key_pressed(KEY_E): turn+=1.0
-	yaw-=turn*dt*1.65
-	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
-	var next:=officer.position+motion*5.4*dt
-	# Restrict patrol to streets/sidewalks rather than entering procedural buildings.
-	if absf(next.x)<10.0 or absf(next.z)<10.0:
-		officer.position=Vector3(clampf(next.x,-90,90),0.16,clampf(next.z,-90,90))
-	officer.rotation.y=yaw
+	var input:=Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
+	input=(input+joy_vector).limit_length(1.0)
+	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
+	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
+	move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
 	update_camera(dt)
 	clock_acc+=dt
-	if clock_acc>=0.15:
+	if clock_acc>=0.10:
 		clock_acc=0.0
 		update_hud()
 
+func camera_clear(pos: Vector3) -> bool:
+	# Procedural building footprints start 13.5 m from the road center.
+	# Conservative camera corridor avoids clipping through those facades.
+	return pos.y>0.45 and (absf(pos.x)<12.5 or absf(pos.z)<12.5)
+
 func update_camera(dt: float) -> void:
-	var offset:=Vector3(0,3.7,7.5).rotated(Vector3.UP,yaw)
-	var desired:=officer.position+offset
 	var aim:=officer.position+Vector3(0,1.35,0)
+	var elevation:=maxf(0.09,pitch)
+	var offset:=Vector3(0,sin(elevation)*camera_distance,cos(elevation)*camera_distance).rotated(Vector3.UP,yaw)
+	var desired:=aim+offset
 	if first_person:
 		desired=officer.position+Vector3(0,1.76,0)
-		aim=desired+Vector3(0,-0.12,-10).rotated(Vector3.UP,yaw)
-	camera.position=camera.position.lerp(desired,clampf(dt*12,0,1))
-	if camera.position.distance_to(aim)>0.01: camera.look_at(aim)
+		aim=desired+Vector3(0,-sin(pitch),-cos(pitch)).rotated(Vector3.UP,yaw)*10.0
+		camera.position=desired
+	else:
+		for i in range(1,21):
+			var point:=aim.lerp(desired,float(i)/20.0)
+			if not camera_clear(point):
+				desired=aim.lerp(desired,float(i-1)/20.0)
+				break
+		var smoothed:=camera.position.lerp(desired,1.0-exp(-dt*15.0))
+		camera.position=smoothed if camera_clear(smoothed) and smoothed.distance_to(aim)>0.1 else desired
+	if camera.position.distance_to(aim)>0.01:
+		camera.look_at(aim)
 	officer.visible=not first_person
 
 func closest() -> int:
@@ -421,6 +636,8 @@ func save_profile() -> void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("career","cases",cases)
+	cfg.set_value("controls","sensitivity",sensitivity)
+	cfg.set_value("graphics","quality",quality)
 	cfg.save("user://patrol_profile.cfg")
 
 func load_profile() -> void:
@@ -428,6 +645,8 @@ func load_profile() -> void:
 	if cfg.load("user://patrol_profile.cfg")==OK:
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
+		sensitivity=clampf(float(cfg.get_value("controls","sensitivity",1.0)),0.7,1.4)
+		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
 	var l:=Label.new()
@@ -463,32 +682,68 @@ func button_at(text_value: String, rect: Rect2, action: Callable, key: String=""
 	else:
 		b.pressed.connect(action)
 	ui.add_child(b)
+	action_buttons.append(b)
 	return b
 
 func build_hud() -> void:
 	ui=CanvasLayer.new()
 	add_child(ui)
-	var panel:=ColorRect.new()
-	panel.position=Vector2(12,12)
-	panel.size=Vector2(660,120)
-	panel.color=Color("#172a38d9")
-	panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	ui.add_child(panel)
-	status=label_at("FIRST PATROL",Rect2(25,18,635,30),24)
+	overlay=MobileOverlay.new()
+	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(overlay)
+	hud_panel=ColorRect.new()
+	hud_panel.color=Color("#172a38c9")
+	hud_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hud_panel)
+	status=label_at("FIRST PATROL",Rect2(25,18,635,30),23)
 	evidence=label_at("",Rect2(25,52,635,72),18)
 	hint=label_at("",Rect2(305,552,640,75),20)
-	button_at("▲",Rect2(93,480,76,70),Callable(),"forward")
-	button_at("◀",Rect2(15,555,76,70),Callable(),"left")
-	button_at("▼",Rect2(93,555,76,70),Callable(),"back")
-	button_at("▶",Rect2(171,555,76,70),Callable(),"right")
-	button_at("↶",Rect2(15,635,76,67),Callable(),"turn_l")
-	button_at("↷",Rect2(171,635,76,67),Callable(),"turn_r")
-	button_at("Вид",Rect2(1080,15,184,54),func(): first_person=not first_person)
-	target_button=button_at("Выбрать авто",Rect2(985,355,279,61),pick_target)
-	stop_button=button_at("Остановить",Rect2(985,425,279,61),request_stop)
-	doc_button=button_at("Документы",Rect2(985,495,279,61),inspect_documents)
-	fine_button=button_at("Штраф",Rect2(985,565,135,64),func(): conclude(true))
-	release_button=button_at("Отпустить",Rect2(1125,565,139,64),func(): conclude(false))
+	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	view_button=button_at("Вид",Rect2(0,0,140,48),toggle_view)
+	sensitivity_button=button_at("Камера",Rect2(0,0,145,48),cycle_sensitivity)
+	quality_button=button_at("Графика",Rect2(0,0,145,48),cycle_quality)
+	reset_button=button_at("Центр",Rect2(0,0,125,46),reset_view)
+	sprint_button=button_at("Бег",Rect2(0,0,136,66),func(): sprint_enabled=not sprint_enabled; update_hud())
+	target_button=button_at("Выбрать авто",Rect2(0,0,244,60),pick_target)
+	stop_button=button_at("Остановить",Rect2(0,0,244,60),request_stop)
+	doc_button=button_at("Документы",Rect2(0,0,244,60),inspect_documents)
+	fine_button=button_at("Штраф",Rect2(0,0,120,64),func(): conclude(true))
+	release_button=button_at("Отпустить",Rect2(0,0,124,64),func(): conclude(false))
+
+func place_control(c: Control, r: Rect2) -> void:
+	c.position=r.position
+	c.size=r.size
+
+func layout_hud() -> void:
+	if not is_instance_valid(overlay):
+		return
+	apply_layout(get_viewport().get_visible_rect().size)
+	clear_touches()
+
+func apply_layout(size: Vector2) -> void:
+	var w:=size.x
+	var h:=size.y
+	overlay.size=size
+	joy_center=Vector2(128,h-126)
+	overlay.joy_center=joy_center
+	overlay.joy_radius=JOY_RADIUS
+	overlay.map_rect=Rect2(w-164,82,144,144)
+	var info_width:=minf(668.0,w-470.0)
+	place_control(hud_panel,Rect2(16,14,info_width,124))
+	place_control(status,Rect2(29,21,info_width-25,30))
+	place_control(evidence,Rect2(29,55,info_width-25,77))
+	place_control(view_button,Rect2(w-452,16,126,50))
+	place_control(sensitivity_button,Rect2(w-317,16,145,50))
+	place_control(quality_button,Rect2(w-164,16,148,50))
+	place_control(reset_button,Rect2(w-147,236,130,48))
+	place_control(sprint_button,Rect2(w-401,h-87,133,65))
+	place_control(target_button,Rect2(w-256,h-226,240,62))
+	place_control(stop_button,Rect2(w-256,h-155,240,62))
+	place_control(doc_button,Rect2(w-256,h-155,240,62))
+	place_control(fine_button,Rect2(w-256,h-87,116,65))
+	place_control(release_button,Rect2(w-135,h-87,119,65))
+	place_control(hint,Rect2(258,h-110,maxf(180.0,w-700),94))
+	overlay.queue_redraw()
 
 func update_hud() -> void:
 	status.text="ДПС  •  Смена 1   |   Очки %d   |   Проверки %d"%[score,cases]
@@ -506,11 +761,32 @@ func update_hud() -> void:
 		stopped_marker.visible=false
 	hint.text=notice
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var close:=can_examine()
+	target_button.visible=stopped_car<0
 	target_button.disabled=stopped_car>=0
+	stop_button.visible=stopped_car<0
 	stop_button.disabled=stopped_car>=0 or (selected<0 and closest()<0)
-	doc_button.disabled=not can_examine()
-	fine_button.disabled=not examined or not can_examine()
+	doc_button.visible=stopped_car>=0 and not examined
+	doc_button.disabled=not close
+	fine_button.visible=examined and stopped_car>=0
+	fine_button.disabled=not examined or not close
+	release_button.visible=fine_button.visible
 	release_button.disabled=fine_button.disabled
+	view_button.text="1-е лицо" if first_person else "3-е лицо"
+	sensitivity_button.text="Камера x%.1f"%sensitivity
+	quality_button.text=["Low · 30","Med · 45","High · 60"][quality]
+	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
+	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
+	overlay.player_yaw=yaw
+	overlay.car_positions.clear()
+	for car in cars:
+		var n:=car["node"] as Node3D
+		overlay.car_positions.append(Vector2(n.position.x,n.position.z))
+	overlay.target_visible=idx>=0 and idx<cars.size()
+	if overlay.target_visible:
+		var n:=cars[idx]["node"] as Node3D
+		overlay.target_pos=Vector2(n.position.x,n.position.z)
+	overlay.queue_redraw()
 
 func smoke_test() -> void:
 	var initial_positions: Array[float] = []
@@ -565,5 +841,70 @@ func smoke_test() -> void:
 	assert(score==before+10 and cases==1 and stopped_car==-1)
 	assert(c["state"]=="merge")
 	checks+=5
+	checks+=controls_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
+
+func controls_smoke() -> int:
+	var checks:=0
+	apply_layout(Vector2(1280,720))
+	clear_touches()
+	touch_begin(10,joy_center)
+	touch_move(10,joy_center+Vector2(0,-JOY_RADIUS))
+	assert(joy_vector.y<-0.95 and joy_id==10)
+	var prior_yaw:=yaw
+	touch_begin(11,Vector2(780,350))
+	touch_move(11,Vector2(860,380))
+	assert(absf(yaw-prior_yaw)>0.1 and joy_vector.y<-0.95)
+	assert(pitch>0.33)
+	touch_end(11,Vector2(860,380))
+	assert(joy_id==10)
+	touch_end(10,joy_center)
+	assert(joy_vector==Vector2.ZERO and joy_id==NO_TOUCH)
+	checks+=5
+	var before_zoom:=camera_distance
+	touch_begin(21,Vector2(690,315))
+	touch_begin(22,Vector2(820,315))
+	touch_move(22,Vector2(940,315))
+	assert(camera_distance<before_zoom and camera_distance>=3.0)
+	touch_end(21,Vector2(690,315))
+	touch_end(22,Vector2(940,315))
+	assert(look_touches.is_empty())
+	checks+=2
+	officer.position=Vector3(5,0.16,-20)
+	yaw=0.0
+	var before_move:=officer.position
+	move_officer(Vector2(0,-1),0.2,false)
+	assert(officer.position.z<before_move.z)
+	var walk_step:=officer.position.distance_to(before_move)
+	before_move=officer.position
+	move_officer(Vector2(0,-1),0.2,true)
+	assert(officer.position.distance_to(before_move)>walk_step)
+	toggle_view()
+	assert(first_person and not officer.visible and camera.position.distance_to(officer.position+Vector3(0,1.76,0))<0.001)
+	toggle_view()
+	assert(not first_person and officer.visible)
+	checks+=4
+	var before_sprint:=sprint_enabled
+	var button_pos:=sprint_button.get_global_rect().get_center()
+	touch_begin(32,button_pos)
+	touch_end(32,button_pos)
+	assert(sprint_enabled!=before_sprint)
+	touch_begin(33,button_pos)
+	touch_end(33,button_pos,true)
+	assert(sprint_enabled!=before_sprint)
+	touch_begin(34,joy_center)
+	clear_touches()
+	assert(joy_id==NO_TOUCH and joy_vector==Vector2.ZERO and look_touches.is_empty() and action_touches.is_empty())
+	checks+=3
+	for size in [Vector2(1280,720),Vector2(1664,720),Vector2(1920,720)]:
+		apply_layout(size)
+		for button in action_buttons:
+			var rect:=button.get_global_rect()
+			assert(rect.position.x>=0 and rect.position.y>=0 and rect.end.x<=size.x+0.01 and rect.end.y<=size.y+0.01)
+			checks+=1
+		assert(joy_center.y+JOY_RADIUS<size.y)
+		checks+=1
+	layout_hud()
+	print("CONTROLS_SMOKE_OK checks=",checks)
+	return checks
