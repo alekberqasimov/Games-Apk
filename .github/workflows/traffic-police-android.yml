@@ -1,0 +1,126 @@
+name: Traffic Police Android build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'games/traffic-police-simulator/**'
+      - '.github/workflows/traffic-police-android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: traffic-police-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GAME: games/traffic-police-simulator
+      GODOT_VERSION: 4.4.1
+      APK_NAME: Traffic_Police_Simulator_v0.1.0.apk
+      GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.TRAFFIC_POLICE_KEY_ALIAS }}
+      GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.TRAFFIC_POLICE_KEY_PASSWORD }}
+      SIGNING_KEY_B64: ${{ secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK and Godot 4.4.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$MANAGER" ]; then MANAGER="$(command -v sdkmanager)"; fi
+          "$MANAGER" --sdk_root="$SDK" "platform-tools" "build-tools;34.0.0" "platforms;android-34"
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/4.4.1.stable" "$HOME/.config/godot"
+          ROOT="https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable"
+          curl --fail --location --retry 3 "$ROOT/Godot_v4.4.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot/editor.zip"
+          unzip -q "$RUNNER_TEMP/godot/editor.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          curl --fail --location --retry 3 "$ROOT/Godot_v4.4.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/godot/templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot/templates.tpz" 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d "$RUNNER_TEMP/godot"
+          cp "$RUNNER_TEMP/godot/templates/"* "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$SDK" > "$HOME/.config/godot/editor_settings-4.4.tres"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+      - name: Import and execute native smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT=Godot_v4.4.1-stable_linux.x86_64
+          "$GODOT" --version
+          "$GODOT" --headless --path "$GAME" --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          timeout 90 "$GODOT" --headless --path "$GAME" -- --smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          grep 'PATROL_SMOKE_OK checks=' "$RUNNER_TEMP/smoke.log"
+          if grep -E 'SCRIPT ERROR|Assertion failed|Parse Error' "$RUNNER_TEMP/smoke.log"; then exit 1; fi
+      - name: Export signed Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT=Godot_v4.4.1-stable_linux.x86_64
+          OUT="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$OUT"
+          if [ -n "$SIGNING_KEY_B64" ]; then
+            test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_USER"
+            test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
+            printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$RUNNER_TEMP/traffic-police.keystore"
+            chmod 600 "$RUNNER_TEMP/traffic-police.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/traffic-police.keystore"
+            "$GODOT" --headless --path "$GAME" --export-release Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
+            echo "Persistent signing key configured" > "$OUT/SIGNING.txt"
+          else
+            # One-run debug key for first device acceptance. Do not promise update compatibility.
+            KEY="$RUNNER_TEMP/traffic-police-debug.keystore"
+            keytool -genkeypair -noprompt -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Traffic Police Simulator Test"
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEY"
+            export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+            "$GODOT" --headless --path "$GAME" --export-debug Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
+            echo "Temporary test signature; future CI runs may require uninstalling this test app. Set repository signing secrets for compatible updates." > "$OUT/SIGNING.txt"
+          fi
+          test -s "$OUT/$APK_NAME"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to export|Export failed' "$RUNNER_TEMP/export.log"; then exit 1; fi
+      - name: Verify APK signature, Godot payload and ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          TOOLS="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          unzip -t "$APK_NAME" > crc.txt
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK_NAME" | tee signature.txt
+          "$TOOLS/aapt" dump badging "$APK_NAME" > manifest.txt
+          grep -F "package: name='az.demo.trafficpolice'" manifest.txt
+          unzip -Z1 "$APK_NAME" > entries.txt
+          grep -E '^lib/arm64-v8a/libgodot.*\.so$' entries.txt
+          grep -E '^assets/.+' entries.txt
+          zip -q Traffic_Police_Simulator_v0.1.0.zip "$APK_NAME"
+          unzip -t Traffic_Police_Simulator_v0.1.0.zip
+          unzip -p Traffic_Police_Simulator_v0.1.0.zip "$APK_NAME" | cmp - "$APK_NAME"
+          sha256sum "$APK_NAME" Traffic_Police_Simulator_v0.1.0.zip > SHA256SUMS.txt
+          cp "$RUNNER_TEMP/smoke.log" .
+      - name: Upload verified Android package
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrafficPolice-0.1.0-Android
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrafficPolice-build-logs
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/smoke.log
+            ${{ runner.temp }}/export.log
+          if-no-files-found: ignore
+          retention-days: 7

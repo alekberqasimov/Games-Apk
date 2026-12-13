@@ -44,7 +44,8 @@ func _ready() -> void:
 	build_officer()
 	build_traffic()
 	build_hud()
-	load_profile()
+	if not test_mode:
+		load_profile()
 	update_camera(1.0)
 	update_hud()
 	if test_mode:
@@ -239,7 +240,7 @@ func axis_green(d: int) -> bool:
 
 func crossing_clear(d: int) -> bool:
 	for other in cars:
-		if other["direction"]%2!=d%2 and absf(other["s"])<STOP_LINE+2.5 and other["state"]!="parked":
+		if other["direction"]%2!=d%2 and other["s"]>-STOP_LINE+0.01 and other["s"]<STOP_LINE+2.5 and other["state"]!="parked":
 			return false
 	return true
 
@@ -281,6 +282,8 @@ func advance_traffic(dt: float) -> void:
 			var target:=minf(limit,braking)
 			c["speed"]=move_toward(c["speed"],target,(4.8 if target<c["speed"] else 2.5)*dt)
 			c["s"]=minf(s+c["speed"]*dt,maxf(s,stop_at))
+			if c["s"]>=stop_at-0.001:
+				c["speed"]=0.0
 			c["peak"]=maxf(c["peak"],c["speed"]*3.6)
 			if s<=-STOP_LINE and c["s"]>-STOP_LINE:
 				c["entered"]=true
@@ -410,7 +413,8 @@ func conclude(issue: bool) -> void:
 	stopped_car=-1
 	selected=-1
 	examined=false
-	save_profile()
+	if not test_mode:
+		save_profile()
 	update_hud()
 
 func save_profile() -> void:
@@ -509,6 +513,10 @@ func update_hud() -> void:
 	release_button.disabled=fine_button.disabled
 
 func smoke_test() -> void:
+	var initial_positions: Array[float] = []
+	for c in cars:
+		initial_positions.append(float(c["s"]))
+	var moved: Dictionary = {}
 	var checks:=0
 	for k in range(2400):
 		advance_traffic(0.05)
@@ -516,6 +524,46 @@ func smoke_test() -> void:
 			assert(is_finite(c["s"]))
 			assert(c["speed"]>=0.0 and c["speed"]<22.0)
 			checks+=2
+			if absf(float(c["s"])-initial_positions[int(c["id"])])>1.0:
+				moved[int(c["direction"])]=true
+		var on_ns := false
+		var on_ew := false
+		for c in cars:
+			if c["s"]>-STOP_LINE+0.01 and c["s"]<STOP_LINE+2.5:
+				if int(c["direction"])%2==0:
+					on_ns=true
+				else:
+					on_ew=true
+		assert(not (on_ns and on_ew),"Crossing conflict")
+		checks+=1
 	assert(cars.size()==20)
+	assert(moved.size()==4,"All directions must advance")
+	# Isolate a test driver upstream of the inspection bay.
+	var c: Dictionary = cars[0]
+	c["s"]=18.0
+	c["speed"]=5.0
+	c["state"]="drive"
+	c["lateral"]=LANE
+	c["license"]=false
+	update_car(c)
+	officer.position=(c["node"] as Node3D).position+Vector3(4,0,0)
+	selected=0
+	request_stop()
+	assert(stopped_car==0 and c["state"]=="pulling")
+	# Test the inspection decision independently of traffic queue timing.
+	c["s"]=BAY
+	c["lateral"]=5.65
+	c["speed"]=0.0
+	c["state"]="parked"
+	update_car(c)
+	officer.position=(c["node"] as Node3D).position+Vector3(2,0,0)
+	assert(can_examine())
+	inspect_documents()
+	assert(examined)
+	var before := score
+	conclude(true)
+	assert(score==before+10 and cases==1 and stopped_car==-1)
+	assert(c["state"]=="merge")
+	checks+=5
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
