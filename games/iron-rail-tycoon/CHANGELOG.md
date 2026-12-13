@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0 — Open World (2026-12-13)
+- Added saved world clock, automatic day/night color presentation, fixed day/night selection, three internal render resolutions, transport and district shortcuts, larger menu buttons and control help.
+- Added text save export/import with confirmation and basic validation. Preserved v1.9 shared-block, bus/rail transfer and other gameplay.
+- Recovered original v1.9 source and APK after interrupted commit. v2.0 built as separate package az.demo.ironrail (versionCode 11) with new development certificate because earlier signing key unavailable. No automatic old Android save transfer; do not uninstall v1.x.
+- Browser and 4-hour simulation tests passed; signed APK integrity verified. Device testing and full city/traffic expansion pending.
+
+## v1.9 — Connected World (2026-12-13)
+- Joined city/regional railway at common hub, extended city loop by 22.6%, one protected block with conflicting departure waits and saved reservation. Bus-to-rail transfers for up to 12 existing East bus residents, dispatcher and autopilot-all. Original v1.9 APK archived now.
+
 ## v1.8 — Transit & Mobility (2026-12-13)
 - Fixed pedestrian simulation being skipped during automatic truck deliveries; independent updates continue for both. Added safe vehicle exit search, invalid-position recovery and touch/input reset.
 - Made lower upgrades sheet collapsible, increased walking joystick, centralized transport/city/interchange/map/status controls in a management menu with larger targets.

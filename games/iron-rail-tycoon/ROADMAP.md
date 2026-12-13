@@ -13,8 +13,8 @@ Mobile-first, stylized low-poly 3D industrial valley, one continuous world, shar
 | 1.6 | Drivable truck, connected ore delivery, pedestrian movement and stationary vehicle entry/exit | Implemented; device QA pending |
 | 1.7 | 2.93x map area, connected streets, joystick/pedals, civic services, traffic signals and passenger interchanges | Implemented; device QA pending |
 | 1.8 | Vehicle-exit and walking fix, compact management UI, two bus routes and live transport panel | Implemented; device QA pending |
-| 1.9 | Connected railway graph, longer routes, reservation/block protection and transport integration; UX and performance | Proposed next |
-| 2.0 | Integrated open 3D world with all tested modes | Planned |
+| 1.9 | Shared passenger track block, longer city rail loop, bus-to-rail transfers | Implemented; device QA pending |
+| 2.0 | Integration release, day/night presentation, graphics settings, shortcuts, save export/import | Prototype built; device QA pending |
 
 ## v1.5 proposed acceptance targets
 - Preserve v1.4 branch selection, three selectable trains, cab free-look, platform view, population conservation and save compatibility.
@@ -42,3 +42,6 @@ Fixed walking after vehicle exit and during automatic trucking, introduced a com
 - Improve usability and device performance; verify Android installation, GPU path and native storage if hardware is available.
 - Retain later goals: mining equipment, free construction, emergency dispatch, lighting, day/night and sound. Do not compress unfinished work into an unsupported v2.0 completion claim.
 - Deliver signed APK and ZIP fallback in chat, archive the exact APK/source and QA in GitHub.
+
+## After v2.0
+v2.0 is a version milestone, not 100% feature readiness. Prioritize v2.1 real-device playability, mobile performance, signing continuity, save import/export validation and remaining movement issues. Later: wider rail network, more traffic and services, emergency dispatch, arbitrary construction, mining machinery, actual lighting and schedule simulation. Preserve all functioning modes and deliver actual APK plus ZIP in chat. Original v1.x package is separate from v2.0 due to missing original signing key.

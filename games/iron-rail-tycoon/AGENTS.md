@@ -1,13 +1,13 @@
 # IRON & RAIL development protocol
 
 ## Current checkpoint
-Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v1.8 Transit & Mobility. Next proposed target: v1.9 physically connected railway network, longer routes, routing and block protection. Owner specifically requires reliable walking after exit, easier bottom navigation and buses; preserve these fixes and the unified management menu. Owner prioritizes spacious terrain, intuitive joystick/pedal controls, connected roads, buildable civic services and commuter transfers; do not revert these improvements. Preserve the walking and truck controls, real ore delivery and existing railway features. The owner's railway expansion takes precedence over the previous truck milestone. Preserve the three trains, route choice, free-look and platform view.
+Read STATUS.md, ROADMAP.md, CHANGELOG.md and the latest QA report before changing the project. Current baseline: v2.0 Open World. Next proposed target: v2.1 mobile playability and QA. v1.9 recovered and archived. v2.0 uses a separate package az.demo.ironrail because original key was unavailable; do not instruct users to delete v1.x or claim compatible in-place update. Verify signing availability for every build. Owner specifically requires reliable walking after exit, easier bottom navigation and buses; preserve these fixes and the unified management menu. Owner prioritizes spacious terrain, intuitive joystick/pedal controls, connected roads, buildable civic services and commuter transfers; do not revert these improvements. Preserve the walking and truck controls, real ore delivery and existing railway features. The owner's railway expansion takes precedence over the previous truck milestone. Preserve the three trains, route choice, free-look and platform view.
 
 ## Product principles
 - One continuous stylized low-poly 3D world and a shared economy/save, not disconnected minigames.
 - Real interactive transport and visible passengers with economic consequences.
 - Preserve Russian UI, offline operation and mobile touch controls unless the owner explicitly approves changes.
-- Preserve applicationId and backward-compatible saves. Do not reset or discard progress silently.
+- Preserve the current applicationId and compatible save schema. A signing-key failure must be explicitly disclosed. The v1.x to v2.0 package change is documented as a one-time standalone preview. Do not reset or discard progress silently.
 - Retain hardware WebGL plus software fallback until a tested replacement is adopted.
 
 ## Release workflow

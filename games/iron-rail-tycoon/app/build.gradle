@@ -1,12 +1,12 @@
 plugins { id 'com.android.application' }
 android {
-    namespace 'az.demo.hybrid3d'
+    namespace 'az.demo.ironrail'
     compileSdk 35
     defaultConfig {
-        applicationId 'az.demo.hybrid3d'
+        applicationId 'az.demo.ironrail'
         minSdk 24
         targetSdk 32
-        versionCode 9
-        versionName '1.8'
+        versionCode 11
+        versionName '2.0'
     }
 }
