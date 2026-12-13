@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.3 (2026-12-13) — City & Industry
+Recovered and published original signed APK and ZIP. Eight building lots, levels 1–100, schema 5. Source synchronized to exact released HTML. Owner feedback: sites currently provide economic bonuses but lack operational rail access; v1.2.4 is prioritized to resolve this. No new APK from this checkpoint update.
+
+
 ## v1.2.2 (2026-12-13) — Land & Infrastructure
 Map construction mode, four buyable land projects, two connected road sections and two operating passenger bypasses, resource and coin debit, automatic route cycling, schema-4 migration. Retained both trains and all level-100 economy upgrades. Verified signed APK and ZIP, construction and regression tests; physical Android/GPU QA pending. No arbitrary rail placement, new buildings or road traffic yet.
 
