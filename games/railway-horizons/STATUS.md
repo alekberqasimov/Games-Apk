@@ -1,0 +1,8 @@
+# Project checkpoint
+
+- Railway Horizons 3D v1.0.0 First Journey: independent original train-focused game, Russian UI, offline, no ads. Iron & Rail unchanged. Inspired by Train Ride's gameplay genre, not its assets or code.
+- Android package az.demo.railways, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 32. Development signer SHA-256 a6b80f575ce00413edfe592949137d0cb61870d2fc2242d317605943076ba73e. Keep key private and preserve signing identity; never commit keys.
+- HTML app/src/main/assets/index.html Git blob 16f288fbb14a4616ac197ba1c3fe6db8a13c7ad8; APK builds/v1.0.0/Railway_Horizons_v1.0.0.apk blob 30a8ae3b4da99d1b1ac7d03efd6c5a7026267fe5, SHA-256 54a27ad56ef442079724cabb4d7480952b4cf8d60f55c4a52543615bfd86a7cd.
+- Original 3D scene with WebGL and software Canvas fallback, train-follow/overview cameras, drag/pinch, rotate/zoom, portrait/landscape; six stations (four initially open), nine directed curved edges, route selection, passengers by destination, fares, 1–5 wagons, engine upgrades, missions, two unlocks, local save and text backup.
+- Prior build QA: browser Canvas portrait/landscape, 25 legs, 244 passengers delivered, three wagons, six stations open, eight edges visited, sampled platform clearance 2.9 units, save reload. APK v2 signature, digest, CRC, DEX and manifest checks passed; exact source and APK hashes reverified after reported download failure. Real Android installation, native storage and GPU performance pending.
+- Next: owner Android playtest, correct controls and improve visual coherence. Do not expand scope or remove features before acceptance.

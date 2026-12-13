@@ -1,0 +1,1 @@
+Read STATUS.md, ROADMAP.md, CHANGELOG.md and latest QA before editing. Preserve package az.demo.railways, prior APKs, save compatibility, true 3D overview and train controls. Always provide verified APK and ZIP in chat plus verified GitHub archive. No copied Train Ride assets. Never commit keys. No new scope before device acceptance.
