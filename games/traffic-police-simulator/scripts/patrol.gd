@@ -14,6 +14,9 @@ var materials: Dictionary = {}
 var officer: Node3D
 var camera: Camera3D
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
+const CityArt = preload("res://scripts/city_art.gd")
+var art: CityArt = CityArt.new()
+var preview_mode := false
 const NO_TOUCH := -999
 const MOUSE_TOUCH := -100
 const JOY_RADIUS := 78.0
@@ -65,11 +68,13 @@ var test_mode := false
 func _ready() -> void:
 	rng.seed = 813004
 	test_mode = "--smoke" in OS.get_cmdline_user_args()
+	preview_mode = "--visual-preview" in OS.get_cmdline_user_args()
+	art.prepare()
 	build_world()
 	build_officer()
 	build_traffic()
 	build_hud()
-	if not test_mode:
+	if not test_mode and not preview_mode:
 		load_profile()
 	apply_quality()
 	layout_hud()
@@ -78,6 +83,8 @@ func _ready() -> void:
 	update_hud()
 	if test_mode:
 		call_deferred("smoke_test")
+	elif preview_mode:
+		call_deferred("capture_visuals")
 
 func mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()
@@ -115,26 +122,37 @@ func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color:
 func build_world() -> void:
 	var env := WorldEnvironment.new()
 	var world := Environment.new()
-	world.background_mode = Environment.BG_COLOR
-	world.background_color = Color("#a7c5d6")
-	world.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.ambient_light_color = Color("#d5e5f0")
-	world.ambient_light_energy = 0.75
+	var sky_mat:=ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color=Color("#508cb6")
+	sky_mat.sky_horizon_color=Color("#d0e0e6")
+	sky_mat.ground_bottom_color=Color("#79796b")
+	sky_mat.ground_horizon_color=Color("#d0d6d1")
+	sky_mat.sun_angle_max=8.0
+	var sky:=Sky.new()
+	sky.sky_material=sky_mat
+	world.background_mode=Environment.BG_SKY
+	world.sky=sky
+	world.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	world.ambient_light_color=Color("#c9dbe8")
+	world.ambient_light_energy=0.83
 	env.environment = world
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -34, 0)
-	sun.light_energy = 1.1
+	sun.light_energy = 1.22
+	sun.light_color=Color("#fff0d9")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 	sun_light=sun
-	box(self, Vector3(0,-0.21,0),Vector3(208,0.4,208),Color("#8d9f85"))
-	box(self,Vector3(0,0.01,0),Vector3(14,0.06,200),Color("#414b50"))
-	box(self,Vector3(0,0.02,0),Vector3(200,0.06,14),Color("#414b50"))
+	art.cube(self,Vector3(0,-0.21,0),Vector3(208,0.4,208),art.grass_mat)
+	art.cube(self,Vector3(0,0.01,0),Vector3(14,0.06,200),art.road_mat)
+	art.cube(self,Vector3(0,0.02,0),Vector3(200,0.06,14),art.road_mat)
 	for side in [-1,1]:
-		box(self,Vector3(side*8.5,0.07,0),Vector3(3,0.16,200),Color("#c8c4b6"))
-		box(self,Vector3(0,0.08,side*8.5),Vector3(200,0.16,3),Color("#c8c4b6"))
+		# Sidewalks must stop at crossings, not cut across the carriageway.
+		for half in [-1,1]:
+			art.cube(self,Vector3(side*8.5,0.07,half*54.0),Vector3(3,0.16,92),art.stone_mat)
+			art.cube(self,Vector3(half*54.0,0.08,side*8.5),Vector3(92,0.16,3),art.stone_mat)
 		for i in range(12,96,8):
 			box(self,Vector3(0,0.065,side*i),Vector3(0.14,0.018,3.6),Color("#e5d7ad"))
 			box(self,Vector3(side*i,0.075,0),Vector3(3.6,0.018,0.14),Color("#e5d7ad"))
@@ -152,8 +170,11 @@ func build_world() -> void:
 		lamp.position = road_position(direction,-10.5,8.4)
 		add_child(lamp)
 		cylinder(lamp,Vector3(0,1.8,0),0.09,3.6,Color("#586168"))
-		box(lamp,Vector3(0,3.65,0),Vector3(0.55,0.92,0.47),Color("#253038"))
-		var lens := box(lamp,Vector3(0,3.65,0),Vector3(0.62,0.47,0.54),Color.RED)
+		lamp.rotation.y=heading(direction)
+		box(lamp,Vector3(0,3.72,0),Vector3(0.53,1.10,0.36),Color("#253038"))
+		for level in [3.38,3.73,4.08]:
+			art.oval(lamp,Vector3(0,level,0.20),Vector3(0.28,0.28,0.10),art.material(Color("#232b2d"),0.35))
+		var lens:=art.oval(lamp,Vector3(0,3.73,0.25),Vector3(0.26,0.26,0.085),art.material(Color.RED,0.25,0.0,0.65))
 		signals.append(lens)
 	# Varied masonry blocks, inset facades, shop fronts and rooftop details.
 	for sx in [-1,1]:
@@ -163,14 +184,8 @@ func build_world() -> void:
 					var x: float = sx*(21.0+ix*23.0)
 					var z: float = sz*(21.0+iz*23.0)
 					var height := rng.randf_range(7.5,17.0)
-					var wall := Color("#d5c4ad").lerp(Color("#929f9f"),rng.randf())
-					box(self,Vector3(x,height*0.5,z),Vector3(15,height,15),wall)
-					box(self,Vector3(x,height+0.24,z),Vector3(15.5,0.48,15.5),Color("#8b9391"))
-					for floor_i in range(int(height/3.0)):
-						for w in [-4.8,0.0,4.8]:
-							var y := 1.8+floor_i*3.0
-							box(self,Vector3(x+w,y,z-sz*7.53),Vector3(2.0,1.35,0.11),Color("#506c7a"))
-							box(self,Vector3(x-sx*7.53,y,z+w),Vector3(0.11,1.35,2.0),Color("#506c7a"))
+					var variant:=rng.randi_range(0,4)
+					art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
 			for t in range(5):
 				var z: float = sz*(15+16*t)
 				var x: float = sx*11.6
@@ -182,15 +197,19 @@ func build_world() -> void:
 				mesh.radial_segments=10
 				mesh.rings=5
 				crown.mesh=mesh
-				crown.material_override=mat(Color("#5f8058"))
+				crown.material_override=art.material(Color("#648252"),0.95)
 				crown.position=Vector3(x,3.0,z)
 				add_child(crown)
+				art.oval(self,Vector3(x-0.74,2.95,z+0.30),Vector3(2.1,2.45,2.1),art.material(Color("#567445"),0.95))
+				art.oval(self,Vector3(x+0.55,3.32,z-0.55),Vector3(2.0,2.15,2.0),art.material(Color("#799255"),0.95))
 	# Street lamps, station shelter and a small parked patrol car.
 	for z in [-79,-46,-16,16,46,79]:
 		for x in [-9.4,9.4]:
 			cylinder(self,Vector3(x,2.8,z),0.09,5.6,Color("#59656a"))
 			box(self,Vector3(x,5.65,z),Vector3(1.5,0.22,0.36),Color("#d3d6cd"))
-	var police_car := car_model(Color("#e7e9e8"),true)
+	art.street_details(self)
+	art.batch_static(self)
+	var police_car := car_model(Color("#e7e9e8"),true,1,"PATROL 01")
 	police_car.position=Vector3(12.8,0,3.0)
 	police_car.rotation.y=PI*0.5
 
@@ -198,48 +217,57 @@ func build_officer() -> void:
 	officer=Node3D.new()
 	add_child(officer)
 	officer.position=Vector3(8.6,0.15,-13.0)
-	box(officer,Vector3(0,1.13,0),Vector3(0.5,0.67,0.30),Color("#263d53"))
-	box(officer,Vector3(0,0.70,0),Vector3(0.45,0.11,0.33),Color("#d3dbde"))
+	var uniform:=art.material(Color("#293f55"),0.92)
+	var dark:=art.material(Color("#202f40"),0.92)
+	var skin:=art.material(Color("#b89278"),0.84)
+	var belt:=art.material(Color("#242c32"),0.72)
+	var badge:=art.material(Color("#b5a474"),0.44,0.3)
+	art.oval(officer,Vector3(0,1.16,0),Vector3(0.54,0.65,0.33),uniform)
+	art.oval(officer,Vector3(0,0.79,0),Vector3(0.43,0.26,0.32),dark)
+	art.cube(officer,Vector3(0,0.78,0),Vector3(0.46,0.085,0.34),belt)
+	art.cube(officer,Vector3(0,0.78,-0.181),Vector3(0.105,0.075,0.025),badge)
+	art.cube(officer,Vector3(-0.13,1.23,-0.16),Vector3(0.075,0.095,0.02),badge)
+	art.cube(officer,Vector3(0.11,1.26,-0.16),Vector3(0.15,0.045,0.02),belt)
+	art.cube(officer,Vector3(0,1.22,0.17),Vector3(0.34,0.075,0.02),art.material(Color("#afbec7"),0.75))
+	art.taper(officer,Vector3(0,1.51,0),0.085,0.096,0.14,skin)
+
 	for side in [-1,1]:
 		var leg := Node3D.new()
 		leg.position=Vector3(side*0.14,0.73,0)
 		officer.add_child(leg)
 		legs.append(leg)
-		box(leg,Vector3(0,-0.35,0),Vector3(0.20,0.70,0.22),Color("#283844"))
-		box(leg,Vector3(0,-0.67,-0.07),Vector3(0.23,0.12,0.34),Color("#242b30"))
+		art.taper(leg,Vector3(0,-0.20,0),0.108,0.091,0.42,dark)
+		art.taper(leg,Vector3(0,-0.49,0),0.091,0.066,0.31,dark)
+		art.oval(leg,Vector3(0,-0.66,-0.065),Vector3(0.20,0.15,0.32),belt)
 		var arm := Node3D.new()
 		arm.position=Vector3(side*0.32,1.29,0)
 		officer.add_child(arm)
 		arms.append(arm)
-		box(arm,Vector3(0,-0.25,0),Vector3(0.14,0.51,0.17),Color("#314c61"))
-	cylinder(officer,Vector3(0,1.68,0),0.145,0.29,Color("#b58b6e"))
-	cylinder(officer,Vector3(0,1.85,0),0.19,0.12,Color("#263d53"))
-	box(officer,Vector3(0,1.80,-0.16),Vector3(0.32,0.035,0.20),Color("#202c35"))
+		art.oval(arm,Vector3(0,-0.045,0),Vector3(0.20,0.23,0.21),uniform)
+		art.taper(arm,Vector3(0,-0.22,0),0.083,0.063,0.32,uniform)
+		art.taper(arm,Vector3(0,-0.40,0),0.063,0.052,0.15,uniform)
+		art.oval(arm,Vector3(0,-0.52,0),Vector3(0.115,0.15,0.10),skin)
+		art.cube(arm,Vector3(side*0.066,-0.08,0),Vector3(0.035,0.075,0.08),badge)
+	art.oval(officer,Vector3(0,1.67,0),Vector3(0.26,0.30,0.25),skin)
+	for side in [-1,1]:
+		art.oval(officer,Vector3(side*0.13,1.66,0),Vector3(0.05,0.09,0.065),skin)
+		art.oval(officer,Vector3(side*0.047,1.69,-0.122),Vector3(0.030,0.025,0.016),belt)
+	art.oval(officer,Vector3(0,1.64,-0.135),Vector3(0.053,0.063,0.046),skin)
+	art.taper(officer,Vector3(0,1.82,0),0.175,0.15,0.09,dark)
+	art.oval(officer,Vector3(0,1.86,0),Vector3(0.36,0.105,0.34),uniform)
+	art.oval(officer,Vector3(0,1.78,-0.14),Vector3(0.29,0.035,0.19),belt)
+	art.cube(officer,Vector3(0,1.815,-0.169),Vector3(0.065,0.045,0.025),badge)
+
 	camera=Camera3D.new()
 	camera.fov=65
 	camera.far=220.0
 	add_child(camera)
 	camera.make_current()
 
-func car_model(color: Color, police: bool=false) -> Node3D:
-	var n := Node3D.new()
+func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ 10-AA-001") -> Node3D:
+	var n:=Node3D.new()
 	add_child(n)
-	box(n,Vector3(0,0.63,0),Vector3(1.85,0.70,4.4),color)
-	box(n,Vector3(0,1.14,0.18),Vector3(1.55,0.54,2.15),Color("#344c5b"))
-	box(n,Vector3(0,1.44,0.18),Vector3(1.59,0.09,1.85),color)
-	box(n,Vector3(0,0.48,-2.21),Vector3(1.79,0.17,0.10),Color("#41494e"))
-	box(n,Vector3(0,0.48,2.21),Vector3(1.79,0.17,0.10),Color("#41494e"))
-	for s in [-1,1]:
-		for z in [-1.32,1.32]:
-			var tire := cylinder(n,Vector3(s*0.93,0.34,z),0.34,0.24,Color("#252a2c"))
-			tire.rotation.z=PI/2
-			var rim := cylinder(n,Vector3(s*1.055,0.34,z),0.19,0.026,Color("#a1a8ac"))
-			rim.rotation.z=PI/2
-		box(n,Vector3(s*0.57,0.79,-2.21),Vector3(0.48,0.17,0.05),Color("#f1e6bf"))
-		box(n,Vector3(s*0.57,0.79,2.21),Vector3(0.45,0.15,0.05),Color("#b74c46"))
-	if police:
-		box(n,Vector3(0,1.62,0.25),Vector3(0.92,0.23,0.33),Color("#3267ab"))
-		box(n,Vector3(0.23,1.62,0.25),Vector3(0.46,0.25,0.34),Color("#b43d3e"))
+	art.make_vehicle(n,color,style,police,plate)
 	return n
 
 # Longitudinal coordinate increases for every stream. Direction 0 north,
@@ -258,9 +286,10 @@ func build_traffic() -> void:
 	for d in range(4):
 		for i in range(5):
 			var color: Color=COLORS[(d*5+i)%COLORS.size()]
-			var node := car_model(color)
+			var plate: String="AZ %02d-%s-%03d"%[10+d,["AB","CD","EF","GH"][d],100+i*61]
+			var node := car_model(color,false,(d*5+i)%3,plate)
 			var progress := -89.0+i*15.0
-			cars.append({"node":node,"id":d*5+i,"direction":d,"s":progress,"lateral":LANE,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"red":false,"entered":false,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":"AZ %02d-%s-%03d"%[10+d,["AB","CD","EF","GH"][d],100+i*61]})
+			cars.append({"node":node,"id":d*5+i,"direction":d,"s":progress,"lateral":LANE,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"red":false,"entered":false,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate})
 			update_car(cars.back())
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
@@ -348,7 +377,7 @@ func advance_traffic(dt: float) -> void:
 				leader=c["s"] if c["s"]>=s else s
 			update_car(c)
 	for d in range(4):
-		signals[d].material_override=mat(Color("#6cdb96") if axis_green(d) else Color("#e45445"))
+		signals[d].material_override=art.material(Color("#6cdb96") if axis_green(d) else Color("#e45445"),0.25,0.0,0.75)
 
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
@@ -522,7 +551,7 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 		arms[i].rotation.x=lerpf(arms[i].rotation.x,-signed_swing*0.8,clampf(dt*14.0,0.0,1.0))
 
 func _physics_process(dt: float) -> void:
-	if test_mode:
+	if test_mode or preview_mode:
 		return
 	var input:=Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
 	input=(input+joy_vector).limit_length(1.0)
@@ -842,6 +871,7 @@ func smoke_test() -> void:
 	assert(c["state"]=="merge")
 	checks+=5
 	checks+=controls_smoke()
+	checks+=visual_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -908,3 +938,64 @@ func controls_smoke() -> int:
 	layout_hud()
 	print("CONTROLS_SMOKE_OK checks=",checks)
 	return checks
+
+func visual_smoke() -> int:
+	assert(art.road_mat.albedo_texture!=null)
+	assert(art.stone_mat.albedo_texture!=null)
+	assert(art.wall_mats.size()==5)
+	assert(art.batch_original>100 and art.batch_renderers<art.batch_original)
+	var styles: Dictionary={}
+	for car in cars:
+		var n:=car["node"] as Node3D
+		var style: int=n.get_meta("vehicle_style")
+		styles[style]=true
+		assert(n.get_child_count()>25)
+	assert(styles.size()==3)
+	for style in range(3):
+		var mesh: ArrayMesh=art.mesh_cache["body%d"%style]
+		assert(mesh.get_surface_count()==1)
+		assert(mesh.get_aabb().size.z>4.2 and mesh.get_aabb().size.z<4.5)
+	print("VISUAL_SMOKE_OK batched=",art.batch_original," batches=",art.batch_renderers," styles=",styles.size())
+	return 31
+
+func capture_visuals() -> void:
+	var args:=OS.get_cmdline_user_args()
+	var index:=args.find("--visual-preview")
+	if index<0 or index+1>=args.size():
+		get_tree().quit(2)
+		return
+	var out: String=args[index+1]
+	DirAccess.make_dir_recursive_absolute(out)
+	# Populate real vehicles at distinct places without changing player saves.
+	for k in range(300):
+		advance_traffic(0.05)
+	officer.position=Vector3(8.6,0.15,-16.0)
+	yaw=PI
+	officer.rotation.y=yaw
+	pitch=0.29
+	camera_distance=5.2
+	update_camera(1.0)
+	update_hud()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img:=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("01_patrol.png"))!=OK:
+		get_tree().quit(3)
+		return
+	# Close view of an actual traffic car and the original officer model.
+	var car: Node3D=cars[0]["node"]
+	officer.position=car.position+Vector3(2.6,0.15,1.6)
+	officer.rotation.y=PI*0.65
+	camera.position=car.position+Vector3(5.6,3.0,-6.5)
+	camera.look_at(car.position+Vector3(0,0.8,0))
+	ui.visible=false
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("02_vehicle.png"))!=OK:
+		get_tree().quit(4)
+		return
+	print("VISUAL_CAPTURE_OK")
+	get_tree().quit()

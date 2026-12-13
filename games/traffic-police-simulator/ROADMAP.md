@@ -1,7 +1,7 @@
 # Roadmap
-- 0.1.0 First Patrol — published signed test APK, device acceptance pending.
-- 0.2.0 Controls & Camera — analog touch joystick, independent camera orbit, pinch, first/third person, sprint, minimap, responsive HUD, graphics presets. CI/device acceptance pending.
-- 0.3.0 Visual benchmark — high-detail intersection, original car/character models, textured materials, lighting, Android profiling.
+- 0.1.0 First Patrol — published APK.
+- 0.2.0 Controls & Camera — published APK, physical testing pending.
+- 0.3.0 Visual Upgrade — procedural cars, officer, material textures, facades, sky, static batching. CI and device acceptance pending.
 - 0.4.0 Patrol vehicle — drivable car, siren, physics, camera.
 - 0.5.0 City traffic — connected lane graph, turns, pedestrians and collisions.
 - 0.6.0 Documents, evidence and tablet.

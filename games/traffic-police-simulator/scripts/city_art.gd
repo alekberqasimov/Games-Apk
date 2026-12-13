@@ -1,0 +1,349 @@
+extends RefCounted
+# Original procedural geometry and tile textures, no third-party art.
+var palette: Dictionary = {}
+var mesh_cache: Dictionary = {}
+var tile_cache: Dictionary = {}
+var batch_original := 0
+var batch_renderers := 0
+var road_mat: StandardMaterial3D
+var stone_mat: StandardMaterial3D
+var grass_mat: StandardMaterial3D
+var wall_mats: Array[StandardMaterial3D] = []
+var window_mat: StandardMaterial3D
+
+func material(color: Color, rough: float=0.8, metal: float=0.0, glow: float=0.0) -> StandardMaterial3D:
+	var key: String=color.to_html()+":%.2f:%.2f:%.2f"%[rough,metal,glow]
+	if palette.has(key):
+		return palette[key] as StandardMaterial3D
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=color
+	m.roughness=rough
+	m.metallic=metal
+	if glow>0.0:
+		m.emission_enabled=true
+		m.emission=color
+		m.emission_energy_multiplier=glow
+	palette[key]=m
+	return m
+
+func texture_tile(kind: String) -> Texture2D:
+	if tile_cache.has(kind):
+		return tile_cache[kind] as Texture2D
+	var img:=Image.create(128,128,false,Image.FORMAT_RGB8)
+	var random:=RandomNumberGenerator.new()
+	random.seed=19761+kind.length()*531
+	for y in range(128):
+		for x in range(128):
+			var grain:=random.randf_range(-0.075,0.075)
+			var shade:=0.74+grain
+			match kind:
+				"asphalt":
+					shade=0.71+grain+sin(float(x)*0.19+sin(float(y)*0.31))*0.018
+					if random.randf()<0.035:
+						shade+=0.14
+				"paving":
+					var tx:=posmod(x+(32 if (y/32)%2==1 else 0),64)
+					var ty:=posmod(y,32)
+					shade=0.50+grain if tx<2 or ty<2 else 0.88+grain*0.6
+				"masonry":
+					var tx:=posmod(x+(32 if (y/32)%2==1 else 0),64)
+					var ty:=posmod(y,32)
+					shade=0.75+grain if tx<1 or ty<1 else 0.95+grain*0.45
+				"grass":
+					shade=0.83+grain*1.5
+			img.set_pixel(x,y,Color(shade,shade,shade))
+	img.generate_mipmaps()
+	var tex:=ImageTexture.create_from_image(img)
+	tile_cache[kind]=tex
+	return tex
+
+func tiled(kind: String, tint: Color, scale_value: float) -> StandardMaterial3D:
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=tint
+	m.albedo_texture=texture_tile(kind)
+	m.uv1_triplanar=true
+	m.uv1_world_triplanar=true
+	m.uv1_scale=Vector3.ONE*scale_value
+	m.uv1_triplanar_sharpness=12.0
+	m.roughness=0.95
+	return m
+
+func prepare() -> void:
+	road_mat=tiled("asphalt",Color("#697279"),0.65)
+	stone_mat=tiled("paving",Color("#c7b9a4"),0.75)
+	grass_mat=tiled("grass",Color("#82936c"),0.55)
+	for color in [Color("#dcc8ac"),Color("#c5b29b"),Color("#c9cecb"),Color("#b9a69a"),Color("#d2d0bd")]:
+		wall_mats.append(tiled("masonry",color,0.52))
+	window_mat=material(Color("#526a78"),0.24,0.12)
+
+func mesh_node(parent: Node3D, shape: Mesh, pos: Vector3, m: Material) -> MeshInstance3D:
+	var n:=MeshInstance3D.new()
+	n.mesh=shape
+	n.material_override=m
+	n.position=pos
+	parent.add_child(n)
+	return n
+
+func cube(parent: Node3D, pos: Vector3, size: Vector3, m: Material) -> MeshInstance3D:
+	var key: String="box:%.3f:%.3f:%.3f"%[size.x,size.y,size.z]
+	var shape: BoxMesh
+	if mesh_cache.has(key):
+		shape=mesh_cache[key] as BoxMesh
+	else:
+		shape=BoxMesh.new()
+		shape.size=size
+		mesh_cache[key]=shape
+	return mesh_node(parent,shape,pos,m)
+
+func oval(parent: Node3D, pos: Vector3, size: Vector3, m: Material) -> MeshInstance3D:
+	var key: String="sphere:%.3f:%.3f:%.3f"%[size.x,size.y,size.z]
+	var shape: SphereMesh
+	if mesh_cache.has(key):
+		shape=mesh_cache[key] as SphereMesh
+	else:
+		shape=SphereMesh.new()
+		shape.radius=0.5
+		shape.height=1.0
+		shape.radial_segments=16
+		shape.rings=8
+		mesh_cache[key]=shape
+	var n:=mesh_node(parent,shape,pos,m)
+	n.scale=size
+	return n
+
+func taper(parent: Node3D,pos: Vector3, top: float,bottom: float,height: float,m: Material) -> MeshInstance3D:
+	var key: String="taper:%.3f:%.3f:%.3f"%[top,bottom,height]
+	var shape: CylinderMesh
+	if mesh_cache.has(key):
+		shape=mesh_cache[key] as CylinderMesh
+	else:
+		shape=CylinderMesh.new()
+		shape.top_radius=top
+		shape.bottom_radius=bottom
+		shape.height=height
+		shape.radial_segments=16
+		mesh_cache[key]=shape
+	return mesh_node(parent,shape,pos,m)
+
+# Generate bevelled closed hulls from longitudinal cross-sections.
+# Profiles are z, half-width, bottom y, top y, corner bevel.
+func cross_section(v: Vector4, bevel: float) -> PackedVector3Array:
+	var z:=v.x
+	var w:=v.y
+	var lo:=v.z
+	var hi:=v.w
+	var b:=minf(bevel,minf(w*0.3,(hi-lo)*0.4))
+	return PackedVector3Array([Vector3(-w+b,lo,z),Vector3(w-b,lo,z),Vector3(w,lo+b,z),Vector3(w,hi-b,z),Vector3(w-b,hi,z),Vector3(-w+b,hi,z),Vector3(-w,hi-b,z),Vector3(-w,lo+b,z)])
+
+func triangle(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3) -> void:
+	# Godot front-facing winding is clockwise.
+	var n: Vector3=(c-a).cross(b-a).normalized()
+	st.set_normal(n)
+	st.add_vertex(a)
+	st.set_normal(n)
+	st.add_vertex(b)
+	st.set_normal(n)
+	st.add_vertex(c)
+
+func loft(key: String, sections: Array[Vector4], bevel: float) -> ArrayMesh:
+	if mesh_cache.has(key):
+		return mesh_cache[key] as ArrayMesh
+	var rings: Array[PackedVector3Array]=[]
+	for v in sections:
+		rings.append(cross_section(v,bevel))
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in range(rings.size()-1):
+		for j in range(8):
+			var k: int=(j+1)%8
+			var a: Vector3=rings[r][j]
+			var b: Vector3=rings[r][k]
+			var c: Vector3=rings[r+1][k]
+			var d: Vector3=rings[r+1][j]
+			triangle(st,a,d,c)
+			triangle(st,a,c,b)
+	var front: PackedVector3Array=rings[0]
+	var back: PackedVector3Array=rings.back()
+	for j in range(1,7):
+		triangle(st,front[0],front[j],front[j+1])
+		triangle(st,back[0],back[j+1],back[j])
+	var shape:=st.commit()
+	mesh_cache[key]=shape
+	return shape
+
+func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String) -> void:
+	style=clampi(style,0,2)
+	var paint:=material(color,0.32,0.14)
+	var glass:=material(Color("#344e62"),0.18,0.18)
+	var rubber:=material(Color("#20262a"),0.94)
+	var alloy:=material(Color("#b0b8bd"),0.32,0.55)
+	var trim:=material(Color("#303b42"),0.66)
+	var chrome:=material(Color("#c4ccd0"),0.25,0.55)
+	var tall:=0.23 if style==1 else 0.0
+	var rear:=1.73 if style==1 else (1.58 if style==2 else 0.87)
+	var body_profile: Array[Vector4]=[
+		Vector4(-2.16,0.76,0.43,0.78+tall*0.5),
+		Vector4(-1.94,0.89,0.35,0.90+tall*0.5),
+		Vector4(-0.72,0.91,0.34,0.96+tall*0.5),
+		Vector4(0.76,0.91,0.34,0.96+tall*0.5),
+		Vector4(1.93,0.86,0.37,0.93+tall*0.5),
+		Vector4(2.16,0.77,0.44,0.79+tall*0.5)]
+	mesh_node(root,loft("body%d"%style,body_profile,0.11),Vector3.ZERO,paint)
+	var cabin_profile: Array[Vector4]=[
+		Vector4(-0.99,0.76,0.86+tall*0.5,1.03+tall),
+		Vector4(-0.40,0.69,0.87+tall*0.5,1.48+tall),
+		Vector4(rear-0.46,0.68,0.87+tall*0.5,1.48+tall),
+		Vector4(rear,0.76,0.86+tall*0.5,1.02+tall)]
+	mesh_node(root,loft("glass%d"%style,cabin_profile,0.07),Vector3.ZERO,glass)
+	var roof_profile: Array[Vector4]=[
+		Vector4(-0.46,0.61,1.43+tall,1.49+tall),
+		Vector4(-0.30,0.66,1.43+tall,1.53+tall),
+		Vector4(rear-0.55,0.65,1.43+tall,1.53+tall),
+		Vector4(rear-0.38,0.59,1.43+tall,1.49+tall)]
+	mesh_node(root,loft("roof%d"%style,roof_profile,0.025),Vector3.ZERO,paint)
+	cube(root,Vector3(0,0.48,-2.17),Vector3(1.50,0.14,0.13),trim)
+	cube(root,Vector3(0,0.68+tall*0.5,-2.175),Vector3(0.72,0.15,0.045),trim)
+	for row in range(3):
+		cube(root,Vector3(0,0.63+tall*0.5+row*0.043,-2.2),Vector3(0.64,0.014,0.015),chrome)
+	cube(root,Vector3(0,0.46,2.17),Vector3(1.52,0.13,0.12),trim)
+	for side in [-1,1]:
+		for z in [-1.34,1.34]:
+			var tire:=taper(root,Vector3(side*0.89,0.35,z),0.34,0.34,0.235,rubber)
+			tire.rotation.z=PI*0.5
+			var rim:=taper(root,Vector3(side*1.018,0.35,z),0.232,0.232,0.035,alloy)
+			rim.rotation.z=PI*0.5
+			var inset:=taper(root,Vector3(side*1.043,0.35,z),0.161,0.161,0.02,trim)
+			inset.rotation.z=PI*0.5
+			for spoke in range(5):
+				var blade:=cube(root,Vector3(side*1.057,0.35,z),Vector3(0.022,0.052,0.34),alloy)
+				blade.rotation.x=spoke*PI/5.0
+			var hub:=taper(root,Vector3(side*1.07,0.35,z),0.065,0.065,0.023,chrome)
+			hub.rotation.z=PI*0.5
+		var head:=cube(root,Vector3(side*0.61,0.79+tall*0.5,-2.04),Vector3(0.35,0.095,0.14),material(Color("#f9e7bf"),0.22,0.05,0.5))
+		head.rotation.y=side*0.23
+		cube(root,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
+		cube(root,Vector3(side*0.91,0.74+tall*0.5,0.18),Vector3(0.014,0.36,0.028),trim)
+		for z in [-0.21,0.98]:
+			cube(root,Vector3(side*0.918,0.88+tall*0.5,z),Vector3(0.035,0.045,0.17),chrome)
+		cube(root,Vector3(side*0.71,1.19+tall*0.8,0.12),Vector3(0.055,0.37,0.095),trim)
+		oval(root,Vector3(side*1.01,1.05+tall*0.65,-0.66),Vector3(0.27,0.12,0.20),paint)
+		if police:
+			cube(root,Vector3(side*0.922,0.70,0.0),Vector3(0.014,0.19,1.85),material(Color("#205b97"),0.52))
+	if police:
+		cube(root,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
+		cube(root,Vector3(-0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#215ab6"),0.21,0.0,0.7))
+		cube(root,Vector3(0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#c13d47"),0.21,0.0,0.6))
+	for side in [-1,1]:
+		cube(root,Vector3(0,0.50,side*2.245),Vector3(0.52,0.115,0.022),material(Color("#eeeae0"),0.65))
+		var label:=Label3D.new()
+		label.text=plate
+		label.font_size=48
+		label.pixel_size=0.0017
+		label.outline_size=0
+		label.modulate=Color("#242c32")
+		label.position=Vector3(0,0.50,side*2.261)
+		label.rotation.y=0.0 if side==1 else PI
+		label.no_depth_test=false
+		root.add_child(label)
+	root.set_meta("vehicle_style",style)
+
+func decorate_building(root: Node3D, x: float, z: float, h: float, sx: int, sz: int, variant: int, near: bool) -> void:
+	var wall: StandardMaterial3D=wall_mats[variant%wall_mats.size()]
+	var ledge:=material(Color("#aa9b88"),0.9)
+	var frame:=material(Color("#d3ccc0"),0.8)
+	var base:=material(Color("#756e65"),0.91)
+	var roof:=material(Color("#858c8b"),0.9)
+	cube(root,Vector3(x,h*0.5,z),Vector3(15,h,15),wall)
+	cube(root,Vector3(x,0.43,z),Vector3(15.18,0.86,15.18),base)
+	cube(root,Vector3(x,h+0.23,z),Vector3(15.55,0.46,15.55),ledge)
+	cube(root,Vector3(x,h+0.61,z),Vector3(14.9,0.34,14.9),roof)
+	if near:
+		cube(root,Vector3(x+2.5,h+1.25,z-2.5),Vector3(4,1.5,3.3),roof)
+	for floor_i in range(int(h/3.0)):
+		var y:=1.72+floor_i*3.0
+		for col in [-4.75,0.0,4.75]:
+			var win_h:=2.10 if floor_i==0 and near else 1.54
+			var win_w:=2.75 if floor_i==0 and near else 1.95
+			var front_z:=z-sz*7.54
+			var front_x:=x-sx*7.54
+			cube(root,Vector3(x+col,y,front_z),Vector3(win_w+0.22,win_h+0.22,0.12),frame)
+			cube(root,Vector3(x+col,y,z-sz*7.62),Vector3(win_w,win_h,0.12),window_mat)
+			cube(root,Vector3(front_x,y,z+col),Vector3(0.12,win_h+0.22,win_w+0.22),frame)
+			cube(root,Vector3(x-sx*7.62,y,z+col),Vector3(0.12,win_h,win_w),window_mat)
+			if near:
+				cube(root,Vector3(x+col,y+0.1,z-sz*7.71),Vector3(0.07,win_h,0.07),frame)
+				cube(root,Vector3(x-sx*7.71,y+0.1,z+col),Vector3(0.07,win_h,0.07),frame)
+				cube(root,Vector3(x+col,y-win_h*0.5-0.1,z-sz*7.69),Vector3(win_w+0.38,0.13,0.38),ledge)
+				cube(root,Vector3(x-sx*7.69,y-win_h*0.5-0.1,z+col),Vector3(0.38,0.13,win_w+0.38),ledge)
+		if near and floor_i>0:
+			cube(root,Vector3(x,y-1.39,z),Vector3(15.26,0.12,15.26),ledge)
+	if near:
+		var awning: StandardMaterial3D=material([Color("#416d68"),Color("#855e48"),Color("#3e6074")][variant%3],0.9)
+		cube(root,Vector3(x,3.12,z-sz*8.03),Vector3(8.2,0.16,1.02),awning)
+		cube(root,Vector3(x-sx*8.03,3.12,z),Vector3(1.02,0.16,8.2),awning)
+		cube(root,Vector3(x,3.52,z-sz*7.66),Vector3(6.8,0.53,0.10),awning)
+
+func street_details(root: Node3D) -> void:
+	var steel:=material(Color("#526065"),0.62,0.2)
+	var wood:=material(Color("#9c7658"),0.85)
+	var white:=material(Color("#e2e1d9"),0.8)
+	for side in [-1,1]:
+		for z in [-58,-25,26,59]:
+			var x: float=side*9.25
+			for off in [-0.78,0.78]:
+				cube(root,Vector3(x,0.37,z+off),Vector3(0.48,0.67,0.11),steel)
+			cube(root,Vector3(x,0.72,z),Vector3(0.53,0.10,2.0),wood)
+			cube(root,Vector3(x+side*0.28,1.07,z),Vector3(0.09,0.41,2.0),wood)
+		for z in [-47,-17,17,47]:
+			cube(root,Vector3(side*9.6,0.46,z),Vector3(0.48,0.86,0.48),steel)
+			cube(root,Vector3(side*9.6,0.90,z),Vector3(0.53,0.08,0.53),white)
+		for i in range(14,90,13):
+			for axis in [0,1]:
+				var pos:=Vector3(side*6.7,0.075,i)
+				if axis==1:
+					pos=Vector3(i,0.075,side*6.7)
+				var size:=Vector3(0.11,0.02,9.0) if axis==0 else Vector3(9.0,0.02,0.11)
+				cube(root,pos,size,white)
+				pos.x=-pos.x
+				pos.z=-pos.z
+				cube(root,pos,size,white)
+
+# Batch stationary direct-child boxes in local 40 m cells. Keep moving
+# traffic and signal nodes separate. Retain material IDs and transforms.
+func batch_static(root: Node3D) -> void:
+	var groups: Dictionary={}
+	for child in root.get_children():
+		if not child is MeshInstance3D:
+			continue
+		var node:=child as MeshInstance3D
+		if not node.mesh is BoxMesh or node.material_override==null:
+			continue
+		var cell:=Vector2i(floori(node.position.x/40.0),floori(node.position.z/40.0))
+		var key:=str(node.material_override.get_instance_id())+":"+str(cell)
+		if not groups.has(key):
+			groups[key]=[]
+		groups[key].append(node)
+	var unit:=BoxMesh.new()
+	unit.size=Vector3.ONE
+	for group in groups.values():
+		if group.size()<3:
+			continue
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=unit
+		mm.instance_count=group.size()
+		var combined:=MultiMeshInstance3D.new()
+		combined.multimesh=mm
+		var first: MeshInstance3D=group[0]
+		combined.material_override=first.material_override
+		combined.name="StaticCityBatch"
+		root.add_child(combined)
+		for i in range(group.size()):
+			var node: MeshInstance3D=group[i]
+			var dims: Vector3=(node.mesh as BoxMesh).size
+			var t:=Transform3D(node.transform.basis*Basis.from_scale(dims),node.position)
+			mm.set_instance_transform(i,t)
+			root.remove_child(node)
+			node.queue_free()
+		batch_original+=group.size()
+		batch_renderers+=1
