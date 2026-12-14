@@ -14,3 +14,5 @@ FP-SIGN-001: prefer owner-managed persistent test key and manual phone-test work
 FP-SIGN-002: owner-requested one-off synthetic development test may be attached in chat from a verified CI artifact after compile/test/lint/signature/hash checks, with temporary signer and prior warning clearly disclosed. No public production release or Play Protect bypass; durable owner test signing remains required for subsequent data-bearing builds.
 
 Owner reporting rule D20: every continuation report maps code changes to FR/NFR/SEC IDs, acceptance evidence, next roadmap sub-batch and actual APK status. Maintain docs/REQUIREMENTS_TRACEABILITY.md when evidence or scope changes. No fake completion percentages.
+
+D21 owner reporting: use the six larger delivery packages in ROADMAP.md. At each continuation, report code, verified evidence, remaining gate(s), next package and actual APK availability. Keep individual FR/NFR/SEC IDs. No invented progress percentages or skipping verification.

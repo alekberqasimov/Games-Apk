@@ -11,3 +11,14 @@
 | FP-009 / 0.9 | Localization, QA, store assets, policies | Release gate evidence |
 | FP-010 / 1.0 | Signed APK/AAB, Play testing and submission | Owner approval and actual Play review |
 | Later | Debt, calculators, XLSX/PDF, widgets, premium, cloud/family | Separate requirements and privacy review |
+
+## D21 — large delivery packages (owner approved)
+Original FP/FR/NFR identifiers and acceptance gates remain unchanged. Consolidate related work into these six deliverable packages. Do not skip blocked tests or claim percentage completion without measured acceptance.
+| Package | Scope | Exit criteria | State at P2 |
+|---|---|---|---|
+| 1 | FP-002, FP-003A/B: journal, wallets, categories, fields, budgets, goals and encrypted storage | Combined calculations, migration, persistent UI, linked wallet transfers, reconciliation and verified build | In progress: B3-R1 accepted subset, P2 candidate |
+| 2 | FP-003C: calendar, analytics, scheduled payments | Calendar/timezone, per-currency reconciliation, no duplicate posting and reminders | Planned |
+| 3 | FP-004: notification detection, subscription management, review inbox, rules, dedup | Opt-in sources, tests, manual fallback, source privacy and revocation | Planned |
+| 4 | FP-005: PIN/biometrics, encrypted backup/restore, import/export, deletion | Security and recovery tests, safe imports, privacy acceptance | Planned |
+| 5 | FP-006 and UX/optimization: visual polish, accessibility, achievements, ads/consent | Responsive/localized UI, performance evidence, consent-safe test ads | Planned |
+| 6 | FP-009/010: audit, signing, store assets, Google Play testing/submission | Security/privacy/compliance, owner signing, physical-device tests, actual Play acceptance | Planned |

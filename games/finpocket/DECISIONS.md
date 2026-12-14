@@ -31,3 +31,5 @@ D18: Owner dislikes current prototype and requests continued implementation. Doc
 D19: 0.2.3 signed synthetic preview verified and delivered. Continue with isolated encrypted storage spike before UI integration; no automatic destructive recovery, no real data, no signed data-bearing preview until tested and persistent signing resolved.
 
 D20: Owner wants each continuation and what comes next explained against the approved documentation. Add a complete 24-FR traceability matrix and provisional roadmap sub-batches; prioritize actual code after existing storage CI gate, not redundant documents.
+
+D21 (2026-12-14): Owner approved larger six functional delivery packages. Consolidate work/reporting, preserve individual FR/NFR/SEC acceptance evidence and original FP identifiers. Do not skip failed gates or invent completion percentages. Package 1 remains open until tested persistent planning and linked wallet reconciliation; signed distribution gates remain separate.
