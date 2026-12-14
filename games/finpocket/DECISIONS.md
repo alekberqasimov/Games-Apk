@@ -21,3 +21,5 @@ D13 (2026-12-14): owner reports safety/license warning on installing v0.1.0. Exa
 D14: Owner approved continuing development/testing while installation warning and signing remain unresolved. Synthetic in-memory demonstration only; no bypass and no new direct APK distribution until applicable signing/warning gate passes.
 
 D15: Owner requests direct GitHub APK download links in the current chat whenever a test release is needed. Use verified, versioned, commit-pinned artifacts, include ZIP and checksums; do not misrepresent build links as downloads. Continue the existing roadmap and retain security gates.
+
+D16: After CI-R1 success, split FP-002C into A (typed fields, in-memory audit, account management) and B (encrypted Room integration and device validation) to avoid enabling persistent sensitive data before dependency/security verification. Existing direct APK delivery gate remains unchanged.

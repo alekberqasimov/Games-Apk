@@ -6,7 +6,7 @@ import java.util.Currency
 import java.util.UUID
 
 /** In-memory synthetic sandbox only. Never store this state in saved-state bundles or preferences. */
-data class DemoField(val id: String, val categoryId: String, val label: String, val required: Boolean, val archived: Boolean = false)
+data class DemoField(val id: String, val categoryId: String, val label: String, val required: Boolean, val archived: Boolean = false, val type: FieldType = FieldType.TEXT, val options: List<String> = emptyList())
 data class DemoBook(
     val accounts: List<Account> = listOf(Account("cash", "AZN"), Account("card", "AZN"), Account("usd", "USD")),
     val categories: List<Category> = listOf(Category("salary", EntryKind.INCOME), Category("food", EntryKind.EXPENSE), Category("other", EntryKind.EXPENSE)),
@@ -14,7 +14,8 @@ data class DemoBook(
     val accountNames: Map<String, String> = emptyMap(),
     val categoryNames: Map<String, String> = emptyMap(),
     val fields: List<DemoField> = emptyList(),
-    val values: Map<String, Map<String, String>> = emptyMap()
+    val values: Map<String, Map<String, String>> = emptyMap(),
+    val audit: List<DemoAudit> = emptyList()
 ) {
     val ledger: Ledger get() = Ledger(accounts, categories, entries)
 
@@ -41,11 +42,27 @@ data class DemoBook(
     fun deleteCategory(id: String): DemoBook {
         require(categories.any { it.id == id })
         require(entries.none { it.categoryId == id } && categories.none { it.parentId == id } && fields.none { it.categoryId == id })
+        require(audit.none { it.before?.categoryId == id || it.after?.categoryId == id })
         return copy(categories = categories.filterNot { it.id == id }, categoryNames = categoryNames - id)
     }
-    fun addField(categoryId: String, name: String, required: Boolean): DemoBook {
+    fun addField(categoryId: String, name: String, required: Boolean, type: FieldType = FieldType.TEXT, optionInput: String = ""): DemoBook {
         require(fields.size < 80 && categories.any { it.id == categoryId && !it.archived })
-        return copy(fields = fields + DemoField(UUID.randomUUID().toString(), categoryId, cleanName(name), required))
+        val options = if (type == FieldType.SELECT) FieldValidation.options(optionInput) else emptyList()
+        return copy(fields = fields + DemoField(UUID.randomUUID().toString(), categoryId, cleanName(name), required, type=type, options=options))
+    }
+    fun renameField(id: String, name: String): DemoBook {
+        require(fields.any { it.id == id })
+        return copy(fields = fields.map { if (it.id == id) it.copy(label=cleanName(name)) else it })
+    }
+    fun renameAccount(id: String, name: String): DemoBook {
+        require(accounts.any { it.id == id })
+        return copy(accountNames = accountNames + (id to cleanName(name)))
+    }
+    fun deleteAccount(id: String): DemoBook {
+        require(accounts.size > 1 && accounts.any { it.id == id && it.openingMinor == 0L })
+        require(entries.none { it.accountId == id || it.destinationId == id })
+        require(audit.none { e -> listOfNotNull(e.before,e.after).any { it.accountId == id || it.destinationId == id } })
+        return copy(accounts = accounts.filterNot { it.id == id }, accountNames = accountNames - id)
     }
     fun archiveField(id: String): DemoBook {
         require(fields.any { it.id == id })
@@ -53,6 +70,7 @@ data class DemoBook(
     }
     fun deleteField(id: String): DemoBook {
         require(fields.any { it.id == id } && values.values.none { id in it })
+        require(audit.none { id in it.beforeFields || id in it.afterFields })
         return copy(fields = fields.filterNot { it.id == id })
     }
     fun putEntry(entry: Entry, input: Map<String,String>): DemoBook {
@@ -63,7 +81,7 @@ data class DemoBook(
         if (category?.archived == true) require(previous?.categoryId == entry.categoryId)
         val active = fields.filter { it.categoryId == entry.categoryId && !it.archived }
         require(input.keys.all { id -> active.any { it.id == id } })
-        val normalized = input.mapValues { (_,v) -> v.trim().also { require(it.length <= 160 && it.none(Char::isISOControl)) } }.filterValues { it.isNotEmpty() }
+        val normalized = input.mapValues { (id,v) -> FieldValidation.normalize(active.first { it.id == id },v) }.filterValues { it.isNotEmpty() }
         require(active.filter { it.required }.all { it.id in normalized })
         // Archived and previous-category values remain attached as historical data.
         val historical = values[entry.id].orEmpty().filterKeys { id -> active.none { it.id == id } }
@@ -71,11 +89,15 @@ data class DemoBook(
         val l = next.ledger
         next.accounts.forEach { l.balance(it.id) }
         next.accounts.map { it.currency }.distinct().forEach { l.totals(it,LocalDate.of(1900,1,1),LocalDate.of(2101,1,1)) }
-        return next
+        val event = DemoAudit(if(previous == null) AuditAction.CREATE else AuditAction.UPDATE,entry.id,java.time.Instant.now(),previous,entry,values[entry.id].orEmpty().toMap(),next.values[entry.id].orEmpty().toMap())
+        require(audit.size < 2000)
+        return next.copy(audit = audit + event)
     }
     fun deleteEntry(id: String): DemoBook {
-        require(entries.any { it.id == id })
-        return copy(entries = entries.filterNot { it.id == id }, values = values - id)
+        val prior = requireNotNull(entries.firstOrNull { it.id == id })
+        require(audit.size < 2000)
+        val event = DemoAudit(AuditAction.DELETE,id,java.time.Instant.now(),prior,null,values[id].orEmpty().toMap(),emptyMap())
+        return copy(entries = entries.filterNot { it.id == id }, values = values - id, audit = audit + event)
     }
     companion object {
         private fun cleanName(input: String): String = input.trim().also { require(it.isNotEmpty() && it.length <= 48 && it.none(Char::isISOControl)) }

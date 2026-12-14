@@ -1,6 +1,8 @@
 package com.finpocket.budget
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,6 +33,18 @@ import java.util.UUID
     EntryKind.INCOME -> R.string.demo_income
     EntryKind.EXPENSE -> R.string.demo_expense
     EntryKind.TRANSFER -> R.string.demo_transfer
+})
+@Composable private fun fieldLabel(type: FieldType): String = stringResource(when(type) {
+    FieldType.TEXT -> R.string.field_text
+    FieldType.NUMBER -> R.string.field_number
+    FieldType.DATE -> R.string.field_date
+    FieldType.BOOLEAN -> R.string.field_boolean
+    FieldType.SELECT -> R.string.field_select
+})
+@Composable private fun auditLabel(action: AuditAction): String = stringResource(when(action) {
+    AuditAction.CREATE -> R.string.audit_create
+    AuditAction.UPDATE -> R.string.audit_update
+    AuditAction.DELETE -> R.string.audit_delete
 })
 private fun decimal(m: Money): String = BigDecimal.valueOf(m.minor, Currency.getInstance(m.currency).defaultFractionDigits).toPlainString()
 private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
@@ -64,9 +78,9 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         try { update(block()); error = false } catch (_: IllegalArgumentException) { error = true } catch (_: ArithmeticException) { error = true }
     }
     Text(stringResource(R.string.demo_notice), color = MaterialTheme.colorScheme.error)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(R.string.journal,R.string.demo_accounts,R.string.demo_categories,R.string.demo_fields).forEachIndexed { i, label ->
-            FilterChip(selected = section == i, onClick = { section = i; editor = false; error = false }, label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) }, modifier = Modifier.weight(1f))
+    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(R.string.journal,R.string.demo_accounts,R.string.demo_categories,R.string.demo_fields,R.string.demo_audit).forEachIndexed { i, label ->
+            FilterChip(selected = section == i, onClick = { section = i; editor = false; error = false }, label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) })
         }
     }
     if (error) Text(stringResource(R.string.demo_invalid), color = MaterialTheme.colorScheme.error)
@@ -101,11 +115,20 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         1 -> {
             var name by remember { mutableStateOf("") }
             var currency by remember { mutableStateOf("AZN") }
+            var renameAccount by remember { mutableStateOf<String?>(null) }
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
-            Pick(currency,listOf("AZN" to "AZN","USD" to "USD","EUR" to "EUR")){currency=it}
-            Button(onClick={change { book.addAccount(name,currency).also { name="" } }}){Text(stringResource(R.string.demo_add_account))}
+            if(renameAccount == null) Pick(currency,listOf("AZN" to "AZN","USD" to "USD","EUR" to "EUR")){currency=it}
+            Button(onClick={change { (renameAccount?.let { book.renameAccount(it,name) } ?: book.addAccount(name,currency)).also { name="";renameAccount=null } }}){Text(stringResource(if(renameAccount==null) R.string.demo_add_account else R.string.demo_save))}
+            if(renameAccount!=null) TextButton(onClick={renameAccount=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             book.accounts.forEach { account ->
-                ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {Text(book.accountLabel(account.id));Text(money(book.ledger.balance(account.id)),style=MaterialTheme.typography.titleLarge)} }
+                val label=book.accountLabel(account.id)
+                ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                    Text(label);Text(money(book.ledger.balance(account.id)),style=MaterialTheme.typography.titleLarge)
+                    Row {
+                        TextButton(onClick={renameAccount=account.id;name=label}){Text(stringResource(R.string.demo_edit))}
+                        TextButton(onClick={change{book.deleteAccount(account.id)};if(renameAccount==account.id){renameAccount=null;name=""}}){Text(stringResource(R.string.demo_delete))}
+                    }
+                } }
             }
         }
         2 -> {
@@ -138,20 +161,42 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             var name by remember { mutableStateOf("") }
             var category by remember { mutableStateOf("") }
             var required by remember { mutableStateOf(false) }
+            var type by remember { mutableStateOf(FieldType.TEXT) }
+            var options by remember { mutableStateOf("") }
+            var renameField by remember { mutableStateOf<String?>(null) }
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
-            Pick(category,listOf("" to stringResource(R.string.demo_choose))+book.categories.filterNot{it.archived}.map{it.id to book.categoryLabel(it.id)}){category=it}
-            Row { Checkbox(required,{required=it});Text(stringResource(R.string.demo_required),Modifier.padding(top=14.dp)) }
-            Button(onClick={change{book.addField(category,name,required).also{name=""}}}){Text(stringResource(R.string.demo_add_field))}
+            if(renameField==null) {
+                Pick(category,listOf("" to stringResource(R.string.demo_choose))+book.categories.filterNot{it.archived}.map{it.id to book.categoryLabel(it.id)}){category=it}
+                Pick(type.name,FieldType.entries.map{it.name to fieldLabel(it)}){type=FieldType.valueOf(it)}
+                if(type==FieldType.SELECT) OutlinedTextField(options,{options=it.take(800)},label={Text(stringResource(R.string.field_options))},modifier=Modifier.fillMaxWidth())
+                Row { Checkbox(required,{required=it});Text(stringResource(R.string.demo_required),Modifier.padding(top=14.dp)) }
+            }
+            Button(onClick={change{(renameField?.let { book.renameField(it,name) } ?: book.addField(category,name,required,type,options)).also{name="";renameField=null;options=""}}}){Text(stringResource(if(renameField==null) R.string.demo_add_field else R.string.demo_save))}
+            if(renameField!=null) TextButton(onClick={renameField=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             book.fields.forEach { field ->
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                     Text(field.label,style=MaterialTheme.typography.titleMedium)
-                    Text(book.categoryLabel(field.categoryId))
+                    Text(book.categoryLabel(field.categoryId) + " · " + fieldLabel(field.type))
+                    if(field.type==FieldType.SELECT) Text(field.options.joinToString(" · "))
                     if(field.required) Text(stringResource(R.string.demo_required))
                     if(field.archived) Text(stringResource(R.string.demo_archived))
                     Row {
+                        TextButton(onClick={renameField=field.id;name=field.label}){Text(stringResource(R.string.demo_edit))}
                         if(!field.archived) TextButton(onClick={change{book.archiveField(field.id)}}){Text(stringResource(R.string.demo_archive))}
                         TextButton(onClick={change{book.deleteField(field.id)}}){Text(stringResource(R.string.demo_delete))}
                     }
+                } }
+            }
+        }
+        4 -> {
+            if(book.audit.isEmpty()) Text(stringResource(R.string.audit_empty))
+            book.audit.asReversed().forEach { event ->
+                ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(auditLabel(event.action),style=MaterialTheme.typography.titleMedium)
+                    Text(event.at.toString(),style=MaterialTheme.typography.bodySmall)
+                    event.before?.let { Text(stringResource(R.string.audit_before,money(it.amount))) }
+                    event.after?.let { Text(stringResource(R.string.audit_after,money(it.amount))) }
+                    if(event.beforeFields!=event.afterFields) Text(stringResource(R.string.audit_fields_changed))
                 } }
             }
         }
@@ -188,7 +233,18 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(date,{date=it.take(10)},label={Text(stringResource(R.string.demo_date))},singleLine=true,modifier=Modifier.fillMaxWidth())
         activeFields.forEach { field ->
-            OutlinedTextField(inputs[field.id].orEmpty(),{v->inputs=inputs+(field.id to v.take(160))},label={Text(field.label+if(field.required) " *" else "")},modifier=Modifier.fillMaxWidth())
+            val label=field.label+if(field.required) " *" else ""
+            when(field.type) {
+                FieldType.BOOLEAN -> {
+                    Text(label)
+                    Pick(inputs[field.id].orEmpty(),listOf("" to stringResource(R.string.demo_choose),"true" to stringResource(R.string.field_yes),"false" to stringResource(R.string.field_no"))){inputs=inputs+(field.id to it)}
+                }
+                FieldType.SELECT -> {
+                    Text(label)
+                    Pick(inputs[field.id].orEmpty(),listOf("" to stringResource(R.string.demo_choose))+field.options.map{it to it}){inputs=inputs+(field.id to it)}
+                }
+                else -> OutlinedTextField(inputs[field.id].orEmpty(),{v->inputs=inputs+(field.id to v.take(160))},label={Text(label+if(field.type==FieldType.DATE) " (YYYY-MM-DD)" else "")},keyboardOptions=KeyboardOptions(keyboardType=if(field.type==FieldType.NUMBER) KeyboardType.Decimal else KeyboardType.Text),modifier=Modifier.fillMaxWidth())
+            }
         }
         if(invalid) Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
         Row {

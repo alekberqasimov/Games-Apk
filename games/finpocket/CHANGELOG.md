@@ -34,3 +34,8 @@
 - Confirmed both 0.2.x validation failures were dependency-resolution HTTP 429 from Maven Central, before Kotlin compilation.
 - Added pinned Gradle dependency cache, bounded rate-limit retry/backoff, build diagnostics and explicit failure handling.
 - Recorded owner preference for immutable GitHub APK download links. No new installable artifact or passed validation claimed.
+
+## FP-002C-A / 0.2.2 source candidate — 2026-12-14
+- Confirmed 0.2.1 CI-R1 successful (compile, tests, lint, R8, unsigned APK/AAB inspection); separate local JVM smoke 14 groups and 1000 seeded cases PASS.
+- Added five custom field types, validation, rename, wallet rename/delete unused and in-memory before/after audit history with localized UI. Added tests and encrypted storage design.
+- 0.2.2 CI pending. No persistent storage or signed distribution; warning triage and signing still open.

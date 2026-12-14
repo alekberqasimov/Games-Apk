@@ -71,7 +71,7 @@ jobs:
           unzip -t "$APK" > validation/apk-crc.txt
           unzip -t "$AAB" > validation/aab-crc.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > validation/manifest.txt
-          grep -F "package: name='com.finpocket.budget' versionCode='4' versionName='0.2.1'" validation/manifest.txt
+          grep -F "package: name='com.finpocket.budget' versionCode='5' versionName='0.2.2'" validation/manifest.txt
           grep -F "targetSdkVersion:'36'" validation/manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" validation/manifest.txt; then exit 1; fi
           unzip -Z1 "$APK" > validation/entries.txt
@@ -80,7 +80,7 @@ jobs:
           printf 'Unsigned validation only. Do not distribute or install. Owner signing and Play verification pending.\n' > validation/STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-0.2.1-validation-reports
+          name: FinPocket-0.2.2-validation-reports
           path: validation/
           if-no-files-found: error
           retention-days: 30
@@ -88,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-0.2.1-build-diagnostics
+          name: FinPocket-0.2.2-build-diagnostics
           path: |
             ${{ runner.temp }}/finpocket-gradle.log
             games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
