@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Traffic Police Simulator Test
+Signer #1 certificate SHA-256 digest: 4b9bd5331473d6a1ebbff28c70e084c03703b4aa9b173dfcc404ce40346d17f7
+Signer #1 certificate SHA-1 digest: 76c4acca22281aa08dd595f5d3399dff2d02e050
+Signer #1 certificate MD5 digest: 3f37ae1e40a8a3acfd4612842a790418
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: c572f25cedfbb2da111e89e0f95ecb290821e6d2dbd4a6e6d5bfd79c62a0190b
+Signer #1 public key SHA-1 digest: 1358d4f8f76cf153c1f9c2f420e6db7010fbdca6
+Signer #1 public key MD5 digest: 296d31dcde16ffb4ea30bc6c16daa5c3
