@@ -14,3 +14,8 @@
 - Added isolated debug package, pinned Gradle distribution checksum and dedicated CI verification/publish definition.
 - No live ads, notification access, networking or real financial storage.
 - Build and UAT not yet verified. Not a released APK.
+
+## 0.1.0 test release / FP-001B — 2026-12-14
+- CI build, unit tests, lint, v2 signature, CRC and ZIP parity passed; published artifacts at builds/v0.1.0.
+- Independent local download verified SHA-256 and Git blob hashes against publication commit c31e2214e3e2762d0a2deb57737f37d38228e1e1.
+- Owner phone UAT pending; test-only debug signature, no financial data or live ads.
