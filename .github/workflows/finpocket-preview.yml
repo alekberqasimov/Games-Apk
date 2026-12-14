@@ -1,4 +1,4 @@
-name: FinPocket 0.2.3 synthetic phone preview
+name: FinPocket 0.2.3 R1 synthetic phone preview
 on:
   workflow_dispatch:
   push:

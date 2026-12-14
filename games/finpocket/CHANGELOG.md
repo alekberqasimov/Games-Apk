@@ -60,3 +60,6 @@
 ## FP-UX-001 / 0.2.3 candidate — 2026-12-14
 - Redesigned main Compose dashboard and navigation, currency-specific balance, direct quick-entry actions, month comparisons, recent operations and optional synthetic fixture.
 - Added vector icons, three-locale labels and fixture reconciliation test. Existing ledger retained, no real-data storage. Build/UAT pending.
+
+## FP-UX-001-R1 / 0.2.3 — 2026-12-14
+- Corrected Compose LocalContextConfigurationRead lint error in dashboard month localization by using LocalConfiguration. Both previous validation and preview jobs failed on this issue; no APK released. Kept lint enabled; retriggered both checks. New results pending.

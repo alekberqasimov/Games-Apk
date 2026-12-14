@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.finpocket.budget.domain.*
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable internal fun PocketDashboard(
     book: DemoBook, onJournal: () -> Unit, onQuick: (EntryKind) -> Unit,
@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalContext
     val ledger = book.ledger
     val total = book.accounts.filter { it.currency == currency }.fold(Money(0,currency)) { acc, account -> acc + ledger.balance(account.id) }
     val totals = ledger.totals(currency,period.atDay(1),period.plusMonths(1).atDay(1))
-    val locale = LocalContext.current.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     val month = period.format(DateTimeFormatter.ofPattern("LLLL yyyy",locale))
     val positive = MaterialTheme.colorScheme.primary
     val negative = MaterialTheme.colorScheme.error
