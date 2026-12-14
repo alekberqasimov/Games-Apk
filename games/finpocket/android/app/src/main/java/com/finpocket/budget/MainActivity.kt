@@ -32,6 +32,11 @@ import com.finpocket.budget.domain.PlanningBook
 import com.finpocket.budget.domain.PlanningCommand
 import com.finpocket.budget.domain.FinanceSnapshot
 import com.finpocket.budget.domain.GoalWalletCommand
+import com.finpocket.budget.domain.CalendarSnapshot
+import com.finpocket.budget.domain.CalendarCommand
+import com.finpocket.budget.domain.applyPreview
+import com.finpocket.budget.domain.boundedFinanceDay
+import java.time.LocalDate
 
 private const val PREFS = "appearance"
 private val supported = setOf("az", "en", "ru")
@@ -53,10 +58,13 @@ class MainActivity : ComponentActivity() {
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
             var tab by rememberSaveable { mutableIntStateOf(0) }
-            var preview by remember { mutableStateOf(FinanceSnapshot(DemoBook(),PlanningBook())) }
+            var preview by remember { mutableStateOf(CalendarSnapshot(FinanceSnapshot(DemoBook(),PlanningBook()))) }
+            var calendarMode by rememberSaveable { mutableIntStateOf(0) }
+            var calendarEpoch by rememberSaveable { mutableStateOf(boundedFinanceDay(LocalDate.now()).toEpochDay()) }
             var budgetOpen by rememberSaveable { mutableStateOf(false) }
             val session=if(persistent) SyntheticJournalSession.state else null
-            val currentFinance=if(persistent) (session as? SyntheticJournalSession.State.Ready)?.finance else preview
+            val currentCalendar=if(persistent) (session as? SyntheticJournalSession.State.Ready)?.calendar else preview
+            val currentFinance=currentCalendar?.finance
             BackHandler(enabled=tab==0 && budgetOpen) { budgetOpen=false }
             LaunchedEffect(onboarded) {
                 if(persistent && onboarded && SyntheticJournalSession.state==SyntheticJournalSession.State.Idle) {
@@ -66,16 +74,20 @@ class MainActivity : ComponentActivity() {
             var journalStart by remember { mutableStateOf<EntryKind?>(null) }
             fun applyCommand(command:JournalCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else preview=preview.apply(command)
+                else preview=preview.applyPreview(command)
                 journalStart=null
             }
             fun applyPlan(command:PlanningCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else preview=preview.apply(command)
+                else preview=preview.applyPreview(command)
             }
             fun applyLinkedGoal(command:GoalWalletCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else preview=preview.apply(command)
+                else preview=preview.applyPreview(command)
+            }
+            fun applyCalendar(command:CalendarCommand) {
+                if(persistent) SyntheticJournalSession.submit(applicationContext,command)
+                else preview=preview.applyPreview(command)
             }
             val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
             val scheme = if (dark) darkColorScheme(primary = Color(0xFF9DDDBE), primaryContainer = Color(0xFF214D3D), background = Color(0xFF101815), surface = Color(0xFF19231F), surfaceVariant = Color(0xFF2A3932), secondaryContainer = Color(0xFF30483C)) else lightColorScheme(primary = Color(0xFF185B43), primaryContainer = Color(0xFFD9F2E3), background = Color(0xFFF4F6F3), surface = Color.White, surfaceVariant = Color(0xFFE5EBE6), secondaryContainer = Color(0xFFDFEDE3), onBackground = Color(0xFF192720), onSurface = Color(0xFF192720))
@@ -99,7 +111,7 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { prefs.edit().putBoolean("onboarded", true).apply(); onboarded = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
                         }
                     }
-                } else if(currentFinance==null) {
+                } else if(currentCalendar==null || currentFinance==null) {
                     Scaffold { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                             Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineMedium)
@@ -153,10 +165,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                     PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},onSample=if(book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
+                                    OutlinedButton(onClick={calendarMode=0;tab=3},modifier=Modifier.fillMaxWidth().testTag("home-calendar")){Text(stringResource(R.string.fp_cal_calendar))}
                                 }
-                                1 -> DemoJournal(book,initialKind=journalStart,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,update=::applyCommand)
+                                1 -> DemoJournal(book,initialKind=journalStart,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,update=::applyCommand)
                                 2 -> GoalPlanner(currentFinance,persistent,::applyPlan,::applyLinkedGoal)
-                                3 -> PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},analyticsOnly=true)
+                                3 -> FinanceCalendarScreen(currentCalendar,calendarMode,{calendarMode=it},
+                                    boundedFinanceDay(LocalDate.ofEpochDay(calendarEpoch)),{calendarEpoch=it.toEpochDay()},::applyCalendar)
                                 4 -> {
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)
                                     LanguageButtons(::selectLanguage)

@@ -70,7 +70,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(), update: (JournalCommand) -> Unit) {
+@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(),scheduledEntryIds:Set<String> = emptySet(), update: (JournalCommand) -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var editor by remember { mutableStateOf(initialKind != null) }
     var draftKind by remember { mutableStateOf(initialKind ?: EntryKind.EXPENSE) }
@@ -107,6 +107,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                             book.fields.firstOrNull { it.id == id }?.let { Text("${it.label}: $value") }
                         }
                         if(entry.id in linkedEntryIds) Text(stringResource(R.string.goal_managed),style=MaterialTheme.typography.labelMedium)
+                        else if(entry.id in scheduledEntryIds) Text(stringResource(R.string.fp_cal_managed),style=MaterialTheme.typography.labelMedium)
                         else Row {
                             TextButton(onClick={editing=entry; editor=true},modifier=Modifier.testTag("edit-${entry.id}")) {Text(stringResource(R.string.demo_edit))}
                             TextButton(onClick={change(JournalCommand.DeleteEntry(entry.id)) { if(editing?.id==entry.id) editor=false }}) {Text(stringResource(R.string.demo_delete))}

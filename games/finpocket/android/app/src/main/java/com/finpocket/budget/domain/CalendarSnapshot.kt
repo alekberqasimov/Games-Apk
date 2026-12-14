@@ -33,7 +33,8 @@ internal data class CalendarSnapshot(
     val resolutions:List<ScheduleResolution> = emptyList()
 ) {
     private val journal get()=finance.journal
-    private val linkedIds get()=resolutions.mapNotNull{it.entryId}.toSet()
+    val scheduledEntryIds:Set<String> get()=resolutions.mapNotNull{it.entryId}.toSet()
+    private val linkedIds get()=scheduledEntryIds
     init {
         require(payments.size<=100 && payments.map{it.id}.toSet().size==payments.size)
         require(resolutions.size<=2000 && resolutions.map{it.paymentId to it.date}.toSet().size==resolutions.size)

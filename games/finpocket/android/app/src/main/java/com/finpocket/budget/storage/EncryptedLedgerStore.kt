@@ -354,10 +354,34 @@ internal class EncryptedLedgerStore private constructor(
         readCalendar()
     }
 
+    /** All UI mutations share the same optimistic calendar/finance snapshot and transaction. */
+    fun executeCalendar(expected:CalendarSnapshot,command:JournalCommand):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        current.checkJournalCommand(command)
+        executeFinance(current.finance,command)
+        readCalendar().also{check(it.payments==current.payments && it.resolutions==current.resolutions)}
+    }
+
+    fun executeCalendar(expected:CalendarSnapshot,command:PlanningCommand):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        executeFinance(current.finance,command)
+        readCalendar().also{check(it.payments==current.payments && it.resolutions==current.resolutions)}
+    }
+
+    fun executeCalendar(expected:CalendarSnapshot,command:GoalWalletCommand):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        executeFinance(current.finance,command)
+        readCalendar().also{check(it.payments==current.payments && it.resolutions==current.resolutions)}
+    }
+
     /** Manual confirmation only. Entry, custom fields, audit and occurrence decision share one transaction. */
     fun executeCalendar(expected:CalendarSnapshot,command:CalendarCommand,now:Instant=Instant.now()):CalendarSnapshot=tx {
         val current=readCalendar()
         require(current==expected) { "Stale calendar snapshot; reload required" }
+        current.applyPreview(command,now) // Same validation as the isolated memory preview; no write yet.
         val dao=db.scheduleDao()
         fun record(id:String,date:LocalDate,decision:ScheduleDecision,entryId:String?) {
             dao.insertResolution(StoredResolution.from(ScheduleResolution(id,date,decision,entryId,now.toEpochMilli())))
