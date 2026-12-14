@@ -1,0 +1,2 @@
+# Store preparation
+Working title FinPocket — Budget & Savings; check brand/package before listing. Prepare localized AZ/EN/RU short and full description, 512x512 icon, 1024x500 feature graphic, actual device screenshots, support email, website and final public privacy policy. Category Finance; intended adult audience. Do not claim bank connectivity or automatic coverage of all transactions. No store listing published.

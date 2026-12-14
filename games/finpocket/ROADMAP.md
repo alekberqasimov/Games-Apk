@@ -1,0 +1,13 @@
+# Roadmap
+| Batch | Deliverable | Exit gate |
+|---|---|---|
+| FP-000 | Baseline documents, source scaffold | Commit and verify |
+| FP-001 / 0.1 | Reproducible build, localized onboarding, navigation, themes | APK smoke test |
+| FP-002 / 0.2 | Room ledger, accounts, categories, custom fields, audit | CRUD, migration, calculation tests |
+| FP-003 / 0.3 | Budget, goals, calendar, analytics | Reconciliation and date tests |
+| FP-004 / 0.4 | Consent-based detection, review inbox, dedup, subscriptions, rules | Real Android source tests; fallback |
+| FP-005 / 0.5 | PIN/biometrics, secure backup, import/export | Restore, privacy, security tests |
+| FP-006 / 0.6 | Achievements, AdMob/UMP test ads | Consent and layout tests |
+| FP-009 / 0.9 | Localization, QA, store assets, policies | Release gate evidence |
+| FP-010 / 1.0 | Signed APK/AAB, Play testing and submission | Owner approval and actual Play review |
+| Later | Debt, calculators, XLSX/PDF, widgets, premium, cloud/family | Separate requirements and privacy review |
