@@ -57,7 +57,7 @@ internal class EncryptedLedgerStore private constructor(
         ledger()
         Unit
     }
-    fun renameAccount(id:String,label:String) = tx { check(db.dao().renameAccount(id,cleanLabel(label))==1) }
+    fun renameAccount(id:String,label:String) = tx { require(db.goalLinkDao().wallets().none{it.accountId==id}); check(db.dao().renameAccount(id,cleanLabel(label))==1) }
     fun renameCategory(id:String,label:String) = tx { check(db.dao().renameCategory(id,cleanLabel(label))==1) }
     private fun readFields():List<DemoField> {
         val dao=db.dao()
@@ -89,7 +89,17 @@ internal class EncryptedLedgerStore private constructor(
         }
         return json.toString()
     }
-    fun put(entry:Entry,input:Map<String,String> = emptyMap()) = tx {
+    fun put(entry:Entry,input:Map<String,String> = emptyMap()) = putInternal(entry,input,false)
+
+    private fun putInternal(entry:Entry,input:Map<String,String>,linked:Boolean) = tx {
+        val reserves=db.goalLinkDao().wallets().map{it.accountId}.toSet()
+        if(!linked) {
+            require(entry.accountId !in reserves && entry.destinationId !in reserves)
+            require(db.goalLinkDao().transfers().none{it.entryId==entry.id})
+        }else {
+            require((entry.accountId in reserves)!=(entry.destinationId in reserves))
+            require(db.dao().entries().none{it.id==entry.id})
+        }
         require(entry.date.year in 1900..2100 && entry.amount.minor <= 100_000_000_000L)
         val dao=db.dao()
         val existing=dao.entries()
@@ -124,6 +134,7 @@ internal class EncryptedLedgerStore private constructor(
     }
     fun delete(id:String) = tx {
         val dao=db.dao()
+        require(db.goalLinkDao().transfers().none{it.entryId==id})
         val prior=requireNotNull(dao.entries().firstOrNull{it.id==id})
         require(dao.auditCount()<2000)
         val beforeFields=fieldSnapshot(dao.values(id).associate{it.fieldId to it.value},readFields())
@@ -138,6 +149,7 @@ internal class EncryptedLedgerStore private constructor(
         if(dao.accounts().isEmpty()) {
             check(dao.categories().isEmpty() && dao.entries().isEmpty() && dao.fields().isEmpty() && dao.auditCount()==0)
             check(db.plannerDao().budgets().isEmpty() && db.plannerDao().goals().isEmpty() && db.plannerDao().movements().isEmpty())
+            check(db.goalLinkDao().wallets().isEmpty() && db.goalLinkDao().transfers().isEmpty())
             val defaults=DemoBook()
             defaults.accounts.forEach{dao.insertAccount(StoredAccount(it.id,it.currency,it.openingMinor))}
             defaults.categories.forEach{dao.insertCategory(StoredCategory(it.id,it.kind.name,it.parentId,it.archived))}
@@ -177,6 +189,7 @@ internal class EncryptedLedgerStore private constructor(
     fun execute(expected:DemoBook,command:JournalCommand):DemoBook=tx {
         val current=readJournal()
         require(current==expected) { "Stale journal; reload required" }
+        assembleFinance(current,readPlanning(current)).checkJournalCommand(command)
         val next=command.applyTo(current)
         val dao=db.dao()
         when(command) {
@@ -229,46 +242,67 @@ internal class EncryptedLedgerStore private constructor(
 
     fun loadPlanning():PlanningBook=tx { readPlanning(readJournal()) }
 
-    /** Initialization and read share one transaction, including both aggregates. */
+    private fun assembleFinance(journal:DemoBook,planner:PlanningBook):FinanceSnapshot =
+        FinanceSnapshot(journal,planner,db.goalLinkDao().wallets().map{it.domain()},
+            db.goalLinkDao().transfers().map{it.domain()}).validateLinks()
+
     fun loadFinance():FinanceSnapshot=tx {
         val journal=loadJournal()
-        FinanceSnapshot(journal,readPlanning(journal))
+        assembleFinance(journal,readPlanning(journal))
     }
     private fun readFinance():FinanceSnapshot {
         val journal=readJournal()
-        return FinanceSnapshot(journal,readPlanning(journal))
+        return assembleFinance(journal,readPlanning(journal))
     }
 
-    /** Compare both aggregates, then return only the committed coherent snapshot. */
     fun executeFinance(expected:FinanceSnapshot,command:JournalCommand):FinanceSnapshot=tx {
         val current=readFinance()
         require(current==expected) { "Stale finance snapshot; reload required" }
-        if(command is JournalCommand.DeleteCategory)
-            require(current.planner.budgets.none{it.categoryId==command.id}) { "Category is used by a budget" }
-        val journal=execute(current.journal,command)
-        val planner=readPlanning(journal)
-        check(planner==current.planner)
-        FinanceSnapshot(journal,planner)
+        current.checkJournalCommand(command)
+        execute(current.journal,command)
+        val actual=readFinance()
+        check(actual.planner==current.planner && actual.walletLinks==current.walletLinks && actual.transferLinks==current.transferLinks)
+        actual
     }
     fun executeFinance(expected:FinanceSnapshot,command:PlanningCommand):FinanceSnapshot=tx {
         val current=readFinance()
         require(current==expected) { "Stale finance snapshot; reload required" }
-        val planner=executePlanning(current.planner,command)
-        check(readJournal()==current.journal)
-        FinanceSnapshot(current.journal,planner)
+        current.checkPlanningCommand(command)
+        executePlanning(current.planner,command)
+        val actual=readFinance()
+        check(actual.journal==current.journal && actual.walletLinks==current.walletLinks && actual.transferLinks==current.transferLinks)
+        actual
     }
 
+    /** Linked reserve, movement, transfer and audit are committed or rolled back together. */
+    fun executeFinance(expected:FinanceSnapshot,command:GoalWalletCommand):FinanceSnapshot=tx {
+        val current=readFinance()
+        require(current==expected) { "Stale finance snapshot; reload required" }
+        val next=current.apply(command)
+        when(command) {
+            is GoalWalletCommand.Create -> {
+                val account=next.journal.accounts.single{it.id==command.reserveId}
+                db.dao().insertAccount(StoredAccount(account.id,account.currency,0L,next.journal.accountNames.getValue(account.id)))
+                persistPlanning(current.planner,next.planner)
+                db.goalLinkDao().insertWallet(StoredGoalWallet(command.goal.id,account.id))
+            }
+            is GoalWalletCommand.Move -> {
+                val entry=next.journal.entries.single{it.id==command.movementId}
+                putInternal(entry,emptyMap(),true)
+                persistPlanning(current.planner,next.planner)
+                db.goalLinkDao().insertTransfer(StoredGoalTransfer(command.movementId,entry.id))
+            }
+        }
+        val actual=readFinance()
+        check(actual.journal.sameJournalContent(next.journal))
+        check(actual.planner.budgets.toSet()==next.planner.budgets.toSet() &&
+            actual.planner.goals.toSet()==next.planner.goals.toSet() && actual.planner.movements==next.planner.movements)
+        check(actual.walletLinks.toSet()==next.walletLinks.toSet() && actual.transferLinks.toSet()==next.transferLinks.toSet())
+        actual
+    }
 
-    /**
-     * One planner command, one transaction. Check the persisted snapshot and
-     * derive the result from the journal read in the same transaction.
-     * Existing movements are append-only; allocations do not change wallets.
-     */
-    fun executePlanning(expected:PlanningBook,command:PlanningCommand):PlanningBook=tx {
-        val journal=readJournal()
-        val current=readPlanning(journal)
-        require(current==expected) { "Stale planner; reload required" }
-        val next=command.applyTo(current,journal)
+    /** Row-level planner changes, always called inside the enclosing transaction. */
+    private fun persistPlanning(current:PlanningBook,next:PlanningBook) {
         val dao=db.plannerDao()
         val previous=current.budgets.map{StoredBudget.from(it)}.associateBy{it.identity()}
         val desired=next.budgets.map{StoredBudget.from(it)}.associateBy{it.identity()}
@@ -287,11 +321,20 @@ internal class EncryptedLedgerStore private constructor(
         }
         check(next.movements.take(current.movements.size)==current.movements)
         next.movements.drop(current.movements.size).forEach{dao.insertMovement(StoredGoalMovement.from(it))}
-        val actual=readPlanning(journal)
-        check(actual.budgets.toSet()==next.budgets.toSet() &&
-            actual.goals.toSet()==next.goals.toSet() && actual.movements==next.movements)
-        check(readJournal()==journal) { "Planner changed journal unexpectedly" }
-        actual
+    }
+
+    fun executePlanning(expected:PlanningBook,command:PlanningCommand):PlanningBook=tx {
+        val journal=readJournal()
+        val current=readPlanning(journal)
+        require(current==expected) { "Stale planner; reload required" }
+        val finance=assembleFinance(journal,current)
+        val next=finance.apply(command).planner
+        persistPlanning(current,next)
+        val actual=readFinance()
+        check(actual.planner.budgets.toSet()==next.budgets.toSet() &&
+            actual.planner.goals.toSet()==next.goals.toSet() && actual.planner.movements==next.movements)
+        check(actual.journal==journal)
+        actual.planner
     }
 
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
@@ -317,7 +360,7 @@ internal class EncryptedLedgerStore private constructor(
             try {
                 val database=Room.databaseBuilder(context.applicationContext,StorageDatabase::class.java,LedgerKeyVault.DB_NAME)
                     .openHelperFactory(PreservingCipherFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4)
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .build()
                 opened=database

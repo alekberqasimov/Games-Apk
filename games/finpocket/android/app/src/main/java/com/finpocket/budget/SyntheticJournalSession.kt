@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.finpocket.budget.domain.FinanceSnapshot
 import com.finpocket.budget.domain.JournalCommand
 import com.finpocket.budget.domain.PlanningCommand
+import com.finpocket.budget.domain.GoalWalletCommand
 import com.finpocket.budget.storage.EncryptedLedgerStore
 import java.util.concurrent.Executors
 
@@ -47,6 +48,13 @@ internal object SyntheticJournalSession {
         perform(context){it.executeFinance(before,command)}
     }
     fun submit(context:Context,command:PlanningCommand) {
+        assertUi(context)
+        val before=(state as? State.Ready)?.finance ?: throw IllegalArgumentException("Planner is busy")
+        before.apply(command)
+        perform(context){it.executeFinance(before,command)}
+    }
+
+    fun submit(context:Context,command:GoalWalletCommand) {
         assertUi(context)
         val before=(state as? State.Ready)?.finance ?: throw IllegalArgumentException("Planner is busy")
         before.apply(command)

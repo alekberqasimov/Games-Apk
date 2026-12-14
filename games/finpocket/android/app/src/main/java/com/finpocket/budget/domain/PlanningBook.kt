@@ -3,7 +3,7 @@ package com.finpocket.budget.domain
 import java.time.LocalDate
 import java.util.UUID
 
-/** Synthetic, session-only planner. No wallet or storage side effects. */
+/** Pure planner model. Linked wallet effects are mediated by FinanceSnapshot. */
 internal data class PlanningBook(
     val budgets:List<BudgetLimit> = emptyList(),
     val goals:List<SavingGoal> = emptyList(),
@@ -37,11 +37,12 @@ internal data class PlanningBook(
         require(goal.mode!=GoalMode.ARCHIVED)
         return copy(goals=goals.map{if(it.id==id)it.copy(mode=mode) else it})
     }
-    fun recordMovement(id:String,kind:SavingMovement,amount:Money,today:LocalDate):PlanningBook {
+    fun recordMovement(id:String,kind:SavingMovement,amount:Money,today:LocalDate,movementId:String=UUID.randomUUID().toString()):PlanningBook {
         val goal=goals.single{it.id==id}
         require(goal.mode==GoalMode.ACTIVE && movements.size<2000 && today>=goal.start)
         val sequence=Math.addExact(movements.maxOfOrNull{it.sequence}?:0L,1L)
-        val movement=GoalMovement(UUID.randomUUID().toString(),id,sequence,today,kind,amount)
+        require(movements.none{it.id==movementId})
+        val movement=GoalMovement(movementId,id,sequence,today,kind,amount)
         val next=movements+movement
         GoalMath.evaluate(goal,next.filter{it.goalId==id},today)
         return copy(movements=next)

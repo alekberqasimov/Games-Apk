@@ -138,4 +138,12 @@
     <string name="goal_resume">Resume</string>
     <string name="goal_pause">Pause</string>
     <string name="planner_persistent_notice">Persistent test plans are saved in the encrypted debug sandbox. Do not enter real financial data.</string>
+    <string name="goal_link_notice">Linked goals reserve money within your recorded wallets, not at a bank. Transfers never count as expenses.</string>
+    <string name="goal_link_toggle">Link to wallet balances</string>
+    <string name="goal_link_zero">Starts at zero; add funds from a selected wallet after creation.</string>
+    <string name="goal_linked">Linked reserve</string>
+    <string name="goal_standalone">Standalone plan</string>
+    <string name="goal_source_wallet">Transfer wallet</string>
+    <string name="goal_no_wallet">Create a wallet in this currency first.</string>
+    <string name="goal_managed">Managed from savings goals</string>
 </resources>

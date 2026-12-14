@@ -72,6 +72,7 @@ class PlanningLifecycleTest {
             click("budget-save",true)
             waitText("budget-usage","1050.00 AZN / 1000.00 AZN")
             click("nav-2")
+            click("goal-link-toggle",true) // Existing standalone fixture remains explicitly unlinked.
             type("goal-name","Synthetic laptop")
             type("goal-target","3000")
             type("goal-initial","1200")
@@ -107,6 +108,48 @@ class PlanningLifecycleTest {
             assertEquals(1,snapshot.planner.movements.size)
             val goal=snapshot.planner.goals.single()
             assertEquals(150000L,GoalMath.evaluate(goal,snapshot.planner.movements,LocalDate.now()).saved.minor)
+        }
+    }
+
+    @Test fun linkedGoalUiTransfersAndReloadsWithoutExtraExpense() {
+        ActivityScenario.launch(MainActivity::class.java).use{scenario->
+            waitTag("journal-ready")
+            click("sample-load",true)
+            waitTag("journal-ready")
+            click("nav-2")
+            type("goal-name","Synthetic reserve")
+            type("goal-target","3000")
+            click("goal-save",true)
+            waitText("goal-progress","0.00 AZN / 3000.00 AZN")
+            type("goal-movement","50")
+            click("goal-deposit",true)
+            waitText("goal-progress","50.00 AZN / 3000.00 AZN")
+            type("goal-movement","20")
+            click("goal-withdraw",true)
+            waitText("goal-progress","30.00 AZN / 3000.00 AZN")
+            scenario.recreate()
+            waitText("goal-progress","30.00 AZN / 3000.00 AZN")
+            click("nav-1")
+            compose.waitUntil(timeoutMillis=30_000){
+                compose.onAllNodesWithText("Managed from savings goals").fetchSemanticsNodes().size==2
+            }
+        }
+        forget()
+        ActivityScenario.launch(MainActivity::class.java).use{
+            waitTag("journal-ready")
+            click("nav-2")
+            waitText("goal-progress","30.00 AZN / 3000.00 AZN")
+        }
+        EncryptedLedgerStore.open(context).use{store->
+            val actual=store.loadFinance()
+            val reserve=actual.walletLinks.single().accountId
+            val today=LocalDate.now()
+            assertEquals(3000L,actual.journal.ledger.balance(reserve).minor)
+            assertEquals(145000L,actual.journal.accounts.filter{it.currency=="AZN"}.sumOf{actual.journal.ledger.balance(it.id).minor})
+            assertEquals(105000L,actual.journal.ledger.totals("AZN",today.withDayOfMonth(1),today.plusMonths(1).withDayOfMonth(1)).expenses.minor)
+            assertEquals(2,actual.transferLinks.size)
+            assertEquals(6,actual.journal.entries.size)
+            assertEquals(6,actual.journal.audit.size)
         }
     }
 

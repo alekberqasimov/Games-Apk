@@ -70,7 +70,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, persistent:Boolean=false, update: (JournalCommand) -> Unit) {
+@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(), update: (JournalCommand) -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var editor by remember { mutableStateOf(initialKind != null) }
     var draftKind by remember { mutableStateOf(initialKind ?: EntryKind.EXPENSE) }
@@ -90,7 +90,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         0 -> {
             Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE; editor = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_add_entry)) }
             if(editor) key(editing?.id ?: "new") {
-                EntryEditor(book,editing,draftKind,onCancel={editor=false},onSave={ e, fields ->
+                EntryEditor(book,editing,draftKind,reserveIds,onCancel={editor=false},onSave={ e, fields ->
                     change(JournalCommand.PutEntry(e,fields.toMap())) { editor=false }
                 })
             }
@@ -106,7 +106,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                         book.values[entry.id].orEmpty().forEach { (id,value) ->
                             book.fields.firstOrNull { it.id == id }?.let { Text("${it.label}: $value") }
                         }
-                        Row {
+                        if(entry.id in linkedEntryIds) Text(stringResource(R.string.goal_managed),style=MaterialTheme.typography.labelMedium)
+                        else Row {
                             TextButton(onClick={editing=entry; editor=true},modifier=Modifier.testTag("edit-${entry.id}")) {Text(stringResource(R.string.demo_edit))}
                             TextButton(onClick={change(JournalCommand.DeleteEntry(entry.id)) { if(editing?.id==entry.id) editor=false }}) {Text(stringResource(R.string.demo_delete))}
                         }
@@ -126,7 +127,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 val label=book.accountLabel(account.id)
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                     Text(label);Text(money(book.ledger.balance(account.id)),style=MaterialTheme.typography.titleLarge)
-                    Row {
+                    if(account.id in reserveIds)Text(stringResource(R.string.goal_managed),style=MaterialTheme.typography.labelMedium)
+                    else Row {
                         TextButton(onClick={renameAccount=account.id;name=label}){Text(stringResource(R.string.demo_edit))}
                         TextButton(onClick={change(JournalCommand.DeleteAccount(account.id)) { if(renameAccount==account.id){renameAccount=null;name=""} }}){Text(stringResource(R.string.demo_delete))}
                     }
@@ -213,9 +215,10 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable private fun EntryEditor(book: DemoBook, editing: Entry?, defaultKind: EntryKind, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
+@Composable private fun EntryEditor(book: DemoBook, editing: Entry?, defaultKind: EntryKind,reserveIds:Set<String>, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
     var kind by remember { mutableStateOf(editing?.kind ?: defaultKind) }
-    var account by remember { mutableStateOf(editing?.accountId ?: book.accounts.first().id) }
+    val ordinary=book.accounts.filter{it.id !in reserveIds}
+    var account by remember { mutableStateOf(editing?.accountId ?: ordinary.first().id) }
     var category by remember { mutableStateOf(editing?.categoryId.orEmpty()) }
     var dest by remember { mutableStateOf(editing?.destinationId.orEmpty()) }
     var amount by remember { mutableStateOf(editing?.amount?.let(::decimal).orEmpty()) }
@@ -226,9 +229,9 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     val activeFields = book.fields.filter{it.categoryId==category&&!it.archived&&kind!=EntryKind.TRANSFER}
     ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Pick(kind.name,EntryKind.entries.map{it.name to kindLabel(it)}){kind=EntryKind.valueOf(it);category="";dest=""}
-        Pick(account,book.accounts.map{it.id to "${book.accountLabel(it.id)} (${it.currency})"}){account=it;dest=""}
+        Pick(account,ordinary.map{it.id to "${book.accountLabel(it.id)} (${it.currency})"}){account=it;dest=""}
         if(kind==EntryKind.TRANSFER) {
-            Pick(dest,listOf("" to stringResource(R.string.demo_choose))+book.accounts.filter{it.id!=account&&it.currency==currency}.map{it.id to book.accountLabel(it.id)}){dest=it}
+            Pick(dest,listOf("" to stringResource(R.string.demo_choose))+ordinary.filter{it.id!=account&&it.currency==currency}.map{it.id to book.accountLabel(it.id)}){dest=it}
         } else {
             Pick(category,listOf("" to stringResource(R.string.demo_choose))+book.categories.filter{it.kind==kind&&(!it.archived||it.id==editing?.categoryId)}.map{it.id to book.categoryLabel(it.id)}){category=it}
         }

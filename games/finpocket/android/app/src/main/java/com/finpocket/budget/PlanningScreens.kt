@@ -146,8 +146,11 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
     GoalPriority.NORMAL->R.string.plan_normal
     GoalPriority.HIGH->R.string.plan_high
 })
-@Composable internal fun GoalPlanner(planning:PlanningBook,persistent:Boolean,update:(PlanningCommand)->Unit) {
+@Composable internal fun GoalPlanner(finance:FinanceSnapshot,persistent:Boolean,update:(PlanningCommand)->Unit,linkedUpdate:(GoalWalletCommand)->Unit) {
+    val planning=finance.planner
+    val journal=finance.journal
     val today=LocalDate.now()
+    var linked by remember{mutableStateOf(true)}
     var name by remember{mutableStateOf("")}
     var target by remember{mutableStateOf("")}
     var initial by remember{mutableStateOf("")}
@@ -161,23 +164,34 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
         attempt({update(action());error=false;after()},{error=true})
     }
     Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(stringResource(R.string.goal_allocation_notice),style=MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.goal_link_notice),style=MaterialTheme.typography.bodySmall)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.goal_create),style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(name,{name=it.take(80)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("goal-name"))
             PlannerPicker(stringResource(R.string.plan_currency),currency,listOf("AZN","USD","EUR").map{it to it}){currency=it}
             PlannerAmount(target,{target=it},stringResource(R.string.goal_target),"goal-target")
-            PlannerAmount(initial,{initial=it},stringResource(R.string.goal_initial),"goal-initial")
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(checked=linked,onCheckedChange={linked=it;initial=""},modifier=Modifier.testTag("goal-link-toggle"))
+                Text(stringResource(R.string.goal_link_toggle))
+            }
+            if(linked)Text(stringResource(R.string.goal_link_zero),style=MaterialTheme.typography.bodySmall)
+            else {
+                Text(stringResource(R.string.goal_allocation_notice),style=MaterialTheme.typography.bodySmall)
+                PlannerAmount(initial,{initial=it},stringResource(R.string.goal_initial),"goal-initial")
+            }
             OutlinedTextField(deadline,{deadline=it.take(10)},label={Text(stringResource(R.string.goal_due))},singleLine=true,modifier=Modifier.fillMaxWidth())
             PlannerPicker(stringResource(R.string.goal_frequency),frequency.name,SavingFrequency.entries.map{it.name to frequencyLabel(it)}){frequency=SavingFrequency.valueOf(it)}
             if(frequency==SavingFrequency.CUSTOM_DAYS)OutlinedTextField(custom,{custom=it.take(3)},label={Text(stringResource(R.string.goal_custom_days))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
             PlannerPicker(stringResource(R.string.goal_priority),priority.name,GoalPriority.entries.map{it.name to priorityLabel(it)}){priority=GoalPriority.valueOf(it)}
             Button(onClick={
-                change({
+                attempt({
                     val schedule=SavingSchedule(frequency,if(frequency==SavingFrequency.CUSTOM_DAYS)custom.toInt()else 1)
-                    PlanningCommand.AddGoal(SavingGoal(UUID.randomUUID().toString(),name.trim(),DemoBook.parseAmount(target,currency),initialMoney(initial,currency),today,LocalDate.parse(deadline),schedule,priority))
-                }){name="";target="";initial=""}
+                    val goal=SavingGoal(UUID.randomUUID().toString(),name.trim(),DemoBook.parseAmount(target,currency),
+                        if(linked)Money(0,currency)else initialMoney(initial,currency),today,LocalDate.parse(deadline),schedule,priority)
+                    if(linked)linkedUpdate(GoalWalletCommand.Create(goal))else update(PlanningCommand.AddGoal(goal))
+                    error=false;name="";target="";initial=""
+                },{error=true})
             },modifier=Modifier.fillMaxWidth().testTag("goal-save")){Text(stringResource(R.string.demo_save))}
         }
     }
@@ -188,9 +202,22 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
             val movements=planning.movements.filter{it.goalId==goal.id}
             val progress=GoalMath.evaluate(goal,movements,maxOf(today,goal.start))
             var movementAmount by remember{mutableStateOf("")}
+            val binding=finance.walletLinks.firstOrNull{it.goalId==goal.id}
+            val wallets=journal.accounts.filter{it.currency==goal.target.currency && it.id !in finance.reserveIds}
+            var selectedWallet by remember{mutableStateOf("")}
+            val walletId=wallets.firstOrNull{it.id==selectedWallet}?.id?:wallets.firstOrNull()?.id.orEmpty()
+            fun move(kind:SavingMovement) {
+                attempt({
+                    val amount=DemoBook.parseAmount(movementAmount,goal.target.currency)
+                    if(binding!=null)linkedUpdate(GoalWalletCommand.Move(goal.id,walletId,kind,amount,today))
+                    else update(PlanningCommand.RecordMovement(goal.id,kind,amount,today))
+                    movementAmount="";error=false
+                },{error=true})
+            }
             ElevatedCard(Modifier.fillMaxWidth().testTag("goal-card")) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(goal.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    Text(stringResource(if(binding!=null)R.string.goal_linked else R.string.goal_standalone),style=MaterialTheme.typography.labelMedium)
                     val status=stringResource(when(progress.state){GoalState.ACTIVE->R.string.goal_active;GoalState.PAUSED->R.string.goal_paused;GoalState.COMPLETED->R.string.goal_completed;GoalState.OVERDUE->R.string.goal_overdue;GoalState.ARCHIVED->R.string.demo_archived})
                     Text(status+" · "+priorityLabel(goal.priority)+" · "+frequencyLabel(goal.schedule.frequency),color=if(progress.state==GoalState.OVERDUE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     Text(money(progress.saved)+" / "+money(goal.target),style=MaterialTheme.typography.headlineSmall,modifier=Modifier.testTag("goal-progress"))
@@ -204,10 +231,14 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
                     progress.nextDate?.let{Text(stringResource(R.string.goal_next,it.toString()))}
                     if(goal.mode==GoalMode.ACTIVE) {
                         HorizontalDivider()
+                        if(binding!=null) {
+                            if(wallets.isEmpty())Text(stringResource(R.string.goal_no_wallet),color=MaterialTheme.colorScheme.error)
+                            else PlannerPicker(stringResource(R.string.goal_source_wallet),walletId,wallets.map{it.id to (journal.accountLabel(it.id)+" · "+money(journal.ledger.balance(it.id)))}){selectedWallet=it}
+                        }
                         PlannerAmount(movementAmount,{movementAmount=it},stringResource(R.string.demo_amount)+" ("+goal.target.currency+")","goal-movement")
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(onClick={change({PlanningCommand.RecordMovement(goal.id,SavingMovement.DEPOSIT,DemoBook.parseAmount(movementAmount,goal.target.currency),today)}){movementAmount=""}},modifier=Modifier.weight(1f).testTag("goal-deposit")){Text(stringResource(R.string.goal_deposit))}
-                            OutlinedButton(onClick={change({PlanningCommand.RecordMovement(goal.id,SavingMovement.WITHDRAWAL,DemoBook.parseAmount(movementAmount,goal.target.currency),today)}){movementAmount=""}},modifier=Modifier.weight(1f).testTag("goal-withdraw")){Text(stringResource(R.string.goal_withdraw))}
+                            Button(onClick={move(SavingMovement.DEPOSIT)},enabled=binding==null||walletId.isNotEmpty(),modifier=Modifier.weight(1f).testTag("goal-deposit")){Text(stringResource(R.string.goal_deposit))}
+                            OutlinedButton(onClick={move(SavingMovement.WITHDRAWAL)},enabled=binding==null||walletId.isNotEmpty(),modifier=Modifier.weight(1f).testTag("goal-withdraw")){Text(stringResource(R.string.goal_withdraw))}
                         }
                     }
                     if(movements.isNotEmpty()){
@@ -218,7 +249,7 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
                     }
                     if(goal.mode!=GoalMode.ARCHIVED)Row {
                         TextButton(onClick={change({PlanningCommand.SetMode(goal.id,if(goal.mode==GoalMode.PAUSED)GoalMode.ACTIVE else GoalMode.PAUSED)})}){Text(stringResource(if(goal.mode==GoalMode.PAUSED)R.string.goal_resume else R.string.goal_pause))}
-                        TextButton(onClick={change({PlanningCommand.SetMode(goal.id,GoalMode.ARCHIVED)})}){Text(stringResource(R.string.demo_archive))}
+                        TextButton(onClick={change({PlanningCommand.SetMode(goal.id,GoalMode.ARCHIVED)})},enabled=binding==null||journal.ledger.balance(binding.accountId).minor==0L){Text(stringResource(R.string.demo_archive))}
                     }
                 }
             }

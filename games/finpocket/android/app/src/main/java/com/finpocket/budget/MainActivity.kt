@@ -31,6 +31,7 @@ import com.finpocket.budget.domain.isPristine
 import com.finpocket.budget.domain.PlanningBook
 import com.finpocket.budget.domain.PlanningCommand
 import com.finpocket.budget.domain.FinanceSnapshot
+import com.finpocket.budget.domain.GoalWalletCommand
 
 private const val PREFS = "appearance"
 private val supported = setOf("az", "en", "ru")
@@ -69,6 +70,10 @@ class MainActivity : ComponentActivity() {
                 journalStart=null
             }
             fun applyPlan(command:PlanningCommand) {
+                if(persistent) SyntheticJournalSession.submit(applicationContext,command)
+                else preview=preview.apply(command)
+            }
+            fun applyLinkedGoal(command:GoalWalletCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.apply(command)
             }
@@ -149,8 +154,8 @@ class MainActivity : ComponentActivity() {
                                     PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},onSample=if(book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                 }
-                                1 -> DemoJournal(book,initialKind=journalStart,persistent=persistent,update=::applyCommand)
-                                2 -> GoalPlanner(planning,persistent,::applyPlan)
+                                1 -> DemoJournal(book,initialKind=journalStart,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,update=::applyCommand)
+                                2 -> GoalPlanner(currentFinance,persistent,::applyPlan,::applyLinkedGoal)
                                 3 -> PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},analyticsOnly=true)
                                 4 -> {
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)

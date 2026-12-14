@@ -25,3 +25,5 @@ Original FP/FR/NFR identifiers and acceptance gates remain unchanged. Consolidat
 
 ## Latest package checkpoint
 Package 1: P3 repository 39/39 JVM and 22/22 Android pass; P3-R1 actual linked UI gate pending. Package 2: FP-003C-D1 isolated pure analytics/calendar 6/6 local contracts pass; integration and reminders pending. Other packages unchanged.
+
+Package 1 core functional emulator gate: PASS (40 unit + 23 Android). Package 2 integration begins; all release/privacy/device gates remain separate.

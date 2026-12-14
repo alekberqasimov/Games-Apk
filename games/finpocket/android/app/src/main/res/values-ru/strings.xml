@@ -138,4 +138,12 @@
     <string name="goal_resume">Возобновить</string>
     <string name="goal_pause">На паузу</string>
     <string name="planner_persistent_notice">Тестовые планы сохраняются в зашифрованной отладочной среде. Не вводите реальные финансовые данные.</string>
+    <string name="goal_link_notice">Связанные копилки резервируют средства в учётных кошельках, а не в банке. Переводы не считаются расходами.</string>
+    <string name="goal_link_toggle">Связать с балансами кошельков</string>
+    <string name="goal_link_zero">Начинается с нуля; после создания пополните из выбранного кошелька.</string>
+    <string name="goal_linked">Связанный резерв</string>
+    <string name="goal_standalone">Отдельный план</string>
+    <string name="goal_source_wallet">Кошелёк перевода</string>
+    <string name="goal_no_wallet">Сначала создайте кошелёк в этой валюте.</string>
+    <string name="goal_managed">Управляется из копилок</string>
 </resources>

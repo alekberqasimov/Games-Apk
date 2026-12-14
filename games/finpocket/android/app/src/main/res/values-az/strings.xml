@@ -138,4 +138,12 @@
     <string name="goal_resume">Davam et</string>
     <string name="goal_pause">Dayandır</string>
     <string name="planner_persistent_notice">Sınaq planları şifrələnmiş sazlama mühitində saxlanılır. Real maliyyə məlumatları daxil etməyin.</string>
+    <string name="goal_link_notice">Əlaqəli məqsədlər bankda deyil, qeyd edilmiş hesablarınızda vəsait ayırır. Köçürmələr xərc sayılmır.</string>
+    <string name="goal_link_toggle">Hesab balansları ilə əlaqələndir</string>
+    <string name="goal_link_zero">Sıfırdan başlayır; yaratdıqdan sonra seçilmiş hesabdan vəsait əlavə edin.</string>
+    <string name="goal_linked">Əlaqəli ehtiyat</string>
+    <string name="goal_standalone">Müstəqil plan</string>
+    <string name="goal_source_wallet">Köçürmə hesabı</string>
+    <string name="goal_no_wallet">Əvvəlcə bu valyutada hesab yaradın.</string>
+    <string name="goal_managed">Yığım məqsədlərindən idarə olunur</string>
 </resources>
