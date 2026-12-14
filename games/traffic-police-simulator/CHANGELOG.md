@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.9.1 candidate
+## 0.10.0 candidate
+Station exterior, local garage, three rank-gated models, wallet-funded engine/brake upgrades, 15-step career, old-tier migration, native regressions and screenshots.
+
+## 0.9.1 verified published
 Selectable joystick/arrows/steering wheel, persisted mode, mission navigation assist, route minimap, continuous graph travel, manual takeover, route and input regressions, two previews.
 
 ## 0.9.0 verified published

@@ -17,6 +17,7 @@ var driving:=false
 var drive_mode:=0
 var route_points: Array[Vector2]=[]
 var patrol_pos:=Vector2.ZERO
+var station_pos:=Vector2(8.6,-21.0)
 
 func map_point(world: Vector2) -> Vector2:
 	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
@@ -56,6 +57,10 @@ func _draw() -> void:
 	if route_points.size()>1:
 		for i in range(1,route_points.size()):
 			draw_line(map_point(route_points[i-1]),map_point(route_points[i]),Color("#58c9ef"),2.5,true)
+	var base:=map_point(station_pos)
+	draw_rect(Rect2(base-Vector2(5,5),Vector2(10,10)),Color("#1b7eb7"))
+	draw_line(base-Vector2(3,0),base+Vector2(3,0),Color.WHITE,1.8,true)
+	draw_line(base-Vector2(0,3),base+Vector2(0,3),Color.WHITE,1.8,true)
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
 	for pos in pedestrian_positions:

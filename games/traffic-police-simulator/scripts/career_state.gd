@@ -3,11 +3,20 @@ extends RefCounted
 const SHIFT_SECONDS := 480.0
 const RANKS := [
 	{"name":"Стажёр","xp":0,"rep":0,"salary":80},
-	{"name":"Инспектор","xp":80,"rep":45,"salary":100},
-	{"name":"Старший инспектор","xp":240,"rep":55,"salary":130},
-	{"name":"Сержант","xp":500,"rep":65,"salary":160},
-	{"name":"Лейтенант","xp":900,"rep":75,"salary":200},
-	{"name":"Капитан","xp":1500,"rep":85,"salary":250}
+	{"name":"Младший сержант","xp":100,"rep":45,"salary":100},
+	{"name":"Сержант","xp":250,"rep":50,"salary":130},
+	{"name":"Старший сержант","xp":450,"rep":55,"salary":160},
+	{"name":"Прапорщик","xp":750,"rep":60,"salary":200},
+	{"name":"Старший прапорщик","xp":1100,"rep":65,"salary":250},
+	{"name":"Младший лейтенант","xp":1600,"rep":65,"salary":300},
+	{"name":"Лейтенант","xp":2200,"rep":70,"salary":350},
+	{"name":"Старший лейтенант","xp":3000,"rep":70,"salary":420},
+	{"name":"Капитан","xp":4000,"rep":75,"salary":500},
+	{"name":"Майор","xp":5500,"rep":75,"salary":650},
+	{"name":"Подполковник","xp":7500,"rep":80,"salary":800},
+	{"name":"Полковник","xp":10000,"rep":85,"salary":1000},
+	{"name":"Генерал-майор","xp":15000,"rep":90,"salary":1500},
+	{"name":"Начальник дорожной полиции","xp":25000,"rep":95,"salary":2000}
 ]
 var xp := 0
 var reputation := 60
@@ -114,12 +123,17 @@ func start_shift() -> bool:
 	return true
 
 func serialize() -> Dictionary:
-	return {"xp":xp,"reputation":reputation,"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
+	return {"rank_schema":2,"xp":xp,"reputation":reputation,"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
 	xp=maxi(0,int(data.get("xp",0)))
 	reputation=clampi(int(data.get("reputation",60)),0,100)
-	rank_index=clampi(int(data.get("rank_index",0)),0,RANKS.size()-1)
+	if int(data.get("rank_schema",1))<2:
+		# Grandfather already awarded career tiers without granting extra XP or cash.
+		var old_map: Array[int]=[0,1,2,3,7,9]
+		rank_index=old_map[clampi(int(data.get("rank_index",0)),0,5)]
+	else:
+		rank_index=clampi(int(data.get("rank_index",0)),0,RANKS.size()-1)
 	balance=maxi(0,int(data.get("balance",0)))
 	shift_number=maxi(1,int(data.get("shift_number",1)))
 	shifts_completed=clampi(int(data.get("shifts_completed",0)),0,shift_number)

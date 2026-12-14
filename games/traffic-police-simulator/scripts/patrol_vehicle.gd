@@ -5,6 +5,9 @@ const MAX_REVERSE := 6.0
 const HALF_WIDTH := 1.10
 const HALF_LENGTH := 2.26
 const WHEELBASE := 2.68
+var max_forward := MAX_FORWARD
+var acceleration := 4.2
+var brake_power := 12.0
 var speed := 0.0
 var steering := 0.0
 var siren_on := false
@@ -58,15 +61,15 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 	for i in range(count):
 		steering=move_toward(steering,clampf(steer,-1.0,1.0),5.0*sub)
 		if brake:
-			speed=move_toward(speed,0.0,12.0*sub)
+			speed=move_toward(speed,0.0,brake_power*sub)
 		elif absf(throttle)<0.06:
 			speed=move_toward(speed,0.0,1.35*sub)
 		elif throttle*speed<-0.04:
 			speed=move_toward(speed,0.0,9.5*sub)
 		else:
-			var target:=MAX_FORWARD*throttle if throttle>0.0 else MAX_REVERSE*throttle
-			speed=move_toward(speed,target,(4.2 if throttle>0.0 else 2.8)*sub)
-		var limit:=lerpf(0.51,0.16,clampf(absf(speed)/MAX_FORWARD,0.0,1.0))
+			var target:=max_forward*throttle if throttle>0.0 else MAX_REVERSE*throttle
+			speed=move_toward(speed,target,(acceleration if throttle>0.0 else 2.8)*sub)
+		var limit:=lerpf(0.51,0.16,clampf(absf(speed)/max_forward,0.0,1.0))
 		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit)*sub,-PI,PI)
 		var forward:=Vector3(-sin(angle),0,-cos(angle))
 		var pos:=position+forward*speed*sub
@@ -114,10 +117,13 @@ func make_siren() -> AudioStreamWAV:
 	stream.loop_end=samples
 	return stream
 
-func setup_visuals(art) -> void:
+func rebuild_shell(art,style: int,plate: String) -> void:
+	if is_instance_valid(shell):
+		remove_child(shell)
+		shell.queue_free()
 	shell=Node3D.new()
 	add_child(shell)
-	art.make_vehicle(shell,Color("#e7e9e8"),1,true,"PATROL 01")
+	art.make_vehicle(shell,Color("#e7e9e8"),style,true,plate)
 	blue_material=StandardMaterial3D.new()
 	blue_material.albedo_color=Color("#2048a0")
 	blue_material.emission_enabled=true
@@ -128,6 +134,10 @@ func setup_visuals(art) -> void:
 	red_material.emission=Color("#ff3344")
 	blue=art.cube(shell,Vector3(-0.27,2.05,0.12),Vector3(0.48,0.12,0.32),blue_material)
 	red=art.cube(shell,Vector3(0.27,2.05,0.12),Vector3(0.48,0.12,0.32),red_material)
+	update_lights(0.0)
+
+func setup_visuals(art) -> void:
+	rebuild_shell(art,1,"PATROL 01")
 	cockpit=Node3D.new()
 	add_child(cockpit)
 	var dash=art.material(Color("#29333a"),0.9)

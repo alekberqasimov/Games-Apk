@@ -22,6 +22,16 @@ const PoliceRecords = preload("res://scripts/police_records.gd")
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
+const FleetState = preload("res://scripts/fleet_state.gd")
+const STATION_POINT := Vector3(8.6,0.15,-21.0)
+var fleet: FleetState=FleetState.new()
+var garage_view := false
+var ranks_view := false
+var garage_button: Button
+var career_ranks_button: Button
+var fleet_buttons: Array[Button]=[]
+var upgrade_buttons: Array[Button]=[]
+var station_root: Node3D
 const NavigationAssist = preload("res://scripts/navigation_assist.gd")
 const DRIVE_MODES := ["Джойстик","Стрелки","Руль"]
 var navigation: NavigationAssist=NavigationAssist.new()
@@ -175,6 +185,7 @@ func _ready() -> void:
 	build_hud()
 	if not test_mode and not preview_mode:
 		load_profile()
+	apply_fleet()
 	apply_quality()
 	layout_hud()
 	get_viewport().size_changed.connect(layout_hud)
@@ -291,7 +302,10 @@ func build_world() -> void:
 					var z: float = sz*(21.0+iz*23.0)
 					var height := rng.randf_range(7.5,17.0)
 					var variant:=rng.randi_range(0,4)
-					art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
+					if sx==1 and sz==-1 and ix==0 and iz==0:
+						build_station()
+					else:
+						art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
 			for t in range(5):
 				var z: float = sz*(15+16*t)
 				var x: float = sx*11.6
@@ -1119,6 +1133,8 @@ func toggle_charge(index: int) -> void:
 	refresh_tablet()
 
 func close_tablet() -> void:
+	garage_view=false
+	ranks_view=false
 	career_view=false
 	tablet_open=false
 	history_open=false
@@ -1128,6 +1144,8 @@ func close_tablet() -> void:
 func show_history() -> void:
 	if driving or pursuit.active() or dispatch.active():
 		return
+	garage_view=false
+	ranks_view=false
 	career_view=false
 	dispatch_history_view=false
 	history_open=true
@@ -1207,6 +1225,7 @@ func save_profile() -> void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
+	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
 	cfg.set_value("career","warnings_total",warnings_total)
@@ -1230,6 +1249,9 @@ func load_profile() -> void:
 		var career_data: Variant=cfg.get_value("progression","state",{})
 		if career_data is Dictionary:
 			career.restore(career_data)
+		var fleet_data: Variant=cfg.get_value("garage","state",{})
+		if fleet_data is Dictionary:
+			fleet.restore(fleet_data,career.rank_index)
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
@@ -1338,6 +1360,7 @@ func build_hud() -> void:
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
+	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
@@ -1376,6 +1399,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
+	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
 	place_control(auto_button,Rect2(16,208,210,48))
 	place_control(auto_label,Rect2(22,266,214,74))
@@ -1465,6 +1489,9 @@ func update_hud() -> void:
 	update_dispatch_hud()
 	career_button.visible=not driving and not pursuit.active() and not dispatch.active() and stopped_car<0
 	career_button.text="Карьера" if career.active else "Новая смена"
+	garage_button.visible=not driving and no_open_cases()
+	garage_button.text="Гараж" if garage_access() else "Участок"
+	overlay.station_pos=Vector2(STATION_POINT.x,STATION_POINT.z)
 	if not career.can_accept() and stopped_car<0 and not pursuit.active() and not dispatch.active():
 		target_button.visible=false
 		stop_button.visible=false
@@ -1590,6 +1617,7 @@ func smoke_test() -> void:
 	checks+=tablet_smoke()
 	checks+=career_smoke()
 	checks+=navigation_smoke()
+	checks+=garage_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1863,6 +1891,45 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("10_career.png"))!=OK:
 		get_tree().quit(13)
 		return
+	close_tablet()
+	officer.position=STATION_POINT
+	patrol_car.position=Vector3(7.8,0.08,-17.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	career.xp=1800
+	career.reputation=85
+	career.promote()
+	career.balance=380
+	fleet.choose(1,career.rank_index)
+	apply_fleet()
+	camera.position=Vector3(-7.0,8.4,-10.0)
+	camera.look_at(Vector3(20.0,2.6,-21.0))
+	update_hud()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("13_station.png"))!=OK:
+		get_tree().quit(16)
+		return
+	show_garage()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("14_garage.png"))!=OK:
+		get_tree().quit(17)
+		return
+	close_tablet()
+	show_career()
+	toggle_rank_list()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("15_ranks.png"))!=OK:
+		get_tree().quit(18)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -1970,6 +2037,13 @@ func build_tablet() -> void:
 	history_dispatch_tab=tablet_button("Вызовы",func(): career_view=false; dispatch_history_view=true; refresh_tablet())
 	history_career_tab=tablet_button("Карьера",func(): career_view=true; refresh_tablet())
 	career_start_button=tablet_button("Начать смену",start_career_shift)
+	career_ranks_button=tablet_button("Все звания",toggle_rank_list)
+	for i in range(FleetState.VEHICLES.size()):
+		var index:=i
+		fleet_buttons.append(tablet_button(String(FleetState.VEHICLES[i]["name"]),func(): select_fleet(index)))
+	for i in range(FleetState.UPGRADES.size()):
+		var index:=i
+		upgrade_buttons.append(tablet_button(String(FleetState.UPGRADES[i]["name"]),func(): buy_upgrade(index)))
 	refresh_tablet()
 
 func layout_tablet(size: Vector2) -> void:
@@ -1993,6 +2067,12 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,48))
 	place_control(history_career_tab,Rect2(x+482,y+54,220,48))
 	place_control(career_start_button,Rect2(x+18,y+h-68,300,49))
+	place_control(career_ranks_button,Rect2(x+338,y+h-68,300,49))
+	var fw:=(w-60.0)/3.0
+	for i in range(fleet_buttons.size()):
+		place_control(fleet_buttons[i],Rect2(x+18+float(i)*(fw+12),y+54,fw,54))
+	for i in range(upgrade_buttons.size()):
+		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(fw+12),y+118,fw,48))
 	var cw:=(w-60.0)/3.0
 	for i in range(charge_buttons.size()):
 		var slot:=posmod(i,CATALOG_PAGE_SIZE)
@@ -2057,6 +2137,9 @@ func refresh_tablet() -> void:
 		return
 	tablet_close.visible=true
 	if history_open:
+		if garage_view:
+			refresh_garage()
+			return
 		history_patrol_tab.visible=true
 		history_dispatch_tab.visible=true
 		history_career_tab.visible=true
@@ -2689,6 +2772,8 @@ func update_career(dt: float) -> void:
 func show_career() -> void:
 	if driving or not no_open_cases():
 		return
+	garage_view=false
+	ranks_view=false
 	career_view=true
 	dispatch_history_view=false
 	history_open=true
@@ -2706,6 +2791,11 @@ func start_career_shift() -> void:
 	close_tablet()
 
 func refresh_career() -> void:
+	career_ranks_button.visible=true
+	career_ranks_button.text="Личное дело" if ranks_view else "Все звания"
+	if ranks_view:
+		refresh_rank_list()
+		return
 	tablet_title.text="ЛИЧНОЕ ДЕЛО · %s"%career.rank_name()
 	var left:=maxi(0,ceili(CareerState.SHIFT_SECONDS-career.elapsed))
 	var shift_state: String="Завершена" if not career.active else ("Завершите текущий вызов / проверку" if career.due() else "Осталось %02d:%02d"%[left/60,left%60])
@@ -2728,22 +2818,22 @@ func refresh_career() -> void:
 func career_smoke() -> int:
 	var probe:=CareerState.new()
 	assert(probe.active and probe.rank_name()=="Стажёр" and probe.balance==0)
-	for i in range(8):
+	for i in range(10):
 		probe.register_event("case_correct",10)
-	assert(probe.xp==80 and probe.rank_index==1 and probe.shift_salary==80)
+	assert(probe.xp==100 and probe.rank_index==1 and probe.shift_salary==80)
 	probe.register_event("dispatch_complete",100)
 	probe.register_event("case_wrong")
-	assert(probe.quality_bonus()==34 and probe.projected_pay()==214)
+	assert(probe.quality_bonus()==42 and probe.projected_pay()==222)
 	probe.tick(479.0)
 	assert(probe.settle(true).is_empty())
 	probe.tick(1.0)
 	assert(not probe.can_accept() and probe.settle(false).is_empty())
 	var result:=probe.settle(true)
-	assert(result["total"]==214 and probe.balance==214 and probe.shifts_completed==1)
-	assert(probe.settle(true).is_empty() and probe.balance==214)
+	assert(result["total"]==222 and probe.balance==222 and probe.shifts_completed==1)
+	assert(probe.settle(true).is_empty() and probe.balance==222)
 	var restored:=CareerState.new()
 	restored.restore(probe.serialize())
-	assert(restored.balance==214 and not restored.active and restored.statements.size()==1)
+	assert(restored.balance==222 and not restored.active and restored.statements.size()==1)
 	assert(restored.start_shift() and restored.shift_salary==100 and restored.pending_rewards==0 and restored.correct_cases==0)
 	assert(not restored.start_shift())
 	restored.register_event("case_wrong")
@@ -2925,3 +3015,201 @@ func navigation_smoke() -> int:
 	update_hud()
 	print("NAVIGATION_SMOKE_OK route_pairs=",graph.edges.size()*graph.edges.size()," dispatch_arrived=",outcome," chase=",chase_result," distance=",roundi(total_distance))
 	return checks+10
+
+func build_station() -> void:
+	station_root=Node3D.new()
+	station_root.name="PoliceStation"
+	add_child(station_root)
+	station_root.position=Vector3(21,0,-21)
+	var wall:=art.material(Color("#e2e6e5"),0.82)
+	var blue:=art.material(Color("#254968"),0.68)
+	var glass:=art.material(Color("#395c70"),0.25,0.12)
+	var steel:=art.material(Color("#697984"),0.66)
+	art.cube(station_root,Vector3(0,0.07,0),Vector3(20,0.14,19),art.stone_mat)
+	art.cube(station_root,Vector3(2.0,2.6,-2.5),Vector3(13,5.2,12),wall)
+	art.cube(station_root,Vector3(2.0,5.28,-2.5),Vector3(13.6,0.22,12.6),blue)
+	art.cube(station_root,Vector3(-4.58,4.28,-2.5),Vector3(0.17,0.68,11.7),blue)
+	for z in [-6.5,-3.8,1.2]:
+		art.cube(station_root,Vector3(-4.6,2.75,z),Vector3(0.18,1.65,2.0),glass)
+		art.cube(station_root,Vector3(-4.72,2.75,z),Vector3(0.04,1.7,0.08),steel)
+	art.cube(station_root,Vector3(-4.65,1.15,-1.0),Vector3(0.22,2.2,1.8),glass)
+	art.cube(station_root,Vector3(-6.3,2.55,-1.0),Vector3(3.6,0.20,3.0),blue)
+	for z in [-2.3,0.3]:
+		art.cube(station_root,Vector3(-7.9,1.2,z),Vector3(0.16,2.4,0.16),steel)
+	# Two enclosed service bays on the same lot; doors are decorative.
+	art.cube(station_root,Vector3(2.3,1.8,6.2),Vector3(13.0,3.6,5.4),wall)
+	art.cube(station_root,Vector3(2.3,3.72,6.2),Vector3(13.6,0.24,5.8),blue)
+	art.cube(station_root,Vector3(-4.26,1.44,6.2),Vector3(0.14,2.8,4.3),steel)
+	for n in range(7):
+		art.cube(station_root,Vector3(-4.38,0.45+float(n)*0.36,6.2),Vector3(0.045,0.055,4.15),blue)
+	for z in [-8.2,3.6,8.5]:
+		art.cube(station_root,Vector3(-7.7,0.17,z),Vector3(4.0,0.025,0.09),wall)
+	var sign:=Label3D.new()
+	sign.text="ДПС  |  POLICE"
+	sign.font_size=82
+	sign.pixel_size=0.009
+	sign.modulate=Color("#f2f6f7")
+	sign.position=Vector3(-4.72,4.28,-2.5)
+	sign.rotation.y=-PI*0.5
+	station_root.add_child(sign)
+	var garage_sign:=Label3D.new()
+	garage_sign.text="ГАРАЖ"
+	garage_sign.font_size=50
+	garage_sign.pixel_size=0.009
+	garage_sign.position=Vector3(-4.43,3.27,6.2)
+	garage_sign.rotation.y=-PI*0.5
+	garage_sign.modulate=Color("#24445e")
+	station_root.add_child(garage_sign)
+	var marker:=Label3D.new()
+	marker.text="УЧАСТОК"
+	marker.position=Vector3(-11.6,2.7,0)
+	marker.font_size=42
+	marker.pixel_size=0.008
+	marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	marker.modulate=Color("#a2dbff")
+	station_root.add_child(marker)
+
+func garage_access() -> bool:
+	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
+
+func show_garage() -> void:
+	if not garage_access():
+		notice="Вернитесь к синей метке участка, припаркуйте служебное авто и выйдите. До участка %.0f м."%officer.position.distance_to(STATION_POINT)
+		update_hud()
+		return
+	garage_view=true
+	career_view=false
+	ranks_view=false
+	dispatch_history_view=false
+	history_open=true
+	tablet_open=false
+	clear_touches()
+	update_hud()
+
+func apply_fleet() -> void:
+	var info: Dictionary=FleetState.VEHICLES[fleet.selected]
+	patrol_car.max_forward=fleet.speed()
+	patrol_car.acceleration=fleet.acceleration()
+	patrol_car.brake_power=fleet.braking()
+	if int(patrol_car.get_meta("fleet_index",-1))!=fleet.selected:
+		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]))
+		patrol_car.set_meta("fleet_index",fleet.selected)
+
+func select_fleet(index: int) -> void:
+	if not garage_view or not garage_access() or not fleet.choose(index,career.rank_index):
+		return
+	apply_fleet()
+	notice="Назначен автомобиль: "+String(FleetState.VEHICLES[index]["name"])
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func buy_upgrade(index: int) -> void:
+	if not garage_view or not garage_access() or not fleet.purchase(index,career):
+		return
+	apply_fleet()
+	notice="Улучшение установлено."
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func refresh_garage() -> void:
+	tablet_title.text="УЧАСТОК · СЛУЖЕБНЫЙ ГАРАЖ"
+	var access:=garage_access()
+	var lines: Array[String]=["Доступ определяется званием. Смена автомобиля бесплатна.","Текущий автомобиль: "+String(FleetState.VEHICLES[fleet.selected]["name"])]
+	for i in range(fleet_buttons.size()):
+		var info: Dictionary=FleetState.VEHICLES[i]
+		var available:=fleet.unlocked(i,career.rank_index)
+		var b:=fleet_buttons[i]
+		b.visible=true
+		b.disabled=not access or not available or i==fleet.selected
+		b.text=String(info["name"])+(" ✓" if i==fleet.selected else (" · ур. %d"%(int(info["rank"])+1) if not available else ""))
+		lines.append("%s · %.0f км/ч · %s"%[info["name"],float(info["speed"])*3.6,"доступен" if available else CareerState.RANKS[int(info["rank"])]["name"]])
+	for i in range(upgrade_buttons.size()):
+		var info: Dictionary=FleetState.UPGRADES[i]
+		var b:=upgrade_buttons[i]
+		b.visible=true
+		b.disabled=not access or fleet.owns(i) or career.balance<int(info["price"])
+		b.text=String(info["name"])+(" ✓" if fleet.owns(i) else " · %d AZN"%int(info["price"]))
+	lines.append("Двигатель: +0.8 м/с² к разгону. Тормоза: +2 м/с² к торможению.")
+	lines.append("Улучшения действуют на весь автопарк. Автопилот сохраняет свои ограничения.")
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text="Личный баланс: %d AZN · Разгон %.1f м/с² · Торможение %.0f м/с²"%[career.balance,fleet.acceleration(),fleet.braking()]
+
+func toggle_rank_list() -> void:
+	ranks_view=not ranks_view
+	refresh_tablet()
+
+func refresh_rank_list() -> void:
+	tablet_title.text="КАРЬЕРНАЯ ЛЕСТНИЦА · 15 СТУПЕНЕЙ"
+	var lines: Array[String]=[]
+	for i in range(8):
+		var left: Dictionary=CareerState.RANKS[i]
+		var one: String="%02d %s %s · %d XP"%( [i+1,"✓" if i<=career.rank_index else "·",left["name"],left["xp"]])
+		if i+8<CareerState.RANKS.size():
+			var right: Dictionary=CareerState.RANKS[i+8]
+			one+="       |       %02d %s %s · %d XP"%[i+9,"✓" if i+8<=career.rank_index else "·",right["name"],right["xp"]]
+		lines.append(one)
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text="Текущее: %s · Следующее: %s"%[career.rank_name(),career.next_rank_text()]
+
+func garage_smoke() -> int:
+	assert(CareerState.RANKS.size()==15)
+	var probe:=CareerState.new()
+	probe.restore({"rank_index":5,"xp":1500,"reputation":85,"balance":420,"shift_salary":250})
+	assert(probe.rank_index==9 and probe.balance==420 and probe.shift_salary==250)
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.rank_index==9 and restored.xp==1500)
+	var fresh:=CareerState.new()
+	fresh.xp=25000
+	fresh.reputation=95
+	fresh.promote()
+	assert(fresh.rank_index==14)
+	var state:=FleetState.new()
+	assert(state.choose(0,0) and not state.choose(1,0))
+	assert(state.choose(1,3) and state.selected==1)
+	assert(not state.choose(2,5) and state.choose(2,6))
+	assert(not state.purchase(0,fresh))
+	fresh.balance=300
+	assert(state.purchase(0,fresh) and fresh.balance==120 and not state.purchase(0,fresh))
+	assert(state.purchase(1,fresh) and fresh.balance==0)
+	assert(absf(state.acceleration()-5.6)<0.001 and state.braking()==14.0)
+	var copy:=FleetState.new()
+	copy.restore(state.serialize(),6)
+	assert(copy.selected==2 and copy.engine and copy.brakes)
+	copy.restore(state.serialize(),0)
+	assert(copy.selected==0)
+	assert(is_instance_valid(station_root) and walkable(STATION_POINT))
+	var old_fines:=fine_total
+	var old_balance:=career.balance
+	officer.position=Vector3(-80,0.15,80)
+	show_garage()
+	assert(not garage_view)
+	officer.position=STATION_POINT
+	patrol_car.position=Vector3(7.8,0.08,-17.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	career.xp=maxi(career.xp,1600)
+	career.reputation=85
+	career.promote()
+	career.balance=old_balance+300
+	show_garage()
+	assert(garage_view and history_open and garage_access())
+	var old_pos:=patrol_car.position
+	select_fleet(2)
+	assert(fleet.selected==2 and patrol_car.max_forward==27.0 and patrol_car.position==old_pos)
+	buy_upgrade(0)
+	buy_upgrade(1)
+	assert(career.balance==old_balance and patrol_car.brake_power==14.0 and fine_total==old_fines)
+	assert(absf(patrol_car.acceleration-5.6)<0.001)
+	buy_upgrade(0)
+	assert(career.balance==old_balance)
+	close_tablet()
+	show_career()
+	toggle_rank_list()
+	assert(ranks_view and tablet_result.text.contains("Начальник дорожной полиции"))
+	close_tablet()
+	assert(not ranks_view and not garage_view)
+	print("GARAGE_SMOKE_OK ranks=",CareerState.RANKS.size()," fleet=",FleetState.VEHICLES.size()," upgrades=",FleetState.UPGRADES.size()," wallet=",career.balance)
+	return 28
