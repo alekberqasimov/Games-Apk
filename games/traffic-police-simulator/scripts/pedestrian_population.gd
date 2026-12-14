@@ -2,6 +2,7 @@ extends RefCounted
 # Shared junction admission: pedestrians cross only when no car owns the junction.
 # One crossing at a time per node; positions are continuous and collision checked.
 const Vehicle = preload("res://scripts/patrol_vehicle.gd")
+const RoadNetwork = preload("res://scripts/road_network.gd")
 const WALK_SPEED := 1.85
 var people: Array[Dictionary]=[]
 var bodies: Array[Node3D]=[]
@@ -14,13 +15,13 @@ func build(root: Node3D,roads,art) -> void:
 	for junction in range(roads.nodes.size()):
 		var center: Vector3=roads.nodes[junction]
 		# Cross the vertical road on the interior side of the junction.
-		var side:=1.0 if center.z<83.0 else -1.0
-		var z:=center.z+side*7.3
+		var side:=1.0 if center.z<RoadNetwork.OUTER_AXIS-1.0 else -1.0
+		var z:=center.z+side*(11.2 if RoadNetwork.wide_axis(center.z) else 7.3)
 		# Continuous marked zebra crossing across both travel directions.
 		for k in range(8):
 			var x:=center.x-6.3+float(k)*1.8
 			art.cube(root,Vector3(x,0.105,z),Vector3(0.92,0.018,2.25),art.material(Color("#e9e7dd"),0.9))
-		for person in range(2):
+		for person in range(2 if junction<9 else 1):
 			var body:=Node3D.new()
 			body.name="Pedestrian_%02d"%people.size()
 			root.add_child(body)
@@ -128,7 +129,8 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D) -
 				(arms[i] as Node3D).rotation.x=0.0
 
 func validate(roads) -> int:
-	assert(people.size()==18 and bodies.size()==18)
+	var expected: int=18+maxi(0,roads.nodes.size()-9)
+	assert(people.size()==expected and bodies.size()==expected)
 	var checks:=1
 	for person in people:
 		var a: Vector3=person["a"]

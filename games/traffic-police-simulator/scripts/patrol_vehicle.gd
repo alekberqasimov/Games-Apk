@@ -1,5 +1,6 @@
 extends Node3D
 # Arcade kinematic vehicle. Signed speed, bicycle steering, swept substeps.
+const RoadNetwork = preload("res://scripts/road_network.gd")
 const MAX_FORWARD := 23.0
 const MAX_REVERSE := 6.0
 const HALF_WIDTH := 1.10
@@ -31,9 +32,7 @@ func road_clear(pos: Vector3, angle: float) -> bool:
 	for x in [-HALF_WIDTH,HALF_WIDTH]:
 		for z in [-HALF_LENGTH,HALF_LENGTH]:
 			var point:=Vector2(pos.x,pos.z)+basis2[0]*float(x)+basis2[1]*float(z)
-			if absf(point.x)>92.0 or absf(point.y)>92.0:
-				return false
-			if minf(absf(point.x),absf(absf(point.x)-84.0))>9.25 and minf(absf(point.y),absf(absf(point.y)-84.0))>9.25:
+			if not RoadNetwork.corridor(point):
 				return false
 	return true
 

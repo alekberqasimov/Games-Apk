@@ -1,7 +1,15 @@
 extends RefCounted
-# 3 x 3 connected junctions. Directed right-hand lanes and sampled
+# 5 x 5 connected junctions; preserved original core IDs and two outer four-lane avenues. Sampled
 # Bezier intersection connectors, measured by arc length.
 const GRID := 84.0
+const AXES := [-168.0,-84.0,0.0,84.0,168.0]
+const SEGMENTS := [-126.0,-42.0,42.0,126.0]
+const MAP_BOUND := 180.0
+const OUTER_AXIS := 168.0
+const OUTER_LANE := 6.55
+const JUNCTION_COUNT := 25
+const EDGE_COUNT := 96
+const CIVILIAN_COUNT := 48
 const CUT := 10.5
 const LANE := 3.25
 const GAP := 8.0
@@ -12,7 +20,26 @@ var connectors: Dictionary={}
 var owners: Dictionary={}
 
 static func road_distance(v: float) -> float:
-	return minf(absf(v),absf(absf(v)-GRID))
+	return absf(v-clampf(roundf(v/GRID),-2.0,2.0)*GRID)
+
+static func wide_axis(z: float) -> bool:
+	return absf(z)>126.0
+
+static func horizontal_limit(z: float) -> float:
+	return 12.25 if wide_axis(z) else 9.25
+
+static func corridor(pos: Vector2,extra: float=0.0) -> bool:
+	return absf(pos.x)<=MAP_BOUND and absf(pos.y)<=MAP_BOUND and (road_distance(pos.x)<=9.25+extra or road_distance(pos.y)<=horizontal_limit(pos.y)+extra)
+
+static func district(pos: Vector3) -> String:
+	if absf(pos.x)<=84.0 and absf(pos.z)<=84.0:
+		return "Центр"
+	if absf(pos.x)>absf(pos.z):
+		return "Западный парк" if pos.x<0.0 else "Деловой район"
+	return "Северный жилой район" if pos.z<0.0 else "Южная промзона"
+
+func approach_cut(node_id: int,dir: int) -> float:
+	return 14.5 if dir%2==0 and wide_axis(nodes[node_id].z) else CUT
 
 func direction_vector(d: int) -> Vector3:
 	match d:
@@ -28,34 +55,59 @@ func right_vector(d: int) -> Vector3:
 func heading(d: int) -> float:
 	return -float(d)*PI/2.0
 
+func add_lane(from_id: int,to_id: int,d: int,lane: int) -> void:
+	var forward:=direction_vector(d)
+	var right:=right_vector(d)*(OUTER_LANE if lane==1 else LANE)
+	var start:=nodes[from_id]+forward*approach_cut(from_id,d)+right
+	var finish:=nodes[to_id]-forward*approach_cut(to_id,d)+right
+	var id:=edges.size()
+	edges.append({"id":id,"from":from_id,"to":to_id,"dir":d,"lane":lane,"start":start,"end":finish,"length":start.distance_to(finish)})
+	outgoing[from_id].append(id)
+
 func prepare() -> void:
-	for z in range(3):
-		for x in range(3):
-			nodes.append(Vector3((x-1)*GRID,0,(z-1)*GRID))
+	nodes.clear()
+	edges.clear()
+	outgoing.clear()
+	connectors.clear()
+	owners.clear()
+	# Preserve core node/edge indexes for saved assumptions and regression fixtures.
+	for z in range(-1,2):
+		for x in range(-1,2):
+			nodes.append(Vector3(x*GRID,0,z*GRID))
+	for z in range(-2,3):
+		for x in range(-2,3):
+			if absi(x)<=1 and absi(z)<=1:
+				continue
+			nodes.append(Vector3(x*GRID,0,z*GRID))
 	for from_id in range(nodes.size()):
 		outgoing[from_id]=[]
-		for d in range(4):
-			var target:=nodes[from_id]+direction_vector(d)*GRID
-			var to_id:=nodes.find(target)
-			if to_id<0:
-				continue
-			var forward:=direction_vector(d)
-			var right:=right_vector(d)*LANE
-			var start:=nodes[from_id]+forward*CUT+right
-			var finish:=nodes[to_id]-forward*CUT+right
-			var id:=edges.size()
-			edges.append({"id":id,"from":from_id,"to":to_id,"dir":d,"start":start,"end":finish,"length":start.distance_to(finish)})
-			outgoing[from_id].append(id)
-	for edge in edges:
-		for next_id in outgoing[edge["to"]]:
+	for phase in range(2):
+		for from_id in range(nodes.size()):
+			for d in range(4):
+				var target:=nodes[from_id]+direction_vector(d)*GRID
+				var to_id:=nodes.find(target)
+				if to_id<0:
+					continue
+				var core:=from_id<9 and to_id<9
+				if core!=(phase==0):
+					continue
+				add_lane(from_id,to_id,d,0)
+	# Physically distinct second lanes in both directions on the north/south avenues.
+	var primary_count:=edges.size()
+	for i in range(primary_count):
+		var e: Dictionary=edges[i]
+		if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z):
+			add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
+	for e in edges:
+		for next_id in outgoing[e["to"]]:
 			var next: Dictionary=edges[int(next_id)]
-			if next["to"]==edge["from"]:
+			if next["to"]==e["from"]:
 				continue
-			var key:=connector_key(int(edge["id"]),int(next_id))
-			connectors[key]=make_connector(edge,next)
+			var key:=connector_key(int(e["id"]),int(next_id))
+			connectors[key]=make_connector(e,next)
 
 func connector_key(incoming: int, outgoing_id: int) -> int:
-	return incoming*100+outgoing_id
+	return incoming*1000+outgoing_id
 
 func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
 	var a: Vector3=in_edge["end"]
@@ -110,7 +162,8 @@ func connector_pose(incoming: int,outgoing_id: int,s: float) -> Dictionary:
 
 func green(node: int,d: int,clock: float) -> bool:
 	# Stagger phases across the network. One junction owner at a time.
-	var phase:=fmod(clock+float(node%3)*3.0+float(node/3)*1.1,30.0)
+	var shift:=float(node%3)*3.0+float(node/3)*1.1 if node<9 else float(node%5)*3.0+float(node/5)*1.1
+	var phase:=fmod(clock+shift,30.0)
 	return (d%2==0 and phase<12.0) or (d%2==1 and phase>=15.0 and phase<27.0)
 
 func junction_available(node: int) -> bool:
@@ -124,8 +177,13 @@ func release(node: int,car_id: int) -> void:
 		owners.erase(node)
 
 func validate() -> int:
-	assert(nodes.size()==9)
-	assert(edges.size()==24)
+	assert(nodes.size()==JUNCTION_COUNT)
+	assert(edges.size()==EDGE_COUNT)
+	var extra_lanes:=0
+	for e in edges:
+		if int(e["lane"])==1:
+			extra_lanes+=1
+	assert(extra_lanes==16)
 	var checks:=2
 	for e in edges:
 		var options:=choices(int(e["id"]))

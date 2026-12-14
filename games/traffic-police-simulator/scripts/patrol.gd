@@ -29,6 +29,7 @@ var sky_surface: ProceduralSkyMaterial
 var weather_button: Button
 var headlamp_button: Button
 var climate_label: Label
+var district_label: Label
 var climate_acc := 0.0
 var street_lamps: Array[MeshInstance3D]=[]
 var street_lights: Array[OmniLight3D]=[]
@@ -290,35 +291,46 @@ func build_world() -> void:
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 	sun_light=sun
-	art.cube(self,Vector3(0,-0.21,0),Vector3(208,0.4,208),art.grass_mat)
-	# The same grid drives rendering, path routing, minimap and player bounds.
-	for axis in [-84.0,0.0,84.0]:
-		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,188),art.road_mat)
-		art.cube(self,Vector3(0,0.02,axis),Vector3(188,0.06,14),art.road_mat)
+	art.cube(self,Vector3(0,-0.21,0),Vector3(376,0.4,376),art.grass_mat)
+	# Shared axes with physical bounds, graph and minimap.
+	for axis in RoadNetwork.AXES:
+		var wide:=RoadNetwork.wide_axis(float(axis))
+		var half_width:=10.0 if wide else 7.0
+		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,360),art.road_mat)
+		art.cube(self,Vector3(0,0.02,axis),Vector3(360,0.06,half_width*2.0),art.road_mat)
 		for side in [-1,1]:
-			for seg in [-42.0,42.0]:
+			for seg in RoadNetwork.SEGMENTS:
 				art.cube(self,Vector3(axis+side*8.15,0.07,seg),Vector3(2.25,0.16,64),art.stone_mat)
-				art.cube(self,Vector3(seg,0.08,axis+side*8.15),Vector3(64,0.16,2.25),art.stone_mat)
-		for seg in [-42.0,42.0]:
+				art.cube(self,Vector3(seg,0.08,axis+side*(half_width+1.15)),Vector3(64,0.16,2.25),art.stone_mat)
+		for seg in RoadNetwork.SEGMENTS:
 			for k in range(-28,29,8):
 				box(self,Vector3(axis,0.065,seg+k),Vector3(0.14,0.018,3.6),Color("#e5d7ad"))
 				box(self,Vector3(seg+k,0.075,axis),Vector3(3.6,0.018,0.14),Color("#e5d7ad"))
-	# Mark and signal each actual inbound edge, including the perimeter.
+				if wide:
+					for side in [-1,1]:
+						box(self,Vector3(seg+k,0.079,axis+side*4.9),Vector3(3.6,0.018,0.11),Color("#f0eee4"))
+						box(self,Vector3(seg+k,0.079,axis+side*9.65),Vector3(7.5,0.018,0.10),Color("#e4e6e0"))
+	# One signal and stop line per approach, shared by its parallel lanes.
 	for edge in roads.edges:
+		if int(edge["lane"])!=0:
+			continue
 		var d: int=edge["dir"]
 		var node_id: int=edge["to"]
 		var center: Vector3=roads.nodes[node_id]
 		var forward:=roads.direction_vector(d)
 		var right:=roads.right_vector(d)
-		var stop_pos:=center-forward*9.1+right*3.4
-		var stop_size:=Vector3(6.4,0.024,0.24) if d%2==0 else Vector3(0.24,0.024,6.4)
+		var wide_approach:=d%2==1 and RoadNetwork.wide_axis(center.z)
+		var width:=9.7 if wide_approach else 6.4
+		var cut:=roads.approach_cut(node_id,d)
+		var stop_pos:=center-forward*(cut-1.4)+right*(width*0.5+0.2)
+		var stop_size:=Vector3(width,0.024,0.24) if d%2==0 else Vector3(0.24,0.024,width)
 		box(self,stop_pos+Vector3(0,0.09,0),stop_size,Color.WHITE)
-		for k in range(0,4):
-			var stripe:=center-forward*7.3+right*(0.8+float(k)*1.7)
+		for k in range(0,6 if wide_approach else 4):
+			var stripe:=center-forward*(cut-3.2)+right*(0.8+float(k)*1.7)
 			var stripe_size:=Vector3(0.88,0.022,1.7) if d%2==0 else Vector3(1.7,0.022,0.88)
 			box(self,stripe+Vector3(0,0.08,0),stripe_size,Color("#ebe8dc"))
 		var lamp:=Node3D.new()
-		lamp.position=center-forward*10.5+right*8.4
+		lamp.position=center-forward*cut+right*(11.4 if wide_approach else 8.4)
 		add_child(lamp)
 		lamp.rotation.y=roads.heading(d)
 		cylinder(lamp,Vector3(0,1.8,0),0.09,3.6,Color("#586168"))
@@ -357,8 +369,9 @@ func build_world() -> void:
 				add_child(crown)
 				art.oval(self,Vector3(x-0.74,2.95,z+0.30),Vector3(2.1,2.45,2.1),art.material(Color("#567445"),0.95))
 				art.oval(self,Vector3(x+0.55,3.32,z-0.55),Vector3(2.0,2.15,2.0),art.material(Color("#799255"),0.95))
+	build_outer_districts()
 	# Street lamps, station shelter and a small parked patrol car.
-	for z in [-79,-46,-16,16,46,79]:
+	for z in [-158,-130,-103,-79,-46,-16,16,46,79,103,130,158]:
 		for x in [-9.4,9.4]:
 			cylinder(self,Vector3(x,2.8,z),0.09,5.6,Color("#59656a"))
 			box(self,Vector3(x,5.65,z),Vector3(1.5,0.22,0.36),Color("#d3d6cd"))
@@ -445,12 +458,16 @@ func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ
 # Each car owns a directed edge or its reserved intersection connector.
 func build_traffic() -> void:
 	for edge in roads.edges:
-		var id: int=edge["id"]
+		var eid: int=edge["id"]
+		# Retain the original 24 cars and spread 24 more across the outer lanes.
+		if eid>=24 and posmod(eid-24,3)!=0:
+			continue
+		var id:=cars.size()
 		var color: Color=COLORS[id%COLORS.size()]
 		var plate: String="AZ %02d-AB-%03d"%[10+id%4,100+id*31]
 		var node:=car_model(color,false,id%3,plate)
 		drive_obstacles.append(node)
-		cars.append({"node":node,"id":id,"edge":id,"next_edge":-1,"s":12.0+float((id*13)%28),"turning":false,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate,"hops":0,"turns":0})
+		cars.append({"node":node,"id":id,"edge":eid,"next_edge":-1,"s":12.0+float((id*13)%28),"turning":false,"speed":0.0,"desired":rng.randf_range(10.0,19.4),"peak":0.0,"state":"drive","license":rng.randf()>0.18,"insurance":rng.randf()>0.22,"plate":plate,"hops":0,"turns":0})
 		var c: Dictionary=cars.back()
 		c.merge(Rulebook.profile(id),true)
 		var personality:=id%3
@@ -817,7 +834,7 @@ func _input(event: InputEvent) -> void:
 func walkable(pos: Vector3) -> bool:
 	if indoors:
 		return station.walkable(pos)
-	return (RoadNetwork.road_distance(pos.x)<10.0 or RoadNetwork.road_distance(pos.z)<10.0) and absf(pos.x)<=92.0 and absf(pos.z)<=92.0
+	return RoadNetwork.corridor(Vector2(pos.x,pos.z),0.75)
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
 	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
@@ -975,7 +992,7 @@ func camera_clear(pos: Vector3) -> bool:
 		return pos.y>0.45 and pos.y<3.7 and station.walkable(pos)
 	# Procedural building footprints start 13.5 m from the road center.
 	# Conservative camera corridor avoids clipping through those facades.
-	return pos.y>0.45 and (RoadNetwork.road_distance(pos.x)<9.25 or RoadNetwork.road_distance(pos.z)<9.25)
+	return pos.y>0.45 and RoadNetwork.corridor(Vector2(pos.x,pos.z))
 
 func update_camera(dt: float) -> void:
 	if driving:
@@ -1441,6 +1458,7 @@ func build_hud() -> void:
 	weather_button=button_at("Погода",Rect2(0,0,210,48),cycle_weather)
 	headlamp_button=button_at("Фары: авто",Rect2(0,0,210,48),cycle_headlamps)
 	climate_label=label_at("",Rect2(0,0,370,48),19)
+	district_label=label_at("",Rect2(0,0,360,40),19)
 	climate_label.add_theme_color_override("font_color",Color("#eff4ff"))
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
@@ -1485,6 +1503,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(weather_button,Rect2(16,350,210,48))
 	place_control(headlamp_button,Rect2(16,408,210,48))
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
+	place_control(district_label,Rect2(258,185,minf(360.0,w-700.0),36))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
 	place_control(auto_button,Rect2(16,208,210,48))
@@ -1607,6 +1626,8 @@ func update_hud() -> void:
 		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
 	refresh_station_hud()
 	refresh_climate_hud()
+	district_label.visible=not indoors
+	district_label.text=RoadNetwork.district(officer.position)
 	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
@@ -1639,13 +1660,13 @@ func smoke_test() -> void:
 				var n:=c["node"] as Node3D
 				assert(not population.blocks_vehicle(n.position,n.rotation.y))
 				checks+=1
-	assert(cars.size()==24)
+	assert(cars.size()==RoadNetwork.CIVILIAN_COUNT)
 	assert(route_transitions>100 and turning_transitions>40)
 	var moved:=0
 	for c in cars:
 		if int(c["hops"])>=2:
 			moved+=1
-	assert(moved>=20,"Traffic must keep moving across linked streets")
+	assert(moved>=32,"Traffic must keep moving across linked streets")
 	assert(population.completed>=9,"Pedestrian crossings must complete")
 	assert(red_events>0,"Reckless drivers must generate actual red-light evidence")
 	print("LIVING_NETWORK_OK pedestrians=",population.completed," red=",red_events)
@@ -1709,6 +1730,7 @@ func smoke_test() -> void:
 	checks+=station_smoke()
 	checks+=climate_smoke()
 	checks+=priority_smoke()
+	checks+=expanded_city_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -2100,6 +2122,36 @@ func capture_visuals() -> void:
 	img=get_viewport().get_texture().get_image()
 	if img.is_empty() or img.save_png(out.path_join("20_fog.png"))!=OK:
 		get_tree().quit(24)
+		return
+	climate.mode=1
+	climate.elapsed=WorldClimate.DAY_SECONDS*12.0/24.0
+	climate.tick(30.0)
+	apply_climate()
+	patrol_car.position=Vector3(-126,0.08,-161.45)
+	patrol_car.rotation.y=-PI/2.0
+	patrol_car.speed=0.0
+	officer.position=patrol_car.position
+	yaw=patrol_car.rotation.y
+	camera.position=Vector3(-145,11.5,-150.0)
+	camera.look_at(Vector3(-92,1.2,-168.0))
+	update_hud()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("21_avenue.png"))!=OK:
+		get_tree().quit(25)
+		return
+	camera.position=Vector3(105,36,105)
+	camera.look_at(Vector3(126,2.5,126))
+	officer.position=Vector3(90,0.16,126)
+	update_hud()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("22_district.png"))!=OK:
+		get_tree().quit(26)
 		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
@@ -4004,4 +4056,115 @@ func priority_smoke() -> int:
 	civilian.queue_free()
 	goal.queue_free()
 	print("PRIORITY_SMOKE_OK passed_yielding=1 red_priority=1 occupied_junction_blocked=true service_seconds=",DispatchMission.SERVICE_TIME)
+	return checks+10
+
+func build_outer_districts() -> void:
+	# Lower-detail architecture outside the original downtown; no extra random calls.
+	var steel:=art.material(Color("#566674"),0.75)
+	var glass:=art.material(Color("#456b80"),0.28,0.10)
+	var concrete:=art.material(Color("#c3c7c4"),0.86)
+	var lawn:=art.material(Color("#597c51"),0.92)
+	for cx in RoadNetwork.SEGMENTS:
+		for cz in RoadNetwork.SEGMENTS:
+			if absf(cx)<84.0 and absf(cz)<84.0:
+				continue
+			var center:=Vector3(cx,0,cz)
+			var district:=RoadNetwork.district(center)
+			var commercial:=district=="Деловой район"
+			var industrial:=district=="Южная промзона"
+			var park:=district=="Западный парк"
+			art.cube(self,center+Vector3(0,0.07,0),Vector3(57,0.16,57),lawn if park else art.stone_mat)
+			if park:
+				for i in range(5):
+					var point:=center+Vector3(-20.0+10.0*float(i),0,14.0)
+					art.taper(self,point+Vector3(0,1.5,0),0.20,0.28,3.0,art.material(Color("#75594a"),0.9))
+					art.oval(self,point+Vector3(0,3.7,0),Vector3(4.0,4.6,4.0),lawn)
+				art.cube(self,center+Vector3(0,0.19,0),Vector3(48,0.12,4.2),concrete)
+				art.cube(self,center+Vector3(0,1.7,-14),Vector3(16,3.2,10),concrete)
+				art.cube(self,center+Vector3(0,3.4,-14),Vector3(17,0.25,11),steel)
+			else:
+				for i in range(3):
+					var x:=float(cx)+float(i-1)*18.0
+					var height:=5.5 if industrial else (21.0+float(i)*3.0 if commercial else 10.0+float(i)*2.0)
+					var length:=23.0 if industrial else 15.5
+					var wall: Material=steel if industrial else (glass if commercial else art.wall_mats[posmod(i+roundi(cx/42.0)+roundi(cz/42.0),art.wall_mats.size())])
+					art.cube(self,Vector3(x,height*0.5,cz),Vector3(15.0,height,length),wall)
+					art.cube(self,Vector3(x,height+0.22,cz),Vector3(15.7,0.44,length+0.7),concrete)
+					if industrial:
+						for bay in [-4.0,4.0]:
+							art.cube(self,Vector3(x+bay,1.6,cz-length*0.5-0.08),Vector3(5.7,3.1,0.12),glass)
+					else:
+						for floor_id in range(floori(height/3.0)):
+							var y:=1.6+float(floor_id)*3.0
+							for side in [-1,1]:
+								art.cube(self,Vector3(x,y,cz+side*(length*0.5+0.08)),Vector3(11.8,1.15,0.13),glass if not commercial else concrete)
+			var sign_node:=Label3D.new()
+			sign_node.text=district.to_upper()
+			sign_node.position=center+Vector3(0,3.0,-27.0)
+			sign_node.font_size=54
+			sign_node.pixel_size=0.012
+			sign_node.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			sign_node.modulate=Color("#e0f2ef")
+			add_child(sign_node)
+
+func expanded_city_smoke() -> int:
+	assert(roads.nodes.size()==25 and roads.edges.size()==96 and cars.size()==48)
+	assert(population.people.size()==34)
+	assert(RoadNetwork.district(Vector3.ZERO)=="Центр")
+	assert(RoadNetwork.district(Vector3(-150,0,0))=="Западный парк")
+	assert(RoadNetwork.district(Vector3(150,0,0))=="Деловой район")
+	assert(RoadNetwork.district(Vector3(0,0,-150))=="Северный жилой район")
+	assert(RoadNetwork.district(Vector3(0,0,150))=="Южная промзона")
+	assert(walkable(Vector3(5,0.16,150)) and not walkable(Vector3(126,0.16,126)))
+	var probe:=PatrolVehicle.new()
+	add_child(probe)
+	var checks:=0
+	var target_id:=-1
+	var second_lanes:=0
+	for edge_info in roads.edges:
+		var eid: int=edge_info["id"]
+		if int(edge_info["lane"])==1:
+			second_lanes+=1
+			target_id=eid
+		for k in range(5):
+			var sample:=roads.edge_pose(eid,float(edge_info["length"])*float(k)/4.0)
+			assert(probe.road_clear(sample["position"],sample["yaw"]))
+			checks+=1
+		for out_id in roads.choices(eid):
+			var length: float=roads.connectors[roads.connector_key(eid,out_id)]["length"]
+			for k in range(9):
+				var sample:=roads.connector_pose(eid,out_id,length*float(k)/8.0)
+				assert(probe.road_clear(sample["position"],sample["yaw"]))
+				checks+=1
+	assert(second_lanes==16 and target_id>=0)
+	# End-to-end route from original city to a new physical lane.
+	var start_pose:=roads.edge_pose(12,16.0)
+	probe.position=start_pose["position"]
+	probe.rotation.y=start_pose["yaw"]
+	var target_node:=Node3D.new()
+	add_child(target_node)
+	var target_pose:=roads.edge_pose(target_id,32.0)
+	target_node.position=target_pose["position"]
+	target_node.rotation.y=target_pose["yaw"]
+	var target: Dictionary={"id":1000,"node":target_node,"state":"incident","turning":false,"edge":target_id,"next_edge":-1,"s":32.0}
+	var isolated: Array[Dictionary]=[target]
+	var walkers:=PedestrianPopulation.new()
+	var graph:=RoadNetwork.new()
+	graph.prepare()
+	var assist:=NavigationAssist.new()
+	assert(assist.start(graph,probe))
+	var result:=""
+	for i in range(6000):
+		var previous:=probe.position
+		result=assist.tick(0.05,float(i)*0.05,graph,probe,isolated,walkers,target,false)
+		assert(probe.road_clear(probe.position,probe.rotation.y))
+		assert(previous.distance_to(probe.position)<0.96 and not probe.overlaps(probe.position,probe.rotation.y,target_node))
+		checks+=2
+		if result=="arrived":
+			break
+	assert(result=="arrived" and graph.owners.is_empty())
+	assert(probe.position.distance_to(target_node.position)<=7.6)
+	probe.queue_free()
+	target_node.queue_free()
+	print("EXPANDED_CITY_SMOKE_OK junctions=",roads.nodes.size()," edges=",roads.edges.size()," extra_lanes=",second_lanes," traffic=",cars.size()," pedestrians=",population.people.size()," outer_route=",result)
 	return checks+10

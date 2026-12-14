@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.11.0 candidate
+## 0.12.0 candidate
+Expanded 5x5 connected city, 96 directed lanes including 16 additional lanes on two four-lane avenues, four distinct districts, 48 civilian vehicles, 34 pedestrians, shared bounds/minimap/connector geometry, native geometry and long-route tests, publication rebase retry.
+
+## 0.11.0 verified artifact delivered
 Five-second dispatch service and guarded siren priority; accelerated day/night, weather selection and persistence, rain/fog, headlight control, street lighting, wet-road arcade handling, conservative navigation/traffic speeds, native tests and three rendered previews.
 
 ## 0.10.1 verified published
