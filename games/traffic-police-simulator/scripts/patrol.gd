@@ -3967,6 +3967,7 @@ func priority_smoke() -> int:
 		checks+=2
 		if arrived=="arrived":
 			break
+	print("PRIORITY_PASS_DIAGNOSTIC arrived=",arrived," passes=",assist.passes," progress=",assist.s," lateral=",assist.lateral_offset)
 	assert(arrived=="arrived" and assist.passes==1)
 	# Red-signal override requires a siren, empty reserved junction and clear connector.
 	var next: int=graph.choices(0)[0]

@@ -155,7 +155,8 @@ func move_pass_offset(dt: float,roads: RoadNetwork,vehicle: PatrolVehicle,cars: 
 		var ahead: float=float(c["s"])-s
 		if vehicle.siren_on and yielded(c) and ahead>=-6.0 and ahead<24.0 and ahead<nearest and s<lane_end-10.0:
 			nearest=ahead
-			chosen=int(c.get("id",-1))
+			if ahead>=0.0:
+				chosen=int(c.get("id",-1))
 			desired=PASS_OFFSET
 	# Do not merge through the car just passed; check the entire vehicle footprint.
 	var proposed:=move_toward(lateral_offset,desired,1.6*dt)
