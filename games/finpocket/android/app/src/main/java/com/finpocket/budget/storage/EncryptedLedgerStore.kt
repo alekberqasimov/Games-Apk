@@ -7,6 +7,7 @@ import com.finpocket.budget.domain.*
 import org.json.JSONObject
 import java.time.LocalDate
 import java.util.concurrent.Callable
+import java.util.UUID
 
 /**
  * Isolated synthetic-only storage integration; not connected to screens.
@@ -33,7 +34,61 @@ internal class EncryptedLedgerStore private constructor(
         ledger()
         Unit
     }
-    fun put(entry:Entry) = tx {
+    private fun cleanLabel(raw:String):String=raw.trim().also {
+        require(it.isNotEmpty() && it.length<=48 && it.none(Char::isISOControl))
+    }
+    fun accounts():List<StoredAccount> = tx { db.dao().accounts() }
+    fun categories():List<StoredCategory> = tx { db.dao().categories() }
+    fun addAccount(account:Account,label:String) = tx {
+        val dao=db.dao()
+        require(dao.accounts().size<30 && account.currency in setOf("AZN","USD","EUR"))
+        require(account.openingMinor in -100_000_000_000L..100_000_000_000L)
+        dao.insertAccount(StoredAccount(account.id,account.currency,account.openingMinor,cleanLabel(label)))
+        ledger()
+        Unit
+    }
+    fun addCategory(category:Category,label:String) = tx {
+        val dao=db.dao()
+        val categories=dao.categories()
+        require(categories.size<80 && !category.archived)
+        if(category.parentId!=null) require(categories.any{it.id==category.parentId && !it.archived && it.kind==category.kind.name})
+        dao.insertCategory(StoredCategory(category.id,category.kind.name,category.parentId,false,cleanLabel(label)))
+        ledger()
+        Unit
+    }
+    fun renameAccount(id:String,label:String) = tx { check(db.dao().renameAccount(id,cleanLabel(label))==1) }
+    fun renameCategory(id:String,label:String) = tx { check(db.dao().renameCategory(id,cleanLabel(label))==1) }
+    private fun readFields():List<DemoField> {
+        val dao=db.dao()
+        return dao.fields().map{row->row.domain(dao.options(row.id).map{it.value})}
+    }
+    fun fields():List<DemoField> = tx { readFields() }
+    fun values(entryId:String):Map<String,String> = tx {
+        db.dao().values(entryId).associate{it.fieldId to it.value}
+    }
+    fun addField(categoryId:String,label:String,required:Boolean,type:FieldType=FieldType.TEXT,optionInput:String=""):String=tx {
+        val dao=db.dao()
+        require(dao.fields().size<80 && dao.categories().any{it.id==categoryId && !it.archived})
+        val options=if(type==FieldType.SELECT) FieldValidation.options(optionInput) else emptyList()
+        require(type==FieldType.SELECT || optionInput.isBlank())
+        val id=UUID.randomUUID().toString()
+        dao.insertField(StoredField(id,categoryId,cleanLabel(label),type.name,required,false))
+        if(options.isNotEmpty()) dao.insertOptions(options.mapIndexed{index,value->StoredOption(id,index,value)})
+        id
+    }
+    fun renameField(id:String,label:String)=tx { check(db.dao().renameField(id,cleanLabel(label))==1) }
+    fun archiveField(id:String)=tx { check(db.dao().archiveField(id)==1) }
+    // Field definitions with historical references are retained. No destructive field deletion.
+    private fun fieldSnapshot(values:Map<String,String>,fields:List<DemoField>):String {
+        val byId=fields.associateBy{it.id}
+        val json=JSONObject()
+        values.toSortedMap().forEach{(id,value)->
+            val field=requireNotNull(byId[id])
+            json.put(id,JSONObject().put("label",field.label).put("type",field.type.name).put("value",value))
+        }
+        return json.toString()
+    }
+    fun put(entry:Entry,input:Map<String,String> = emptyMap()) = tx {
         require(entry.date.year in 1900..2100 && entry.amount.minor <= 100_000_000_000L)
         val dao=db.dao()
         val existing=dao.entries()
@@ -46,16 +101,34 @@ internal class EncryptedLedgerStore private constructor(
         val next=Ledger(accounts,categories,existing.filterNot{it.id==entry.id}.map{it.domain()}+entry)
         accounts.forEach { next.balance(it.id) }
         accounts.map{it.currency}.distinct().forEach { next.totals(it,LocalDate.of(1900,1,1),LocalDate.of(2101,1,1)) }
+        val fields=readFields()
+        val active=fields.filter{it.categoryId==entry.categoryId && !it.archived}
+        val activeIds=active.map{it.id}.toSet()
+        require(input.keys.all{it in activeIds})
+        val normalized=input.mapValues{(id,value)->FieldValidation.normalize(active.first{it.id==id},value)}
+            .filterValues{it.isNotEmpty()}
+        require(active.filter{it.required}.all{it.id in normalized})
+        val beforeValues=dao.values(entry.id).associate{it.fieldId to it.value}
+        // Preserve archived and previous-category values on edits.
+        val afterValues=beforeValues.filterKeys{it !in activeIds}+normalized
+        require(dao.auditCount()<2000)
         val row=StoredEntry.from(entry)
+        val beforeSnapshot=if(prior==null) null else fieldSnapshot(beforeValues,fields)
+        val afterSnapshot=fieldSnapshot(afterValues,fields)
         dao.upsertEntry(row)
-        dao.insertAudit(StoredAudit(entryId=entry.id,action=if(prior==null)"CREATE" else "UPDATE",atMillis=System.currentTimeMillis(),beforeJson=prior?.snapshot(),afterJson=row.snapshot()))
+        dao.clearValues(entry.id)
+        if(afterValues.isNotEmpty()) dao.insertValues(afterValues.map{(id,value)->StoredValue(entry.id,id,value)})
+        dao.insertAudit(StoredAudit(entryId=entry.id,action=if(prior==null)"CREATE" else "UPDATE",atMillis=System.currentTimeMillis(),beforeJson=prior?.snapshot(),afterJson=row.snapshot(),beforeFieldsJson=beforeSnapshot,afterFieldsJson=afterSnapshot))
         Unit
     }
     fun delete(id:String) = tx {
         val dao=db.dao()
         val prior=requireNotNull(dao.entries().firstOrNull{it.id==id})
+        require(dao.auditCount()<2000)
+        val beforeFields=fieldSnapshot(dao.values(id).associate{it.fieldId to it.value},readFields())
+        // Field values cascade with the entry; historical snapshots remain.
         check(dao.deleteEntry(id)==1)
-        dao.insertAudit(StoredAudit(entryId=id,action="DELETE",atMillis=System.currentTimeMillis(),beforeJson=prior.snapshot(),afterJson=null))
+        dao.insertAudit(StoredAudit(entryId=id,action="DELETE",atMillis=System.currentTimeMillis(),beforeJson=prior.snapshot(),afterJson=null,beforeFieldsJson=beforeFields))
         Unit
     }
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
@@ -81,6 +154,7 @@ internal class EncryptedLedgerStore private constructor(
             try {
                 val database=Room.databaseBuilder(context.applicationContext,StorageDatabase::class.java,LedgerKeyVault.DB_NAME)
                     .openHelperFactory(PreservingCipherFactory(passphrase))
+                    .addMigrations(MIGRATION_1_2)
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .build()
                 opened=database
