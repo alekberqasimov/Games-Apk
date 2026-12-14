@@ -1,0 +1,92 @@
+package com.finpocket.budget.domain
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.Currency
+import java.util.UUID
+
+/** In-memory synthetic sandbox only. Never store this state in saved-state bundles or preferences. */
+data class DemoField(val id: String, val categoryId: String, val label: String, val required: Boolean, val archived: Boolean = false)
+data class DemoBook(
+    val accounts: List<Account> = listOf(Account("cash", "AZN"), Account("card", "AZN"), Account("usd", "USD")),
+    val categories: List<Category> = listOf(Category("salary", EntryKind.INCOME), Category("food", EntryKind.EXPENSE), Category("other", EntryKind.EXPENSE)),
+    val entries: List<Entry> = emptyList(),
+    val accountNames: Map<String, String> = emptyMap(),
+    val categoryNames: Map<String, String> = emptyMap(),
+    val fields: List<DemoField> = emptyList(),
+    val values: Map<String, Map<String, String>> = emptyMap()
+) {
+    val ledger: Ledger get() = Ledger(accounts, categories, entries)
+
+    fun addAccount(name: String, currency: String): DemoBook {
+        require(accounts.size < 30 && currency in setOf("AZN","USD","EUR"))
+        val id = UUID.randomUUID().toString()
+        return copy(accounts = accounts + Account(id,currency), accountNames = accountNames + (id to cleanName(name)))
+    }
+    fun addCategory(name: String, kind: EntryKind, parentId: String? = null): DemoBook {
+        require(categories.size < 80 && kind != EntryKind.TRANSFER)
+        if (parentId != null) require(categories.any { it.id == parentId && it.kind == kind && !it.archived })
+        val id = UUID.randomUUID().toString()
+        return copy(categories = categories + Category(id,kind,parentId), categoryNames = categoryNames + (id to cleanName(name)))
+    }
+    fun renameCategory(id: String, name: String): DemoBook {
+        require(categories.any { it.id == id })
+        return copy(categoryNames = categoryNames + (id to cleanName(name)))
+    }
+    fun archiveCategory(id: String): DemoBook {
+        require(categories.any { it.id == id })
+        require(categories.none { it.parentId == id && !it.archived })
+        return copy(categories = categories.map { if (it.id == id) it.copy(archived = true) else it })
+    }
+    fun deleteCategory(id: String): DemoBook {
+        require(categories.any { it.id == id })
+        require(entries.none { it.categoryId == id } && categories.none { it.parentId == id } && fields.none { it.categoryId == id })
+        return copy(categories = categories.filterNot { it.id == id }, categoryNames = categoryNames - id)
+    }
+    fun addField(categoryId: String, name: String, required: Boolean): DemoBook {
+        require(fields.size < 80 && categories.any { it.id == categoryId && !it.archived })
+        return copy(fields = fields + DemoField(UUID.randomUUID().toString(), categoryId, cleanName(name), required))
+    }
+    fun archiveField(id: String): DemoBook {
+        require(fields.any { it.id == id })
+        return copy(fields = fields.map { if (it.id == id) it.copy(archived = true) else it })
+    }
+    fun deleteField(id: String): DemoBook {
+        require(fields.any { it.id == id } && values.values.none { id in it })
+        return copy(fields = fields.filterNot { it.id == id })
+    }
+    fun putEntry(entry: Entry, input: Map<String,String>): DemoBook {
+        require(entries.size < 500 || entries.any { it.id == entry.id })
+        require(entry.date.year in 1900..2100)
+        val previous = entries.firstOrNull { it.id == entry.id }
+        val category = categories.firstOrNull { it.id == entry.categoryId }
+        if (category?.archived == true) require(previous?.categoryId == entry.categoryId)
+        val active = fields.filter { it.categoryId == entry.categoryId && !it.archived }
+        require(input.keys.all { id -> active.any { it.id == id } })
+        val normalized = input.mapValues { (_,v) -> v.trim().also { require(it.length <= 160 && it.none(Char::isISOControl)) } }.filterValues { it.isNotEmpty() }
+        require(active.filter { it.required }.all { it.id in normalized })
+        // Archived and previous-category values remain attached as historical data.
+        val historical = values[entry.id].orEmpty().filterKeys { id -> active.none { it.id == id } }
+        val next = copy(entries = entries.filterNot { it.id == entry.id } + entry, values = values + (entry.id to (historical + normalized)))
+        val l = next.ledger
+        next.accounts.forEach { l.balance(it.id) }
+        next.accounts.map { it.currency }.distinct().forEach { l.totals(it,LocalDate.of(1900,1,1),LocalDate.of(2101,1,1)) }
+        return next
+    }
+    fun deleteEntry(id: String): DemoBook {
+        require(entries.any { it.id == id })
+        return copy(entries = entries.filterNot { it.id == id }, values = values - id)
+    }
+    companion object {
+        private fun cleanName(input: String): String = input.trim().also { require(it.isNotEmpty() && it.length <= 48 && it.none(Char::isISOControl)) }
+        fun parseAmount(text: String, currency: String): Money {
+            val raw = text.trim()
+            require(raw.length <= 18 && raw.matches(Regex("[0-9]+([.,][0-9]+)?")))
+            val digits = Currency.getInstance(currency).defaultFractionDigits
+            require(digits in 0..3)
+            val minor = BigDecimal(raw.replace(',', '.')).movePointRight(digits).longValueExact()
+            require(minor in 1..100_000_000_000L)
+            return Money(minor,currency)
+        }
+    }
+}

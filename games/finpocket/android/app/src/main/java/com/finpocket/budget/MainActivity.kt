@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import com.finpocket.budget.domain.DemoBook
 
 private const val PREFS = "appearance"
 private val supported = setOf("az", "en", "ru")
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
             var tab by rememberSaveable { mutableIntStateOf(0) }
+            var demo by remember { mutableStateOf(DemoBook()) }
             val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
             val scheme = if (dark) darkColorScheme(primary = Color(0xFF91D9BC), secondary = Color(0xFFA8CCBD)) else lightColorScheme(primary = Color(0xFF205B47), secondary = Color(0xFF436B59), background = Color(0xFFF5F8F6), surface = Color(0xFFFFFFFF))
             fun selectLanguage(code: String) {
@@ -73,20 +75,13 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall)
                             when (tab) {
                                 0 -> {
-                                    ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(stringResource(R.string.balance))
-                                            Text("—", style = MaterialTheme.typography.displaySmall)
-                                            Text(stringResource(R.string.no_balance))
-                                        }
-                                    }
+                                    DemoOverview(demo) { tab = 1 }
                                     InfoCard(R.string.budget, R.string.budget_empty)
-                                    InfoCard(R.string.journal, R.string.journal_empty)
                                     OutlinedButton(onClick = { tab = 2 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.goals)) }
                                 }
-                                1 -> InfoCard(R.string.journal, R.string.journal_empty)
+                                1 -> DemoJournal(demo) { demo = it }
                                 2 -> InfoCard(R.string.goals, R.string.goals_empty)
-                                3 -> InfoCard(R.string.analytics, R.string.analytics_empty)
+                                3 -> DemoOverview(demo) { tab = 1 }
                                 4 -> {
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)
                                     LanguageButtons(::selectLanguage)

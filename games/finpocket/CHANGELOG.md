@@ -25,3 +25,7 @@
 - Enabled R8 release build configuration; changed default CI to compile/test/lint and validate unsigned release APK/AAB only, no publication.
 - Added pure Kotlin ledger domain and unit tests for per-currency accounting, transfers, validation and duplicate prevention. No storage or journal UI yet.
 - No new signed release; signing and actual Play testing pending.
+
+## FP-002B / 0.2.1 source candidate — 2026-12-14
+- Added synthetic in-memory interactive journal, per-currency overview, wallets, category/subcategory management and category-scoped text fields with validation and reference-safe deletion.
+- Added unit tests and AZ/EN/RU labels. No persistent finance data, no real-data use, no signed distribution. CI and device tests pending.
