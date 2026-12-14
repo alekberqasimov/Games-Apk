@@ -22,3 +22,6 @@ Original FP/FR/NFR identifiers and acceptance gates remain unchanged. Consolidat
 | 4 | FP-005: PIN/biometrics, encrypted backup/restore, import/export, deletion | Security and recovery tests, safe imports, privacy acceptance | Planned |
 | 5 | FP-006 and UX/optimization: visual polish, accessibility, achievements, ads/consent | Responsive/localized UI, performance evidence, consent-safe test ads | Planned |
 | 6 | FP-009/010: audit, signing, store assets, Google Play testing/submission | Security/privacy/compliance, owner signing, physical-device tests, actual Play acceptance | Planned |
+
+## Latest package checkpoint
+Package 1: P3 repository 39/39 JVM and 22/22 Android pass; P3-R1 actual linked UI gate pending. Package 2: FP-003C-D1 isolated pure analytics/calendar 6/6 local contracts pass; integration and reminders pending. Other packages unchanged.
