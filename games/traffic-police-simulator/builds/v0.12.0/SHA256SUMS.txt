@@ -1,0 +1,2 @@
+96f7ae80a764eaff74876ff3f43711d760a14289d3ae59632f5471ad7ab8ea1e  Traffic_Police_Simulator_v0.12.0.apk
+be1d317dc8bba42db385446e625eb13763fb247db387d7235c5933405debb5c4  Traffic_Police_Simulator_v0.12.0.zip
