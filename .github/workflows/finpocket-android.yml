@@ -48,7 +48,11 @@ jobs:
           set -euo pipefail
           LOG="$RUNNER_TEMP/finpocket-gradle.log"
           for attempt in 1 2 3; do
-            if gradle --no-daemon --console=plain --stacktrace :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
+            EXTRA=()
+            if [ "$attempt" -gt 1 ]; then
+              EXTRA+=(--refresh-dependencies)
+            fi
+            if gradle --no-daemon --console=plain --stacktrace "${EXTRA[@]}" :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
               exit 0
             fi
             # Retry only recognized remote-resolution failures, not source/test/lint errors.
@@ -56,6 +60,11 @@ jobs:
               echo "Non-transient or unclassified build failure: not retrying."
               exit 1
             fi
+            # Collect HTTP status from official Maven Central endpoints.
+            for artifact in com.google.devtools.ksp.gradle.plugin symbol-processing-gradle-plugin; do
+              url="https://repo.maven.apache.org/maven2/com/google/devtools/ksp/$artifact/2.2.21-2.0.4/$artifact-2.2.21-2.0.4.pom"
+              curl --silent --show-error --location --max-time 20 -o /dev/null -w "$artifact HTTP %{http_code}\n" "$url" || true
+            done
             if [ "$attempt" -eq 3 ]; then
               echo "Official dependency resolution still failed after three attempts."
               exit 1
