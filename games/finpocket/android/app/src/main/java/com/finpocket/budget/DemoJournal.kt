@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -69,16 +70,16 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, update: (DemoBook) -> Unit) {
+@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, persistent:Boolean=false, update: (JournalCommand) -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var editor by remember { mutableStateOf(initialKind != null) }
     var draftKind by remember { mutableStateOf(initialKind ?: EntryKind.EXPENSE) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var error by remember { mutableStateOf(false) }
-    fun change(block: () -> DemoBook) {
-        try { update(block()); error = false } catch (_: IllegalArgumentException) { error = true } catch (_: ArithmeticException) { error = true }
+    fun change(command:JournalCommand,after:()->Unit={}) {
+        try { update(command); after(); error = false } catch (_: IllegalArgumentException) { error = true } catch (_: ArithmeticException) { error = true }
     }
-    Text(stringResource(R.string.demo_notice), color = MaterialTheme.colorScheme.error)
+    Text(stringResource(if(persistent) R.string.persistent_notice else R.string.demo_notice), color = MaterialTheme.colorScheme.error)
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(R.string.journal,R.string.demo_accounts,R.string.demo_categories,R.string.demo_fields,R.string.demo_audit).forEachIndexed { i, label ->
             FilterChip(selected = section == i, onClick = { section = i; editor = false; error = false }, label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) })
@@ -90,7 +91,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE; editor = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_add_entry)) }
             if(editor) key(editing?.id ?: "new") {
                 EntryEditor(book,editing,draftKind,onCancel={editor=false},onSave={ e, fields ->
-                    change { book.putEntry(e,fields).also { editor=false } }
+                    change(JournalCommand.PutEntry(e,fields.toMap())) { editor=false }
                 })
             }
             if(book.entries.isEmpty()) Text(stringResource(R.string.demo_no_entries))
@@ -106,8 +107,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                             book.fields.firstOrNull { it.id == id }?.let { Text("${it.label}: $value") }
                         }
                         Row {
-                            TextButton(onClick={editing=entry; editor=true}) {Text(stringResource(R.string.demo_edit))}
-                            TextButton(onClick={change { book.deleteEntry(entry.id) }; if(editing?.id==entry.id) editor=false}) {Text(stringResource(R.string.demo_delete))}
+                            TextButton(onClick={editing=entry; editor=true},modifier=Modifier.testTag("edit-${entry.id}")) {Text(stringResource(R.string.demo_edit))}
+                            TextButton(onClick={change(JournalCommand.DeleteEntry(entry.id)) { if(editing?.id==entry.id) editor=false }}) {Text(stringResource(R.string.demo_delete))}
                         }
                     }
                 }
@@ -119,7 +120,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             var renameAccount by remember { mutableStateOf<String?>(null) }
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(renameAccount == null) Pick(currency,listOf("AZN" to "AZN","USD" to "USD","EUR" to "EUR")){currency=it}
-            Button(onClick={change { (renameAccount?.let { book.renameAccount(it,name) } ?: book.addAccount(name,currency)).also { name="";renameAccount=null } }}){Text(stringResource(if(renameAccount==null) R.string.demo_add_account else R.string.demo_save))}
+            Button(onClick={change(renameAccount?.let { JournalCommand.RenameAccount(it,name) } ?: JournalCommand.AddAccount(name,currency)) { name="";renameAccount=null }}){Text(stringResource(if(renameAccount==null) R.string.demo_add_account else R.string.demo_save))}
             if(renameAccount!=null) TextButton(onClick={renameAccount=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             book.accounts.forEach { account ->
                 val label=book.accountLabel(account.id)
@@ -127,7 +128,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     Text(label);Text(money(book.ledger.balance(account.id)),style=MaterialTheme.typography.titleLarge)
                     Row {
                         TextButton(onClick={renameAccount=account.id;name=label}){Text(stringResource(R.string.demo_edit))}
-                        TextButton(onClick={change{book.deleteAccount(account.id)};if(renameAccount==account.id){renameAccount=null;name=""}}){Text(stringResource(R.string.demo_delete))}
+                        TextButton(onClick={change(JournalCommand.DeleteAccount(account.id)) { if(renameAccount==account.id){renameAccount=null;name=""} }}){Text(stringResource(R.string.demo_delete))}
                     }
                 } }
             }
@@ -142,7 +143,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 Pick(kind.name,listOf(EntryKind.INCOME.name to kindLabel(EntryKind.INCOME),EntryKind.EXPENSE.name to kindLabel(EntryKind.EXPENSE))){kind=EntryKind.valueOf(it);parent=""}
                 Pick(parent,listOf("" to stringResource(R.string.demo_no_parent))+book.categories.filter{it.kind==kind&&!it.archived}.map{it.id to book.categoryLabel(it.id)}){parent=it}
             }
-            Button(onClick={change { (rename?.let { book.renameCategory(it,name) } ?: book.addCategory(name,kind,parent.ifEmpty{null})).also { name="";rename=null } }}) {Text(stringResource(if(rename==null) R.string.demo_add_category else R.string.demo_save))}
+            Button(onClick={change(rename?.let { JournalCommand.RenameCategory(it,name) } ?: JournalCommand.AddCategory(name,kind,parent.ifEmpty{null})) { name="";rename=null }}) {Text(stringResource(if(rename==null) R.string.demo_add_category else R.string.demo_save))}
             if(rename!=null) TextButton(onClick={rename=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             book.categories.forEach { c ->
                 val label = book.categoryLabel(c.id)
@@ -152,8 +153,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     c.parentId?.let { Text("${stringResource(R.string.demo_parent)}: ${book.categoryLabel(it)}") }
                     Row {
                         TextButton(onClick={rename=c.id;name=label}){Text(stringResource(R.string.demo_edit))}
-                        if(!c.archived) TextButton(onClick={change{book.archiveCategory(c.id)}}){Text(stringResource(R.string.demo_archive))}
-                        TextButton(onClick={change{book.deleteCategory(c.id)}}){Text(stringResource(R.string.demo_delete))}
+                        if(!c.archived) TextButton(onClick={change(JournalCommand.ArchiveCategory(c.id))}){Text(stringResource(R.string.demo_archive))}
+                        TextButton(onClick={change(JournalCommand.DeleteCategory(c.id))}){Text(stringResource(R.string.demo_delete))}
                     }
                 } }
             }
@@ -172,7 +173,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 if(type==FieldType.SELECT) OutlinedTextField(options,{options=it.take(800)},label={Text(stringResource(R.string.field_options))},modifier=Modifier.fillMaxWidth())
                 Row { Checkbox(required,{required=it});Text(stringResource(R.string.demo_required),Modifier.padding(top=14.dp)) }
             }
-            Button(onClick={change{(renameField?.let { book.renameField(it,name) } ?: book.addField(category,name,required,type,options)).also{name="";renameField=null;options=""}}}){Text(stringResource(if(renameField==null) R.string.demo_add_field else R.string.demo_save))}
+            Button(onClick={change(renameField?.let { JournalCommand.RenameField(it,name) } ?: JournalCommand.AddField(category,name,required,type,options)) { name="";renameField=null;options="" }}){Text(stringResource(if(renameField==null) R.string.demo_add_field else R.string.demo_save))}
             if(renameField!=null) TextButton(onClick={renameField=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             book.fields.forEach { field ->
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
@@ -183,8 +184,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     if(field.archived) Text(stringResource(R.string.demo_archived))
                     Row {
                         TextButton(onClick={renameField=field.id;name=field.label}){Text(stringResource(R.string.demo_edit))}
-                        if(!field.archived) TextButton(onClick={change{book.archiveField(field.id)}}){Text(stringResource(R.string.demo_archive))}
-                        TextButton(onClick={change{book.deleteField(field.id)}}){Text(stringResource(R.string.demo_delete))}
+                        if(!field.archived) TextButton(onClick={change(JournalCommand.ArchiveField(field.id))}){Text(stringResource(R.string.demo_archive))}
+                        TextButton(onClick={change(JournalCommand.DeleteField(field.id))}){Text(stringResource(R.string.demo_delete))}
                     }
                 } }
             }
@@ -231,7 +232,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         } else {
             Pick(category,listOf("" to stringResource(R.string.demo_choose))+book.categories.filter{it.kind==kind&&(!it.archived||it.id==editing?.categoryId)}.map{it.id to book.categoryLabel(it.id)}){category=it}
         }
-        OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("entry-amount"))
         OutlinedTextField(date,{date=it.take(10)},label={Text(stringResource(R.string.demo_date))},singleLine=true,modifier=Modifier.fillMaxWidth())
         activeFields.forEach { field ->
             val label=field.label+if(field.required) " *" else ""
@@ -262,7 +263,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     onSave(e,inputs.filterKeys{id->activeFields.any{it.id==id}})
                     invalid=false
                 } catch (_: Exception) {invalid=true}
-            }){Text(stringResource(R.string.demo_save))}
+            },modifier=Modifier.testTag("entry-save")){Text(stringResource(R.string.demo_save))}
             TextButton(onClick=onCancel){Text(stringResource(R.string.demo_cancel))}
         }
     } }

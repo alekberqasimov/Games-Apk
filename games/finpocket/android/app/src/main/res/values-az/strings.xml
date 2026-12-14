@@ -82,4 +82,9 @@
     <string name="dashboard_recent">Son əməliyyatlar</string>
     <string name="dashboard_all">Hamısı</string>
     <string name="dashboard_sample">Nümunə məlumatları yüklə</string>
+    <string name="persistent_notice">Şifrələnmiş sazlama mühiti. Yalnız uydurma sınaq qeydləri daxil edin; şəxsi maliyyə məlumatlarını yazmayın.</string>
+    <string name="persistent_privacy">Uydurma sınaq qeydləri yerli şifrələnmiş bazada saxlanılır. Reklam və bildirişlərə giriş yoxdur. Real məlumatlar üçün təsdiqlənməyib.</string>
+    <string name="storage_busy">Şifrələnmiş jurnal açılır və ya saxlanılır…</string>
+    <string name="storage_failure">Jurnalı açmaq və ya yazının saxlanmasını təsdiqləmək mümkün olmadı. Avtomatik sıfırlama edilmədi. Dəyişikliyi təkrarlamazdan əvvəl jurnalı yenidən açıb yoxlayın.</string>
+    <string name="storage_reload">Jurnalı yenidən aç</string>
 </resources>

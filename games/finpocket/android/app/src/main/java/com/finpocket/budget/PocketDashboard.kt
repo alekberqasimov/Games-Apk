@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +85,7 @@ import androidx.compose.ui.platform.LocalConfiguration
         val recent = book.entries.filter{it.amount.currency==currency}.sortedByDescending{it.date}.take(5)
         if(recent.isEmpty()) {
             Text(stringResource(R.string.demo_no_entries),color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(onSample!=null) OutlinedButton(onClick=onSample,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.dashboard_sample))}
+            if(onSample!=null) OutlinedButton(onClick=onSample,modifier=Modifier.fillMaxWidth().testTag("sample-load")){Text(stringResource(R.string.dashboard_sample))}
         } else Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(horizontal=14.dp)) {
                 recent.forEachIndexed { index,e ->

@@ -6,11 +6,12 @@ import androidx.room.RoomDatabase
 import com.finpocket.budget.domain.*
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.Instant
 import java.util.concurrent.Callable
 import java.util.UUID
 
 /**
- * Isolated synthetic-only storage integration; not connected to screens.
+ * Synthetic-only storage integration. Debug-only UI uses the command boundary below.
  * Call off the main thread. All mutations are validated and audited in one
  * transaction. No destructive migration or plaintext fallback is configured.
  */
@@ -131,6 +132,83 @@ internal class EncryptedLedgerStore private constructor(
         dao.insertAudit(StoredAudit(entryId=id,action="DELETE",atMillis=System.currentTimeMillis(),beforeJson=prior.snapshot(),afterJson=null,beforeFieldsJson=beforeFields))
         Unit
     }
+    /** Initialize a genuinely empty sandbox, never replace a partial ledger. */
+    fun loadJournal():DemoBook=tx {
+        val dao=db.dao()
+        if(dao.accounts().isEmpty()) {
+            check(dao.categories().isEmpty() && dao.entries().isEmpty() && dao.fields().isEmpty() && dao.auditCount()==0)
+            val defaults=DemoBook()
+            defaults.accounts.forEach{dao.insertAccount(StoredAccount(it.id,it.currency,it.openingMinor))}
+            defaults.categories.forEach{dao.insertCategory(StoredCategory(it.id,it.kind.name,it.parentId,it.archived))}
+        }
+        readJournal()
+    }
+
+    private fun readJournal():DemoBook {
+        val dao=db.dao()
+        val accounts=dao.accounts()
+        val categories=dao.categories()
+        val entries=dao.entries().map{it.domain()}
+        val book=DemoBook(
+            accounts=accounts.map{it.domain()},
+            categories=categories.map{it.domain()},
+            entries=entries,
+            accountNames=accounts.mapNotNull{a->a.label?.let{a.id to it}}.toMap(),
+            categoryNames=categories.mapNotNull{c->c.label?.let{c.id to it}}.toMap(),
+            fields=readFields(),
+            values=entries.associate{entry->entry.id to dao.values(entry.id).associate{it.fieldId to it.value}},
+            audit=dao.audit().map{it.toDemoAudit()}
+        )
+        check(book.accounts.isNotEmpty())
+        val ledger=book.ledger
+        book.accounts.forEach{ledger.balance(it.id)}
+        book.accounts.map{it.currency}.distinct().forEach{
+            ledger.totals(it,LocalDate.of(1900,1,1),LocalDate.of(2101,1,1))
+        }
+        return book
+    }
+
+    /**
+     * Optimistic state check and exactly one command in a single Room transaction.
+     * Domain rules also protect metadata referenced by historical audit rows.
+     * Never delete/reinsert the complete database or overwrite a stale snapshot.
+     */
+    fun execute(expected:DemoBook,command:JournalCommand):DemoBook=tx {
+        val current=readJournal()
+        require(current==expected) { "Stale journal; reload required" }
+        val next=command.applyTo(current)
+        val dao=db.dao()
+        when(command) {
+            is JournalCommand.AddAccount -> {
+                val row=next.accounts.last()
+                dao.insertAccount(StoredAccount(row.id,row.currency,row.openingMinor,next.accountNames.getValue(row.id)))
+            }
+            is JournalCommand.RenameAccount -> check(dao.renameAccount(command.id,next.accountNames.getValue(command.id))==1)
+            is JournalCommand.DeleteAccount -> check(dao.deleteAccount(command.id)==1)
+            is JournalCommand.AddCategory -> {
+                val row=next.categories.last()
+                dao.insertCategory(StoredCategory(row.id,row.kind.name,row.parentId,row.archived,next.categoryNames.getValue(row.id)))
+            }
+            is JournalCommand.RenameCategory -> check(dao.renameCategory(command.id,next.categoryNames.getValue(command.id))==1)
+            is JournalCommand.ArchiveCategory -> check(dao.archiveCategory(command.id)==1)
+            is JournalCommand.DeleteCategory -> check(dao.deleteCategory(command.id)==1)
+            is JournalCommand.AddField -> {
+                val row=next.fields.last()
+                dao.insertField(StoredField(row.id,row.categoryId,row.label,row.type.name,row.required,row.archived))
+                if(row.options.isNotEmpty()) dao.insertOptions(row.options.mapIndexed{i,v->StoredOption(row.id,i,v)})
+            }
+            is JournalCommand.RenameField -> check(dao.renameField(command.id,next.fields.first{it.id==command.id}.label)==1)
+            is JournalCommand.ArchiveField -> check(dao.archiveField(command.id)==1)
+            is JournalCommand.DeleteField -> check(dao.deleteField(command.id)==1)
+            is JournalCommand.PutEntry -> put(command.entry,command.values)
+            is JournalCommand.DeleteEntry -> delete(command.id)
+            is JournalCommand.LoadSample -> next.entries.forEach{put(it,emptyMap())}
+        }
+        val actual=readJournal()
+        check(actual.sameJournalContent(next)) { "Journal reconciliation failed" }
+        actual
+    }
+
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
     fun entries():List<Entry> = tx { db.dao().entries().map{it.domain()} }
     fun audit():List<StoredAudit> = tx { db.dao().audit() }
@@ -175,3 +253,41 @@ private fun StoredEntry.snapshot():String = JSONObject()
     .put("currency",currency).put("epochDay",epochDay)
     .put("categoryId",categoryId ?: JSONObject.NULL).put("destinationId",destinationId ?: JSONObject.NULL)
     .toString()
+
+private fun String?.entrySnapshot():Entry? {
+    if(this==null) return null
+    val j=JSONObject(this)
+    fun optional(key:String):String?=if(j.isNull(key)) null else j.getString(key)
+    return Entry(j.getString("id"),EntryKind.valueOf(j.getString("kind")),j.getString("accountId"),
+        Money(j.getLong("minor"),j.getString("currency")),LocalDate.ofEpochDay(j.getLong("epochDay")),
+        optional("categoryId"),optional("destinationId"))
+}
+
+private fun String?.fieldValues():Map<String,String> {
+    if(this==null) return emptyMap() // v1 audit did not have fields.
+    val j=JSONObject(this)
+    return j.keys().asSequence().associateWith{j.getJSONObject(it).getString("value")}
+}
+
+private fun StoredAudit.toDemoAudit():DemoAudit {
+    val a=AuditAction.valueOf(action)
+    val before=beforeJson.entrySnapshot()
+    val after=afterJson.entrySnapshot()
+    check(before==null || before.id==entryId)
+    check(after==null || after.id==entryId)
+    check(when(a){
+        AuditAction.CREATE->before==null && after!=null
+        AuditAction.UPDATE->before!=null && after!=null
+        AuditAction.DELETE->before!=null && after==null
+    })
+    return DemoAudit(a,entryId,Instant.ofEpochMilli(atMillis),before,after,beforeFieldsJson.fieldValues(),afterFieldsJson.fieldValues())
+}
+
+// Ordering is not financial state; database audit timestamps have millisecond precision.
+// Existing rows retain their original timestamp and snapshots in the database.
+private fun DemoBook.sameJournalContent(other:DemoBook):Boolean =
+    accounts.toSet()==other.accounts.toSet() && categories.toSet()==other.categories.toSet() &&
+    entries.toSet()==other.entries.toSet() && accountNames==other.accountNames &&
+    categoryNames==other.categoryNames && fields.toSet()==other.fields.toSet() &&
+    values.filterValues{it.isNotEmpty()}==other.values.filterValues{it.isNotEmpty()} &&
+    audit.map{it.copy(at=Instant.EPOCH)}==other.audit.map{it.copy(at=Instant.EPOCH)}

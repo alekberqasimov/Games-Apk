@@ -1,0 +1,72 @@
+package com.finpocket.budget
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.finpocket.budget.domain.DemoBook
+import com.finpocket.budget.domain.JournalCommand
+import com.finpocket.budget.domain.applyTo
+import com.finpocket.budget.storage.EncryptedLedgerStore
+import java.util.concurrent.Executors
+
+/**
+ * Process-local debug sandbox. No financial data in preferences, Bundles or logs.
+ * Each load/command opens and closes the encrypted repository on one worker.
+ * Configuration changes retain the session; process restart reloads the DB.
+ */
+internal object SyntheticJournalSession {
+    sealed interface State {
+        data object Idle:State
+        data object Busy:State
+        data class Ready(val book:DemoBook):State
+        data object Failed:State
+    }
+    var state:State by mutableStateOf(State.Idle)
+        private set
+    private val handler=Handler(Looper.getMainLooper())
+    private val worker=Executors.newSingleThreadExecutor()
+
+    private fun assertUi(context:Context) {
+        check(Looper.myLooper()==Looper.getMainLooper())
+        check(BuildConfig.PERSISTENT_PREVIEW && context.packageName=="com.finpocket.budget.test")
+    }
+
+    fun load(context:Context) {
+        assertUi(context)
+        if(state is State.Busy || state is State.Ready) return
+        perform(context){it.loadJournal()}
+    }
+
+    fun submit(context:Context,command:JournalCommand) {
+        assertUi(context)
+        val before=(state as? State.Ready)?.book ?: throw IllegalArgumentException("Journal is busy")
+        command.applyTo(before) // Immediate domain validation, without mutating the UI snapshot.
+        perform(context){it.execute(before,command)}
+    }
+
+    /** Only instrumentation uses this to discard the process-local snapshot; DB stays untouched. */
+    internal fun forgetSnapshotForInstrumentation(context:Context) {
+        assertUi(context)
+        check(state !is State.Busy)
+        state=State.Idle
+    }
+
+    private fun perform(context:Context,action:(EncryptedLedgerStore)->DemoBook) {
+        val app=context.applicationContext
+        state=State.Busy
+        worker.execute {
+            val result:State=try {
+                State.Ready(EncryptedLedgerStore.open(app).use(action))
+            } catch(_:Exception) {
+                // Reload only on explicit retry. Never blindly replay an uncertain write.
+                State.Failed
+            } catch(_:LinkageError) {
+                State.Failed
+            }
+            handler.post{state=result}
+        }
+    }
+}

@@ -82,4 +82,9 @@
     <string name="dashboard_recent">Последние операции</string>
     <string name="dashboard_all">Все</string>
     <string name="dashboard_sample">Загрузить пример</string>
+    <string name="persistent_notice">Зашифрованная отладочная среда. Только вымышленные записи; не вводите личные финансовые данные.</string>
+    <string name="persistent_privacy">Вымышленные тестовые записи хранятся локально в зашифрованной базе. Нет рекламы и доступа к уведомлениям. Режим не предназначен для реальных данных.</string>
+    <string name="storage_busy">Открытие или сохранение зашифрованного журнала…</string>
+    <string name="storage_failure">Не удалось открыть журнал или подтвердить сохранение. Автоматический сброс не выполнялся. Перезагрузите журнал и проверьте записи перед повторением операции.</string>
+    <string name="storage_reload">Перезагрузить журнал</string>
 </resources>

@@ -27,7 +27,9 @@ internal object LedgerKeyVault {
     private const val SEALED_BYTES = SECRET_BYTES + 16
 
     @Synchronized
-    fun obtain(context: Context): ByteArray {
+    fun obtain(context: Context): ByteArray = obtain(context,false)
+
+    private fun obtain(context: Context, checkingNewEnvelope:Boolean): ByteArray {
         val app = context.applicationContext
         val file = File(app.noBackupFilesDir, WRAPPED_NAME)
         val atomic = AtomicFile(file)
@@ -38,6 +40,9 @@ internal object LedgerKeyVault {
         val aad = (app.packageName + ":" + ALIAS + ":1").toByteArray(Charsets.UTF_8)
 
         if (envelopeExists) {
+            // Existing envelope plus a missing DB is an inconsistent state, not a new ledger.
+            // Only the same first initialization may verify its envelope before DB creation.
+            check(checkingNewEnvelope || db.isFile) { "Storage recovery required" }
             val key = keyStore.getKey(ALIAS,null) as? SecretKey ?: error("Storage key unavailable")
             val data = ByteArray(1 + NONCE_BYTES + SEALED_BYTES)
             atomic.openRead().use { input ->
@@ -84,7 +89,7 @@ internal object LedgerKeyVault {
                 throw e
             }
             // Verify durable envelope by reopening and authenticating it.
-            val recovered = obtain(app)
+            val recovered = obtain(app,true)
             try { check(java.security.MessageDigest.isEqual(secret,recovered)) }
             finally { recovered.fill(0) }
             return secret
