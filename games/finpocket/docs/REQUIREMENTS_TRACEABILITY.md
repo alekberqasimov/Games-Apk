@@ -48,3 +48,6 @@ For each batch report code changes, FR/NFR/SEC IDs, source/CI/device evidence, A
 
 ## R2 evidence update
 Run 49275311073 compile/unit/lint/unsigned package/zipalign passed (22/22 unit tests; 19 lint warnings and 1 hint). Emulator failed before executing instrumentation because adb was missing from PATH. FR-004/013/022 and storage/security NFR gates still SOURCE, not VERIFIED. R2 repairs tooling and adds ELF 16 KiB static gate and atomic rollback test. FP-002C-B2 remains gated by runtime evidence.
+
+## Migration preparation
+NFR-010: archived byte-identical generated Room schema v1 and added five locally passing host SQLite contract tests (FR-004/009/013/022). These check structural integrity, not SQLCipher, Android runtime, key recovery, or a completed v1-to-v2 migration. FP-002C-B2 remains gated on R2 Android instrumentation.

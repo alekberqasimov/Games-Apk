@@ -80,3 +80,7 @@
 ## FP-002C-B1-R2 / 0.2.4
 - Verified R1 source compile, 22 unit tests, lint (0 errors, 19 warnings, 1 hint), unsigned APK/AAB and zipalign; emulator stopped before tests because adb was not on PATH.
 - Fixed emulator SDK tool path and added 64-bit ELF LOAD alignment gate for APK and AAB with five self-tests; added rollback regression for storage mutation. R2 CI not yet verified; no installable APK.
+
+## FP-002C-B1-R2 — migration baseline
+- Preserved exact Room v1 schema from compiler artifact, verified Git blob and SHA-256.
+- Added five host SQLite schema/constraint tests; all passed locally. Android runtime and encryption acceptance still open, no new APK.
