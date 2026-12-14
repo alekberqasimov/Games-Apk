@@ -9,3 +9,7 @@ Owner-requested road visibility fix preserves dark matte asphalt and independent
 
 
 Owner-requested stability pass: exact traffic indexing, repeated mesh batching, distant detail limits, shorter shadow ranges, Android 3D resolution scaling, reduced sky regeneration, cached responder routing and less frequent HUD refresh. Same world population and enforcement. FPS limits 30/45/60, actual device performance pending.
+
+
+## v0.13.2 candidate — Field operations
+Owner confirmed v0.13.1 stability. Reverse-only overlap recovery, manual and automatic beacon priority, cross-traffic yielding and field tablet with detected/all/selected filters and evidence-only batch selection. Phone acceptance pending; no automatic citation without officer action.
