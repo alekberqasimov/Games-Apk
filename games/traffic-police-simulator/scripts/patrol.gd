@@ -3456,7 +3456,7 @@ func spawn_response(role: String,target_index: int) -> bool:
 			var candidate: Dictionary={"id":cars.size(),"edge":eid,"s":progress,"next_edge":-1,"turning":false,"yield_offset":0.0}
 			if not pose_clear(candidate,progress):
 				continue
-			var cycle:=eid==goal and not target["turning"] and progress>float(target["s"])
+			var cycle: bool=eid==goal and not bool(target["turning"]) and float(progress)>float(target["s"])
 			var route:=NavigationAssist.lane_route(roads,eid,goal,cycle)
 			var cost:=float(route.size())*65.0+d
 			if cost<best:
