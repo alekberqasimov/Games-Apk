@@ -33,7 +33,8 @@ class EncryptedStorageTest {
             store.put(entry.copy(amount=Money(30000,"AZN")))
             assertEquals(30000L,store.balance("wallet").minor)
         }
-        val header=dbFile.inputStream().use{it.readNBytes(16)}
+        val header=ByteArray(16)
+        java.io.DataInputStream(dbFile.inputStream()).use{it.readFully(header)}
         assertFalse(header.contentEquals("SQLite format 3\u0000".toByteArray()))
         EncryptedLedgerStore.open(context).use { store ->
             assertEquals(30000L,store.balance("wallet").minor)
@@ -43,6 +44,16 @@ class EncryptedStorageTest {
             store.delete("synthetic")
             assertEquals(0L,store.balance("wallet").minor)
             assertEquals("DELETE",store.audit().last().action)
+        }
+    }
+    @Test fun repeatedCloseDoesNotReleaseNewStore() {
+        val first=EncryptedLedgerStore.open(context)
+        first.close()
+        EncryptedLedgerStore.open(context).use { second ->
+            first.close()
+            assertTrue(runCatching{EncryptedLedgerStore.open(context)}.isFailure)
+            assertTrue(runCatching{first.entries()}.isFailure)
+            assertTrue(second.entries().isEmpty())
         }
     }
     @Test fun tamperedEnvelopePreservesDatabase() {

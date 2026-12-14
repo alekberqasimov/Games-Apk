@@ -17,7 +17,11 @@ internal class EncryptedLedgerStore private constructor(
     private val db:StorageDatabase,
     private val secret:ByteArray
 ): AutoCloseable {
-    private fun <T> tx(block:()->T):T = db.runInTransaction(Callable { block() })
+    private var closed=false
+    @Synchronized private fun <T> tx(block:()->T):T {
+        check(!closed) { "Storage closed" }
+        return db.runInTransaction(Callable { block() })
+    }
     private fun ledger():Ledger {
         val dao=db.dao()
         return Ledger(dao.accounts().map{it.domain()},dao.categories().map{it.domain()},dao.entries().map{it.domain()})
@@ -58,7 +62,13 @@ internal class EncryptedLedgerStore private constructor(
     fun entries():List<Entry> = tx { db.dao().entries().map{it.domain()} }
     fun audit():List<StoredAudit> = tx { db.dao().audit() }
     @Synchronized override fun close() {
-        try { db.close() } finally { secret.fill(0); synchronized(Companion){active=false} }
+        if(closed) return
+        // Keep the singleton occupied if close fails; never start a second
+        // instance against a potentially live connection.
+        db.close()
+        secret.fill(0)
+        closed=true
+        synchronized(Companion){active=false}
     }
 
     companion object {

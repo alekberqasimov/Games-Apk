@@ -67,3 +67,8 @@
 ## FP-002C-B1 / 0.2.4 candidate — 2026-12-14
 - Verified and delivered 0.2.3 R1 synthetic preview APK/ZIP after successful CI (see test evidence).
 - Added isolated Room/SQLCipher storage source, Keystore-wrapped random key, preserving error handler, four relational tables, transaction/audit operations and instrumentation tests. Not exposed to UI; build/runtime/security verification pending.
+
+## FP-002C-B1-R1 / 0.2.4 — 2026-12-14
+- Diagnosed unresolved KSP plugin 2.3.15 from failed validation; selected published Kotlin-matched KSP 2.2.21-2.0.4.
+- Made storage close idempotent and serialized with operations; added regression and API-compatible header read.
+- Added CI execution of storage instrumentation on API35 x86_64 and native alignment check. Actual build/test results pending; no new signed APK.

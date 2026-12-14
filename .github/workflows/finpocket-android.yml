@@ -14,7 +14,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -37,6 +37,8 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
           key: finpocket-gradle-8.13-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
+          restore-keys: |
+            finpocket-gradle-8.13-${{ runner.os }}-
       - name: Compile, unit tests, lint and unsigned release validation
         working-directory: games/finpocket/android
         shell: bash
@@ -76,6 +78,7 @@ jobs:
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" validation/manifest.txt; then exit 1; fi
           unzip -Z1 "$APK" > validation/entries.txt
           grep -Fx classes.dex validation/entries.txt
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK" > validation/zipalign.txt
           sha256sum "$APK" "$AAB" > validation/UNSIGNED_SHA256.txt
           printf 'Unsigned validation only. Do not distribute or install. Owner signing and Play verification pending.\n' > validation/STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -84,6 +87,31 @@ jobs:
           path: validation/
           if-no-files-found: error
           retention-days: 30
+      - name: Run Android storage instrumentation (synthetic API35 emulator)
+        working-directory: games/finpocket/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMAGE="system-images;android-35;google_apis;x86_64"
+          "$SDK/sdkmanager" "platform-tools" "emulator" "$IMAGE"
+          echo no | "$SDK/avdmanager" create avd -n finpocket_ci -k "$IMAGE" --force
+          "$ANDROID_HOME/emulator/emulator" -avd finpocket_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/finpocket-emulator.log" 2>&1 &
+          EMU_PID=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$EMU_PID" 2>/dev/null || true' EXIT
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 90); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/finpocket-instrumentation.log"
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -94,5 +122,8 @@ jobs:
             games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
             games/finpocket/android/app/build/reports/lint-results-release.xml
             games/finpocket/android/app/schemas/**/*.json
+            games/finpocket/android/app/build/outputs/androidTest-results/connected/**/*.xml
+            ${{ runner.temp }}/finpocket-instrumentation.log
+            ${{ runner.temp }}/finpocket-emulator.log
           if-no-files-found: ignore
           retention-days: 14
