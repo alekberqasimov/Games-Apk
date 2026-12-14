@@ -7,3 +7,5 @@
 6. Owner verifies Play account, upload key and Play App Signing; applicable closed testing and pre-launch report; submit AAB only after UAT.
 7. APK and ZIP: exact local artifacts exist, CRC and embedded payload checked, signer verified, ZIP contains byte-identical APK; publish both and verify exact GitHub paths/blob hashes after ref update. Provide actual downloadable APK/ZIP, not source-only link. Keep key outside repository.
 8. Record each gate PASS/FAIL/NOT RUN with evidence, time and build SHA. Any unresolved high-risk or failed gate blocks production. Google review is external; no approval guarantee.
+
+9. Mandatory security gate: map applicable MASVS/MASTG controls; review SEC-01..20, complete security test matrix, dependency and secret scans, independent penetration review for sensitive production functionality, and record residual risks. Block on critical/high exploitable findings, data leakage, unsafe permissions or failed signature. No absolute security claim.

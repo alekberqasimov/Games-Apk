@@ -11,3 +11,5 @@ D08: Offline-first, no registration, local backup/restore, export CSV, PIN/biome
 D09: Play compliance mandatory release gate; no guaranteed approval. API 36, AAB, signing, 16 KB support, declarations, privacy policy, ads, target audience, store listing, device tests, applicable closed testing and review.
 D10: GitHub games/finpocket; preserve working versions; source, docs, QA, status, changelog, APK and ZIP verified separately. Owner asked to record discussion so future chats continue without drift.
 Open: final brand/package availability, support email, developer site/domain, Play account type/date, AdMob production IDs, signing key custody, target market, notification source coverage. No credentials requested.
+
+D11 (2026-12-14): Owner requires comprehensive malware/hacker protection. Security by design, OWASP MASVS/MASTG, defense in depth, secure supply chain and signed releases are mandatory. Proposed encrypted Room integration with SQLCipher subject to compatibility/security review, no custom crypto; independent security review before production. No absolute guarantee on compromised OS.
