@@ -23,6 +23,24 @@ const PursuitSession = preload("res://scripts/pursuit_session.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
 const FleetState = preload("res://scripts/fleet_state.gd")
+const StationInterior = preload("res://scripts/station_interior.gd")
+var station: StationInterior=StationInterior.new()
+var indoors := false
+var station_return := Vector3.ZERO
+var uniform_variant := 0
+var duty_vest: Node3D
+var rank_marks: Array[Node3D]=[]
+var shown_rank := -1
+var station_button: Button
+var station_action_button: Button
+var response_id := -1
+var response_target := -1
+var response_role := ""
+var response_arrived := false
+var response_load := 0.0
+var response_retry := 0.0
+var response_retire_at := 0.0
+const SERVICE_LIMIT := 65.0
 const STATION_POINT := Vector3(8.6,0.15,-21.0)
 var fleet: FleetState=FleetState.new()
 var garage_view := false
@@ -179,6 +197,8 @@ func _ready() -> void:
 	roads.prepare()
 	build_world()
 	build_officer()
+	station.build(self,art)
+	build_uniform_details()
 	build_traffic()
 	population.build(self,roads,art)
 	build_incident_scene()
@@ -463,7 +483,7 @@ func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0) -> bool:
 	return true
 
 func wants_yield(c: Dictionary) -> bool:
-	if not patrol_car.siren_on or c["turning"] or c["state"]!="drive" or c.get("fleeing",false):
+	if c.has("service_role") or not patrol_car.siren_on or c["turning"] or c["state"]!="drive" or c.get("fleeing",false):
 		return false
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
@@ -492,7 +512,7 @@ func update_yield(c: Dictionary,dt: float) -> bool:
 	return wanted
 
 func may_run_red(c: Dictionary) -> bool:
-	return int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
+	return not c.has("service_role") and int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
 
 func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
 	if not green_now:
@@ -507,6 +527,8 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	if c["state"] in ["parked","incident"]:
 		c["speed"]=0.0
 		return
+	if c.has("service_role") and not c["turning"]:
+		prepare_response_route(c)
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
 	var limit: float=c["desired"]
@@ -585,6 +607,7 @@ func advance_traffic(dt: float) -> void:
 	for item in traffic_signals:
 		var lens:=item["lens"] as MeshInstance3D
 		lens.material_override=art.material(Color("#6cdb96") if roads.green(int(item["node"]),int(item["dir"]),clock) else Color("#e45445"),0.25,0.0,0.75)
+	update_response(dt)
 	update_pursuit(dt)
 	update_dispatch(dt)
 
@@ -759,6 +782,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func walkable(pos: Vector3) -> bool:
+	if indoors:
+		return station.walkable(pos)
 	return (RoadNetwork.road_distance(pos.x)<10.0 or RoadNetwork.road_distance(pos.z)<10.0) and absf(pos.x)<=92.0 and absf(pos.z)<=92.0
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
@@ -826,6 +851,8 @@ func nearby_patrol_car() -> bool:
 	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
 
 func enter_exit_vehicle() -> void:
+	if indoors:
+		return
 	if driving:
 		if absf(patrol_car.speed)>0.45:
 			notice="Сначала остановите машину."
@@ -910,6 +937,8 @@ func update_vehicle_camera(dt: float) -> void:
 		camera.look_at(aim)
 
 func camera_clear(pos: Vector3) -> bool:
+	if indoors:
+		return pos.y>0.45 and pos.y<3.7 and station.walkable(pos)
 	# Procedural building footprints start 13.5 m from the road center.
 	# Conservative camera corridor avoids clipping through those facades.
 	return pos.y>0.45 and (RoadNetwork.road_distance(pos.x)<9.25 or RoadNetwork.road_distance(pos.z)<9.25)
@@ -940,11 +969,13 @@ func update_camera(dt: float) -> void:
 	officer.visible=not first_person
 
 func closest() -> int:
+	if indoors:
+		return -1
 	var best := -1
 	var distance := 27.0
 	for i in range(cars.size()):
 		var c:=cars[i]
-		if c["state"]!="drive" or clock<float(c.get("recheck_after",0.0)):
+		if c["state"]!="drive" or c.has("service_role") or clock<float(c.get("recheck_after",0.0)):
 			continue
 		var n:=c["node"] as Node3D
 		var d:=officer.position.distance_to(n.position)
@@ -954,6 +985,8 @@ func closest() -> int:
 	return best
 
 func pick_target() -> void:
+	if indoors:
+		return
 	if not career.can_accept():
 		notice="Начните следующую смену в разделе «Карьера»."
 		update_hud()
@@ -968,7 +1001,7 @@ func pick_target() -> void:
 	update_hud()
 
 func request_stop() -> void:
-	if not career.can_accept():
+	if indoors or not career.can_accept():
 		return
 	if stopped_car>=0 or pursuit.active() or dispatch.active():
 		return
@@ -1008,7 +1041,8 @@ func park_target(index: int) -> void:
 
 func call_backup() -> void:
 	if pursuit.request_backup():
-		notice="Запрос принят. Радиоподдержка через 8 секунд."
+		spawn_response("backup",pursuit.target)
+		notice="Запрос принят. Радиоподдержка через 8 сек.; экипаж направлен."
 		update_hud()
 
 func abort_pursuit() -> void:
@@ -1019,6 +1053,7 @@ func finish_pursuit(outcome: String) -> void:
 	if not pursuit.active():
 		return
 	var index:=pursuit.target
+	depart_response("backup")
 	cancel_navigation(true)
 	var c:=cars[index]
 	c["fleeing"]=false
@@ -1226,6 +1261,7 @@ func save_profile() -> void:
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
+	cfg.set_value("station","uniform",uniform_variant)
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
 	cfg.set_value("career","warnings_total",warnings_total)
@@ -1252,6 +1288,7 @@ func load_profile() -> void:
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
+		uniform_variant=clampi(int(cfg.get_value("station","uniform",0)),0,1)
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
@@ -1361,6 +1398,8 @@ func build_hud() -> void:
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
 	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
+	station_button=button_at("Войти",Rect2(0,0,184,48),toggle_station)
+	station_action_button=button_at("Взаимодействовать",Rect2(0,0,240,62),station_interact)
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
@@ -1400,6 +1439,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
 	place_control(garage_button,Rect2(16,208,184,48))
+	place_control(station_button,Rect2(16,266,184,48))
+	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
 	place_control(auto_button,Rect2(16,208,210,48))
 	place_control(auto_label,Rect2(22,266,214,74))
@@ -1519,7 +1560,8 @@ func update_hud() -> void:
 	overlay.pedestrian_positions.clear()
 	for person in population.bodies:
 		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
-	overlay.target_visible=idx>=0 and idx<cars.size()
+	refresh_station_hud()
+	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
 		overlay.target_pos=Vector2(n.position.x,n.position.z)
@@ -1618,6 +1660,7 @@ func smoke_test() -> void:
 	checks+=career_smoke()
 	checks+=navigation_smoke()
 	checks+=garage_smoke()
+	checks+=station_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1879,8 +1922,31 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("07_dispatch.png"))!=OK:
 		get_tree().quit(10)
 		return
+	var saved_fixture:=isolate_service_fixture(dispatch.target)
 	report_dispatch(0)
-	update_dispatch(8.1)
+	for k in range(1300):
+		advance_traffic(0.05)
+		if response_arrived or not dispatch.active():
+			break
+	if not response_arrived or response_id<0:
+		get_tree().quit(19)
+		return
+	var tow_node:=cars[response_id]["node"] as Node3D
+	camera.position=(tow_node.position+incident_car.position)*0.5+Vector3(7,5.2,8)
+	camera.look_at((tow_node.position+incident_car.position)*0.5+Vector3(0,0.6,0))
+	update_hud()
+	for k in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("17_tow.png"))!=OK:
+		get_tree().quit(20)
+		return
+	for k in range(100):
+		advance_traffic(0.05)
+		if not dispatch.active():
+			break
+	restore_service_fixture(saved_fixture)
 	career.tick(CareerState.SHIFT_SECONDS)
 	settle_career_if_ready()
 	show_career()
@@ -1929,6 +1995,22 @@ func capture_visuals() -> void:
 	img=get_viewport().get_texture().get_image()
 	if img.is_empty() or img.save_png(out.path_join("15_ranks.png"))!=OK:
 		get_tree().quit(18)
+		return
+	close_tablet()
+	officer.position=STATION_POINT
+	toggle_station()
+	officer.position=StationInterior.ORIGIN+Vector3(0,0.16,3.0)
+	yaw=0.0
+	first_person=false
+	camera.position=StationInterior.ORIGIN+Vector3(0,3.25,7.0)
+	camera.look_at(StationInterior.ORIGIN+Vector3(0,1.35,-3.2))
+	update_hud()
+	for k in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("16_interior.png"))!=OK:
+		get_tree().quit(21)
 		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
@@ -2453,7 +2535,7 @@ func build_incident_scene() -> void:
 	incident_scene.visible=false
 
 func dispatch_available() -> bool:
-	return career.can_accept() and not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
+	return not indoors and career.can_accept() and not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
 
 func offer_dispatch(kind: int=-1) -> bool:
 	if not dispatch_available():
@@ -2461,7 +2543,7 @@ func offer_dispatch(kind: int=-1) -> bool:
 	var candidates: Array[int]=[]
 	for i in range(cars.size()):
 		var c:=cars[i]
-		if c["state"]!="drive" or c["turning"] or c.get("fleeing",false):
+		if c["state"]!="drive" or c.has("service_role") or c["turning"] or c.get("fleeing",false):
 			continue
 		if clock<float(c.get("recheck_after",0.0)):
 			continue
@@ -2522,7 +2604,13 @@ func report_dispatch(choice: int) -> void:
 		career.register_event("dispatch_wrong")
 		notice="Неверная классификация происшествия: -5. Осмотрите признаки."
 	elif result=="accepted":
-		notice="Доклад принят. Служба расчистки вызвана."
+		if dispatch.kind!=2:
+			dispatch.remaining=SERVICE_LIMIT
+			response_retry=0.0
+			spawn_response("tow",dispatch.target)
+			notice="Доклад принят. Эвакуатор направлен к автомобилю."
+		else:
+			notice="Доклад принят. Служба помощи вызвана."
 	update_hud()
 
 func cancel_dispatch() -> void:
@@ -2533,6 +2621,7 @@ func cancel_dispatch() -> void:
 func finish_dispatch(outcome: String) -> void:
 	if not dispatch.active():
 		return
+	depart_response("tow")
 	cancel_navigation(true)
 	var c: Dictionary=cars[dispatch.target]
 	var scenario: Dictionary=DispatchMission.CATALOG[dispatch.kind]
@@ -2550,14 +2639,14 @@ func finish_dispatch(outcome: String) -> void:
 			c["speed"]=0.0
 			c["recheck_after"]=clock+20.0
 		else:
-			# Virtual roadside assistance / removal, not a simulated tow vehicle.
+			# Vehicle is transferred after the visible tow unit has arrived; lifting is abstracted.
 			impound_vehicle(c)
 		notice="Вызов выполнен. +%d очков, +%d AZN бонус."%[int(scenario["points"]),reward]
 	else:
 		c["state"]="drive"
 		c["speed"]=0.0
 		c["recheck_after"]=clock+12.0
-		if outcome in ["timeout","cancelled"]:
+		if outcome in ["timeout","cancelled","service_timeout"]:
 			dispatch_failed+=1
 			career.register_event("dispatch_failed")
 			score-=5
@@ -2579,9 +2668,12 @@ func finish_dispatch(outcome: String) -> void:
 func update_dispatch(dt: float) -> void:
 	if dispatch.active():
 		incident_hazard.visible=fmod(clock,0.9)<0.45
-		var result:=dispatch.tick(dt)
-		if result!="":
-			finish_dispatch(result)
+		if dispatch.phase=="service" and dispatch.kind!=2:
+			update_tow_service(dt)
+		else:
+			var result:=dispatch.tick(dt)
+			if result!="":
+				finish_dispatch(result)
 	elif not test_mode and not preview_mode and clock>=next_dispatch_at and dispatch_available():
 		offer_dispatch()
 
@@ -2669,13 +2761,26 @@ func dispatch_smoke() -> int:
 	dispatch_action()
 	assert(dispatch.phase=="report")
 	var prior_bonus:=dispatch_bonus
+	var fixture:=isolate_service_fixture(dispatch.target)
 	var prior_done:=dispatch_done
 	var prior_fines:=fine_total
 	report_dispatch(1)
 	assert(dispatch.phase=="report" and dispatch.errors==1)
 	report_dispatch(0)
-	assert(dispatch.phase=="service")
-	update_dispatch(8.1)
+	assert(dispatch.phase=="service" and response_id>=0)
+	var response_start: Vector3=(cars[response_id]["node"] as Node3D).position
+	assert(not response_arrived and dispatch_bonus==prior_bonus)
+	var moved:=false
+	var arrived:=false
+	for k in range(1400):
+		advance_traffic(0.05)
+		if response_id>=0:
+			moved=moved or (cars[response_id]["node"] as Node3D).position.distance_to(response_start)>5.0
+		arrived=arrived or response_arrived
+		if not dispatch.active():
+			break
+	assert(moved and arrived)
+	restore_service_fixture(fixture)
 	assert(not dispatch.active() and dispatch_done==prior_done+1 and dispatch_bonus==prior_bonus+100 and fine_total==prior_fines)
 	assert(c["state"]=="impounded" and not n.visible and not incident_scene.visible)
 	assert(dispatch_log.back()["result"]=="Выполнен")
@@ -3213,3 +3318,380 @@ func garage_smoke() -> int:
 	assert(not ranks_view and not garage_view)
 	print("GARAGE_SMOKE_OK ranks=",CareerState.RANKS.size()," fleet=",FleetState.VEHICLES.size()," upgrades=",FleetState.UPGRADES.size()," wallet=",career.balance)
 	return 28
+
+func build_uniform_details() -> void:
+	duty_vest=Node3D.new()
+	officer.add_child(duty_vest)
+	var yellow:=art.material(Color("#d9d75a"),0.86)
+	var silver:=art.material(Color("#c2d0d4"),0.5,0.12)
+	for side in [-1,1]:
+		art.cube(duty_vest,Vector3(float(side)*0.13,1.15,0.17),Vector3(0.19,0.50,0.055),yellow)
+		art.cube(duty_vest,Vector3(float(side)*0.13,1.15,-0.17),Vector3(0.19,0.50,0.055),yellow)
+	for z in [-0.20,0.20]:
+		art.cube(duty_vest,Vector3(0,1.02,z),Vector3(0.47,0.065,0.035),silver)
+		duty_vest.visible=false
+	for arm in arms:
+		var marks:=Node3D.new()
+		arm.add_child(marks)
+		marks.position=Vector3(0,0.07,0)
+		rank_marks.append(marks)
+
+func refresh_uniform() -> void:
+	duty_vest.visible=uniform_variant==1
+	if shown_rank==career.rank_index:
+		return
+	shown_rank=career.rank_index
+	for root in rank_marks:
+		for child in root.get_children():
+			root.remove_child(child)
+			child.queue_free()
+		art.cube(root,Vector3(0,0,0),Vector3(0.15,0.045,0.21),art.material(Color("#22364b"),0.86))
+		if shown_rank>0:
+			var metal:=art.material(Color("#a8bfcb") if shown_rank<6 else (Color("#e1bf68") if shown_rank<12 else Color("#f0da95")),0.45,0.35)
+			for i in range(posmod(shown_rank-1,5)+1):
+				art.cube(root,Vector3(0,0.034,-0.075+float(i)*0.036),Vector3(0.12,0.022,0.015),metal)
+
+func toggle_station() -> void:
+	if tablet_open or history_open or driving or not no_open_cases():
+		return
+	if indoors:
+		if not station.at_exit(officer.position):
+			return
+		indoors=false
+		station.root.visible=false
+		officer.position=station_return
+		yaw=0.0
+		notice="Вы вышли из участка."
+	else:
+		if officer.position.distance_to(STATION_POINT)>4.5:
+			return
+		station_return=officer.position
+		selected=-1
+		indoors=true
+		station.root.visible=true
+		officer.position=StationInterior.ENTRY
+		yaw=0.0
+		notice="Кабинет слева, диспетчерская прямо, раздевалка справа."
+	first_person=false
+	pitch=0.25
+	camera_distance=4.2 if indoors else 6.5
+	clear_touches()
+	update_camera(1.0)
+	update_hud()
+
+func station_interact() -> void:
+	if not indoors or tablet_open or history_open:
+		return
+	match station.zone(officer.position):
+		0: show_career()
+		1:
+			show_history()
+			dispatch_history_view=true
+			refresh_tablet()
+		2:
+			uniform_variant=1-uniform_variant
+			refresh_uniform()
+			notice="Светоотражающий жилет надет." if uniform_variant==1 else "Стандартная форма."
+			if not test_mode and not preview_mode:
+				save_profile()
+			update_hud()
+
+func refresh_station_hud() -> void:
+	refresh_uniform()
+	station_button.visible=not driving and no_open_cases() and (station.at_exit(officer.position) if indoors else officer.position.distance_to(STATION_POINT)<4.5)
+	station_button.text="Выйти наружу" if indoors else "Войти в участок"
+	var zone:=station.zone(officer.position) if indoors else -1
+	station_action_button.visible=zone>=0
+	overlay.indoors=indoors
+	overlay.interior_pos=Vector2(officer.position.x-StationInterior.ORIGIN.x,officer.position.z-StationInterior.ORIGIN.z)
+	overlay.response_visible=response_id>=0
+	if response_id>=0:
+		var n:=cars[response_id]["node"] as Node3D
+		overlay.response_pos=Vector2(n.position.x,n.position.z)
+		if response_role!="return":
+			evidence.text+="\n"+("Экипаж" if response_role=="backup" else "Эвакуатор")+(": на месте" if response_arrived else ": %.0f м"%officer.position.distance_to(n.position))
+	if not indoors:
+		return
+	target_button.visible=false
+	stop_button.visible=false
+	doc_button.visible=false
+	enter_button.visible=false
+	garage_button.visible=false
+	career_button.visible=false
+	history_button.visible=false
+	dispatch_request_button.visible=false
+	status.text="УЧАСТОК · "+career.rank_name()
+	evidence.text="Кабинет · Диспетчерская · Раздевалка"
+	if zone>=0:
+		station_action_button.text=String(StationInterior.ZONES[zone]["action"])
+		evidence.text=String(StationInterior.ZONES[zone]["name"])
+
+func spawn_response(role: String,target_index: int) -> bool:
+	if target_index<0 or target_index>=cars.size():
+		return false
+	if response_id>=0:
+		if response_role!="return" or cars[response_id]["turning"]:
+			return false
+		remove_response()
+	var target: Dictionary=cars[target_index]
+	var target_body:=target["node"] as Node3D
+	var goal: int=target["next_edge"] if target["turning"] else target["edge"]
+	var best:=1.0e9
+	var chosen: Dictionary={}
+	for edge in roads.edges:
+		var eid: int=edge["id"]
+		for progress in [10.0,18.0,26.0,34.0,42.0,50.0]:
+			var pose:=roads.edge_pose(eid,progress)
+			var pos: Vector3=pose["position"]
+			var d:=pos.distance_to(target_body.position)
+			if d<14.0 or pos.distance_to(officer.position)<13.0 or pos.distance_to(patrol_car.position)<12.0:
+				continue
+			var safe:=true
+			for c in cars:
+				if c["state"]!="impounded" and not c["turning"] and c["edge"]==eid and absf(float(c["s"])-progress)<GAP:
+					safe=false
+					break
+			if not safe:
+				continue
+			var candidate: Dictionary={"id":cars.size(),"edge":eid,"s":progress,"next_edge":-1,"turning":false,"yield_offset":0.0}
+			if not pose_clear(candidate,progress):
+				continue
+			var cycle:=eid==goal and not target["turning"] and progress>float(target["s"])
+			var route:=NavigationAssist.lane_route(roads,eid,goal,cycle)
+			var cost:=float(route.size())*65.0+d
+			if cost<best:
+				best=cost
+				chosen=candidate
+	if chosen.is_empty():
+		return false
+	var node: Node3D
+	if role=="backup":
+		node=car_model(Color("#edf0f2"),true,1,"DPS UNIT")
+		box(node,Vector3(-0.28,2.05,0),Vector3(0.47,0.13,0.32),Color("#3988fa"))
+		box(node,Vector3(0.28,2.05,0),Vector3(0.47,0.13,0.32),Color("#d94a4b"))
+	else:
+		node=make_tow_truck()
+	chosen.merge({"node":node,"state":"drive","speed":0.0,"desired":16.0 if role=="backup" else 12.0,"peak":0.0,"personality":0,"hops":0,"turns":0,"red_light":false,"red_junction":-1,"service_role":role,"service_goal":-1,"service_edge":-1,"recheck_after":1.0e9,"plate":"DPS UNIT" if role=="backup" else "TOW 01"})
+	cars.append(chosen)
+	drive_obstacles.append(node)
+	response_id=cars.size()-1
+	response_role=role
+	response_target=target_index
+	response_arrived=false
+	response_load=0.0
+	update_car(chosen)
+	return true
+
+func make_tow_truck() -> Node3D:
+	var node:=Node3D.new()
+	add_child(node)
+	var yellow:=art.material(Color("#e0ab38"),0.55)
+	var steel:=art.material(Color("#424e57"),0.75)
+	var glass:=art.material(Color("#385d73"),0.28)
+	var rubber:=art.material(Color("#25292c"),0.92)
+	art.cube(node,Vector3(0,0.48,0),Vector3(1.86,0.42,4.24),steel)
+	art.cube(node,Vector3(0,1.18,-1.15),Vector3(1.87,1.42,1.76),yellow)
+	art.cube(node,Vector3(0,1.54,-2.045),Vector3(1.61,0.60,0.045),glass)
+	for side in [-1,1]:
+		art.cube(node,Vector3(float(side)*0.95,1.53,-1.17),Vector3(0.045,0.56,1.14),glass)
+		for z in [-1.36,1.34]:
+			var wheel_mesh:=art.taper(node,Vector3(float(side)*0.91,0.36,z),0.34,0.34,0.23,rubber)
+			wheel_mesh.rotation.z=PI*0.5
+	art.cube(node,Vector3(0,0.76,0.96),Vector3(1.90,0.19,2.36),steel)
+	for side in [-1,1]:
+		art.cube(node,Vector3(float(side)*0.86,0.88,0.96),Vector3(0.13,0.11,2.26),yellow)
+	for j in range(6):
+		art.cube(node,Vector3(0,0.865,-0.08+float(j)*0.40),Vector3(1.63,0.025,0.07),yellow)
+	art.cube(node,Vector3(0,1.96,-1.15),Vector3(0.95,0.15,0.30),art.material(Color("#ffb52a"),0.4,0.0,1.5))
+	var l:=Label3D.new()
+	l.text="ЭВАКУАТОР"
+	l.position=Vector3(0,2.25,0.5)
+	l.font_size=36
+	l.pixel_size=0.008
+	l.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	node.add_child(l)
+	return node
+
+func prepare_response_route(c: Dictionary) -> void:
+	if response_role=="return" or response_target<0 or response_target>=cars.size():
+		return
+	var target: Dictionary=cars[response_target]
+	var goal: int=target["next_edge"] if target["turning"] else target["edge"]
+	if int(c.get("service_goal",-1))==goal and int(c.get("service_edge",-1))==int(c["edge"]) and int(c["next_edge"])>=0:
+		return
+	var cycle: bool=c["edge"]==goal and not target["turning"] and float(c["s"])>float(target["s"])
+	var path:=NavigationAssist.lane_route(roads,int(c["edge"]),goal,cycle)
+	if not path.is_empty():
+		c["next_edge"]=path[0]
+	else:
+		c["next_edge"]=roads.route_next(int(c["edge"]),int(c["id"]))
+	c["service_goal"]=goal
+	c["service_edge"]=c["edge"]
+
+func update_response(dt: float) -> void:
+	if response_id<0:
+		return
+	var c: Dictionary=cars[response_id]
+	if response_role=="return":
+		if clock>=response_retire_at and not c["turning"]:
+			remove_response()
+		return
+	if response_target<0 or response_target>=cars.size():
+		depart_response(response_role)
+		return
+	var target: Dictionary=cars[response_target]
+	var n:=c["node"] as Node3D
+	var body:=target["node"] as Node3D
+	if response_role=="backup":
+		response_arrived=n.position.distance_to(body.position)<18.0
+	else:
+		if not response_arrived and not c["turning"] and n.position.distance_to(body.position)<12.0:
+			response_arrived=true
+			c["state"]="parked"
+			c["speed"]=0.0
+			response_load=3.0
+			notice="Эвакуатор прибыл. Идёт передача автомобиля."
+		elif response_arrived:
+			response_load=maxf(0.0,response_load-dt)
+
+func update_tow_service(dt: float) -> void:
+	dispatch.remaining=maxf(0.0,dispatch.remaining-dt)
+	dispatch.elapsed+=dt
+	if response_role=="tow" and response_arrived and response_load<=0.0:
+		finish_dispatch("complete")
+		return
+	if dispatch.remaining<=0.0:
+		finish_dispatch("service_timeout")
+		return
+	if response_id<0 or response_role=="return":
+		response_retry-=dt
+		if response_retry<=0.0:
+			response_retry=2.0
+			spawn_response("tow",dispatch.target)
+
+func depart_response(role: String) -> void:
+	if response_id<0 or response_role!=role:
+		return
+	var c: Dictionary=cars[response_id]
+	c["state"]="drive"
+	c["desired"]=12.0
+	response_role="return"
+	response_target=-1
+	response_arrived=false
+	response_load=0.0
+	response_retire_at=clock+18.0
+
+func remove_response() -> void:
+	if response_id<0:
+		return
+	# Only the final array element is a responder; all civilian indexes stay stable.
+	assert(response_id==cars.size()-1)
+	var c: Dictionary=cars[response_id]
+	if c["turning"]:
+		roads.release(int(roads.edges[int(c["edge"])]["to"]),int(c["id"]))
+	var n:=c["node"] as Node3D
+	drive_obstacles.erase(n)
+	cars.pop_back()
+	remove_child(n)
+	n.queue_free()
+	response_id=-1
+	response_target=-1
+	response_role=""
+	response_arrived=false
+	response_load=0.0
+
+func isolate_service_fixture(target_index: int) -> Dictionary:
+	# Test/preview fixture only: isolate unrelated traffic and place the incident on a long lane.
+	assert(test_mode or preview_mode)
+	remove_response()
+	var saved: Dictionary={"others":{},"owners":roads.owners.duplicate(true),"patrol_pos":patrol_car.position}
+	roads.owners.clear()
+	for i in range(cars.size()):
+		if i==target_index:
+			continue
+		var c: Dictionary=cars[i]
+		var n:=c["node"] as Node3D
+		saved["others"][i]={"state":c["state"],"until":c.get("impound_until",0.0),"pos":n.position,"visible":n.visible}
+		c["state"]="impounded"
+		c["impound_until"]=1.0e9
+		n.position=Vector3(500,0,500)
+		n.visible=false
+	var target: Dictionary=cars[target_index]
+	target["edge"]=0
+	target["s"]=44.0
+	target["next_edge"]=-1
+	target["turning"]=false
+	target["yield_offset"]=0.0
+	update_car(target)
+	var n:=target["node"] as Node3D
+	officer.position=n.position+Vector3(2.0,0.16,0)
+	patrol_car.position=Vector3(7.8,0.08,-17.0)
+	incident_scene.position=n.position
+	incident_scene.rotation.y=n.rotation.y
+	return saved
+
+func restore_service_fixture(saved: Dictionary) -> void:
+	assert(test_mode or preview_mode)
+	remove_response()
+	roads.owners=saved["owners"]
+	patrol_car.position=saved["patrol_pos"]
+	for i in saved["others"]:
+		var c: Dictionary=cars[i]
+		var data: Dictionary=saved["others"][i]
+		c["state"]=data["state"]
+		c["impound_until"]=data["until"]
+		var n:=c["node"] as Node3D
+		n.position=data["pos"]
+		n.visible=data["visible"]
+
+func station_smoke() -> int:
+	var before:=cars.size()
+	officer.position=STATION_POINT
+	var outside:=officer.position
+	toggle_station()
+	assert(indoors and station.root.visible and station.walkable(officer.position))
+	assert(not dispatch_available() and closest()==-1)
+	assert(not station.walkable(StationInterior.ORIGIN+Vector3(-4,0,-3)))
+	assert(not station.walkable(StationInterior.ORIGIN+Vector3(0,0,-5.9)))
+	officer.position=StationInterior.ORIGIN+Vector3(-7.5,0.16,-3.0)
+	assert(station.zone(officer.position)==0)
+	station_interact()
+	assert(history_open and career_view)
+	close_tablet()
+	officer.position=StationInterior.ORIGIN+Vector3(0,0.16,-3.0)
+	station_interact()
+	assert(history_open and dispatch_history_view)
+	close_tablet()
+	officer.position=StationInterior.ORIGIN+Vector3(7.5,0.16,-3.0)
+	var previous:=uniform_variant
+	station_interact()
+	assert(uniform_variant!=previous and duty_vest.visible==(uniform_variant==1))
+	toggle_station()
+	assert(indoors)
+	officer.position=StationInterior.ENTRY
+	toggle_station()
+	assert(not indoors and not station.root.visible and officer.position==outside and cars.size()==before)
+	assert(rank_marks.size()==2 and shown_rank==career.rank_index)
+	# Physical backup uses the normal traffic integrator and is never selectable.
+	var idx:=0
+	var fixture:=isolate_service_fixture(idx)
+	var target: Dictionary=cars[idx]
+	target["state"]="parked"
+	assert(spawn_response("backup",idx))
+	assert(response_id==before and cars.size()==before+1)
+	var unit:=cars[response_id]["node"] as Node3D
+	var start:=unit.position
+	var approached:=false
+	for k in range(300):
+		advance_traffic(0.05)
+		if response_arrived:
+			approached=true
+			break
+	assert(approached and unit.position.distance_to(start)>1.0)
+	depart_response("backup")
+	assert(response_role=="return")
+	restore_service_fixture(fixture)
+	target["state"]="drive"
+	assert(response_id==-1 and cars.size()==before and not drive_obstacles.has(unit))
+	print("STATION_SMOKE_OK zones=",StationInterior.ZONES.size()," ranks=",CareerState.RANKS.size()," physical_backup=",approached," physical_tow=verified_by_dispatch")
+	return 22

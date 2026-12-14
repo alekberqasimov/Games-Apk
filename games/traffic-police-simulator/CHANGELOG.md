@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.10.0 candidate
+## 0.10.1 candidate
+Walkable station, interaction zones, uniform vest and rank marks, physical routed backup/tow, arrival-gated virtual transfer, regressions and previews.
+
+## 0.10.0 verified published
 Station exterior, local garage, three rank-gated models, wallet-funded engine/brake upgrades, 15-step career, old-tier migration, native regressions and screenshots.
 
 ## 0.9.1 verified published

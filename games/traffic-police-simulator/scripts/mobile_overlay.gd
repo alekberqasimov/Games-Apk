@@ -18,6 +18,10 @@ var drive_mode:=0
 var route_points: Array[Vector2]=[]
 var patrol_pos:=Vector2.ZERO
 var station_pos:=Vector2(8.6,-21.0)
+var indoors:=false
+var interior_pos:=Vector2.ZERO
+var response_visible:=false
+var response_pos:=Vector2.ZERO
 
 func map_point(world: Vector2) -> Vector2:
 	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
@@ -47,6 +51,16 @@ func _draw() -> void:
 		draw_circle(joy_center,24.0,Color("#c9dce5"),false,2.0,true)
 	draw_rect(map_rect,Color("#172c35d9"))
 	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
+	if indoors:
+		var center:=map_rect.get_center()
+		var scale:=5.0
+		draw_rect(Rect2(center-Vector2(12,8)*scale,Vector2(24,16)*scale),Color("#627c8a"),false,2.0)
+		for x in [-4.0,4.0]:
+			draw_line(center+Vector2(x,-8)*scale,center+Vector2(x,1.7)*scale,Color("#95aab6"),2.0,true)
+		for x in [-7.5,0.0,7.5]:
+			draw_circle(center+Vector2(x,-3)*scale,5.0,Color("#70d6e8"))
+		draw_circle(center+interior_pos*scale,4.0,Color.WHITE)
+		return
 	for axis in [-84.0,0.0,84.0]:
 		var a:=map_point(Vector2(axis,-84.0))
 		var b:=map_point(Vector2(axis,84.0))
@@ -65,6 +79,8 @@ func _draw() -> void:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
 	for pos in pedestrian_positions:
 		draw_circle(map_point(pos),1.25,Color("#8fdca7"))
+	if response_visible:
+		draw_circle(map_point(response_pos),4.6,Color("#64baff"),false,2.0,true)
 	if incident_visible:
 		var p:=map_point(incident_pos)
 		draw_circle(p,7.5,Color("#ffaf48"),false,2.0,true)
