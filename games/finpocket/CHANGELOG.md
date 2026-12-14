@@ -39,3 +39,8 @@
 - Confirmed 0.2.1 CI-R1 successful (compile, tests, lint, R8, unsigned APK/AAB inspection); separate local JVM smoke 14 groups and 1000 seeded cases PASS.
 - Added five custom field types, validation, rename, wallet rename/delete unused and in-memory before/after audit history with localized UI. Added tests and encrypted storage design.
 - 0.2.2 CI pending. No persistent storage or signed distribution; warning triage and signing still open.
+
+## FP-002C-A-R1 — 2026-12-14
+- Identified actual 0.2.2 compile failure in Boolean custom-field picker (run 49262028299), not a dependency HTTP 429 error.
+- Replaced malformed inline expression with explicit localized choices and callback. New validation pending.
+- Researched SDK36-compatible SQLCipher/Room candidate versions and documented validation gates. No encryption implementation or APK distribution in this repair.

@@ -1,0 +1,4 @@
+# FP-002C-A-R1 repair evidence
+Failed run: https://github.com/alekberqasimov/Games-Apk/actions/runs/49262028299 ; job 151558156622. Both compileDebugKotlin and compileReleaseKotlin failed at DemoJournal.kt:240. Reported missing onPick and unterminated string/expected comma/parenthesis. Root cause stray quote after R.string.field_no and malformed closing punctuation.
+Repair: split choices into named list and pass explicit trailing lambda; preserve empty selection versus explicit false. No build claims until new CI completes.
+Regression: required Boolean empty is rejected, true and false accepted, locale labels AZ/EN/RU, SELECT remains selectable, no crash on save. Existing FieldAuditTest covers false and invalid values; device test pending. Recheck full Android build, unit, lint, R8 and manifest inspection. No installation or signer verification for unsigned artifacts.

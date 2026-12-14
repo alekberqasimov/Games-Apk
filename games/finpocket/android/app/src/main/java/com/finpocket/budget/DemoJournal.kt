@@ -237,7 +237,14 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             when(field.type) {
                 FieldType.BOOLEAN -> {
                     Text(label)
-                    Pick(inputs[field.id].orEmpty(),listOf("" to stringResource(R.string.demo_choose),"true" to stringResource(R.string.field_yes),"false" to stringResource(R.string.field_no"))){inputs=inputs+(field.id to it)}
+                    val choices = listOf(
+                        "" to stringResource(R.string.demo_choose),
+                        "true" to stringResource(R.string.field_yes),
+                        "false" to stringResource(R.string.field_no)
+                    )
+                    Pick(inputs[field.id].orEmpty(), choices) { selected ->
+                        inputs = inputs + (field.id to selected)
+                    }
                 }
                 FieldType.SELECT -> {
                     Text(label)
