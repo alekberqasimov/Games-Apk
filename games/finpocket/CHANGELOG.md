@@ -88,3 +88,7 @@
 ## FP-002C-B1-R3 — emulator setup
 - R2 static validation passed; Android runtime blocked by missing AVD registry, before test execution.
 - Extracted shared emulator script with explicit AVD paths, discovery check, bounded boot, failure diagnostics and fixed serial. No runtime pass or APK claimed.
+
+## R4 — dependency reliability
+- Diagnosed repeat KSP resolution failure; use the same officially published implementation module and keep versions pinned. Save verified compile cache before Android runtime tests; bounded retry on recognized dependency failures.
+- No Android runtime acceptance or APK claim.

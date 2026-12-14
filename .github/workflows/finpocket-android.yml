@@ -31,13 +31,15 @@ jobs:
           echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
-      - name: Cache official Gradle dependencies
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      - name: Restore official Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: |
             ~/.gradle/caches/modules-2
-          key: finpocket-gradle-8.13-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
+          key: finpocket-gradle-8.13-v2-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
           restore-keys: |
+            finpocket-gradle-8.13-v2-${{ runner.os }}-
             finpocket-gradle-8.13-${{ runner.os }}-
       - name: Compile, unit tests, lint and unsigned release validation
         working-directory: games/finpocket/android
@@ -46,20 +48,27 @@ jobs:
           set -euo pipefail
           LOG="$RUNNER_TEMP/finpocket-gradle.log"
           for attempt in 1 2 3; do
-            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
+            if gradle --no-daemon --console=plain --stacktrace :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
               exit 0
             fi
-            if ! grep -Eq 'status code 429|Too Many Requests' "$LOG"; then
-              echo "Non-rate-limit build failure: not retrying."
+            # Retry only recognized remote-resolution failures, not source/test/lint errors.
+            if ! grep -Eq 'status code 429|Too Many Requests|status code 502|status code 503|status code 504|Plugin \[id: .com.google.devtools.ksp., version: .2.2.21-2.0.4., apply: false\] was not found|could not resolve plugin artifact .com.google.devtools.ksp:symbol-processing-gradle-plugin:2.2.21-2.0.4' "$LOG"; then
+              echo "Non-transient or unclassified build failure: not retrying."
               exit 1
             fi
             if [ "$attempt" -eq 3 ]; then
-              echo "Official dependency repository still rate-limited after three attempts."
+              echo "Official dependency resolution still failed after three attempts."
               exit 1
             fi
             sleep "$((attempt * 90))"
           done
           exit 1
+      - name: Save compiled dependency cache before device tests
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - name: Inspect unsigned release candidate (not installable)
         shell: bash
         run: |

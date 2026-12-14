@@ -54,3 +54,6 @@ NFR-010: archived byte-identical generated Room schema v1 and added five locally
 
 ## R3 evidence
 NFR-016 static alignment verified for packaged 64-bit libraries in APK/AAB; runtime compatibility still open. FR-004/013/022, NFR-005/010/018 and SEC-20 remain SOURCE pending actual Android storage tests. R2 infrastructure failure diagnosed from downloaded emulator log (AVD not found). Shared R3 runner added; B2 remains isolated until acceptance.
+
+## R4 build reliability
+NFR-015/017: pinned official KSP implementation resolution and post-compile dependency cache save. Runtime gates unchanged; earlier static passes remain evidence only for their exact builds. New build pending.
