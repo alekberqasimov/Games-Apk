@@ -1,0 +1,137 @@
+name: FinPocket signed phone test
+on:
+  workflow_dispatch:
+    inputs:
+      warning_reviewed:
+        description: 'Installation warning classified/resolved; direct synthetic testing approved'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: finpocket-phone-test
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && inputs.warning_reviewed == true
+    environment: finpocket-phone-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verified tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: finpocket-gradle-8.13-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
+      - name: Compile, test, lint non-debuggable test package
+        working-directory: games/finpocket/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintPhoneTest :app:assemblePhoneTest 2>&1 | tee "$RUNNER_TEMP/finpocket-phone.log"; then exit 0; fi
+            if ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/finpocket-phone.log" || [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep "$((attempt * 90))"
+          done
+          exit 1
+      - name: Sign and verify exact APK and ZIP
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FINPOCKET_TEST_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.FINPOCKET_TEST_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FINPOCKET_TEST_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.FINPOCKET_TEST_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.FINPOCKET_TEST_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$STORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
+          EXPECTED="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          umask 077
+          KS="$(mktemp "$RUNNER_TEMP/finpocket-key.XXXXXX")"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          unset KEYSTORE_B64
+          mapfile -t candidates < <(find games/finpocket/android/app/build/outputs/apk/phoneTest -name '*-unsigned.apk' -type f)
+          test "${#candidates[@]}" -eq 1
+          INPUT="${candidates[0]}"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p dist
+          "$TOOLS/aapt" dump badging "$INPUT" > dist/manifest.txt
+          grep -F "package: name='com.finpocket.budget.test' versionCode='5' versionName='0.2.2'" dist/manifest.txt
+          grep -F "targetSdkVersion:'36'" dist/manifest.txt
+          if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" dist/manifest.txt; then exit 1; fi
+          "$TOOLS/zipalign" -c -P 16 -v 4 "$INPUT" > dist/alignment.txt
+          APK=FinPocket_v0.2.2_phone_test.apk
+          ZIP=FinPocket_v0.2.2_phone_test.zip
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "dist/$APK" "$INPUT"
+          unset STORE_PASSWORD KEY_PASSWORD
+          cd dist
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee signature.txt
+          grep -Fx 'Number of signers: 1' signature.txt
+          grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED" signature.txt
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' signature.txt
+          "$TOOLS/aapt" dump badging "$APK" > signed-manifest.txt
+          cmp manifest.txt signed-manifest.txt
+          unzip -t "$APK" > crc.txt
+          unzip -Z1 "$APK" > entries.txt
+          grep -Fx AndroidManifest.xml entries.txt
+          grep -Fx classes.dex entries.txt
+          zip -q "$ZIP" "$APK"
+          unzip -t "$ZIP"
+          unzip -p "$ZIP" "$APK" | cmp - "$APK"
+          sha256sum "$APK" "$ZIP" > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
+          printf 'Non-debuggable synthetic test; dedicated owner test certificate; not Play approval. No real financial data.\n' > SIGNING.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FinPocket-v0.2.2-phone-test
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && inputs.warning_reviewed == true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: FinPocket-v0.2.2-phone-test
+          path: dist
+      - name: Publish verified test APK and ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          T=games/finpocket/builds/v0.2.2
+          test ! -e "$T/FinPocket_v0.2.2_phone_test.apk"
+          (cd dist && sha256sum -c SHA256SUMS.txt && unzip -p FinPocket_v0.2.2_phone_test.zip FinPocket_v0.2.2_phone_test.apk | cmp - FinPocket_v0.2.2_phone_test.apk)
+          mkdir -p "$T"
+          cp dist/* "$T/"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f "$T/"
+          git commit -m 'Publish verified FinPocket 0.2.2 owner phone test'
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in FinPocket_v0.2.2_phone_test.apk FinPocket_v0.2.2_phone_test.zip; do
+            git show "origin/main:$T/$FILE" | cmp - "$T/$FILE"
+          done

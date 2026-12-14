@@ -44,3 +44,7 @@
 - Identified actual 0.2.2 compile failure in Boolean custom-field picker (run 49262028299), not a dependency HTTP 429 error.
 - Replaced malformed inline expression with explicit localized choices and callback. New validation pending.
 - Researched SDK36-compatible SQLCipher/Room candidate versions and documented validation gates. No encryption implementation or APK distribution in this repair.
+
+## FP-SIGN-001 — 2026-12-14
+- Added manual protected non-debuggable phone-test build/signing path with pinned certificate fingerprint and verified versioned publication; no debug fallback.
+- Added owner setup instructions. Installation warning triage, signing environment configuration and CI execution still pending; no APK delivered.

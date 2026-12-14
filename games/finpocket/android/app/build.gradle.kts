@@ -15,6 +15,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        create("phoneTest") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            isDebuggable = false
+            signingConfig = null
+            matchingFallbacks += listOf("release")
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

@@ -8,3 +8,5 @@ Owner delivery rule (2026-12-14): after every successful verified test or produc
 FP-SEC-002: owner reported installation safety/license warning. Do not bypass Android/Play Protect or publish another debug release by default. Investigate exact warning and prioritize owner-controlled signed non-debug build and Play Internal Testing. No delivery claims for unsigned outputs. See security/INSTALL_WARNING.md. Keep development moving via validated source and synthetic unit tests; do not collect real records until encryption and privacy gates pass.
 
 Owner delivery preference D15: each verified, installable test APK is delivered in chat with a direct immutable GitHub raw URL to the exact published APK (and ZIP); source or Actions status links must be labeled as such. Never provide a link to a nonexistent or unsigned APK. FP-SEC-002 remains in effect.
+
+FP-SIGN-001: prefer owner-managed persistent test key and manual phone-test workflow with warning triage and protected environment approval. No debug fallback, no unverified install link. See security/PHONE_TEST_SETUP.md.
