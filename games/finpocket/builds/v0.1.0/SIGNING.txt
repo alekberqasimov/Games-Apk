@@ -1,0 +1,1 @@
+Test-only debug signature; no financial data. Future test build may require uninstall. Not Play production.

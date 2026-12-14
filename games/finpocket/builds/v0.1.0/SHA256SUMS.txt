@@ -1,0 +1,2 @@
+aa42981bf9a4945cfe080ef50dc580fbb2461318cf6919bd55523e99766b860a  FinPocket_v0.1.0_test.apk
+5c9813a73997497b9bbccfac7ace49a1d6d16aa292d3c3bf50a58bdb37463676  FinPocket_v0.1.0_test.zip
