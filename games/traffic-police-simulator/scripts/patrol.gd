@@ -115,6 +115,19 @@ var yield_events := 0
 var lane_change_events := 0
 var lane_change_checks := 0
 var signal_updates := 0
+const TrafficIndex = preload("res://scripts/traffic_index.gd")
+var traffic_index: TrafficIndex=TrafficIndex.new()
+var sky_day := -2.0
+var sky_condition := -1
+var sky_sun_step := -999
+var last_street_flag := -1
+var sky_updates := 0
+var traffic_ticks := 0
+var modal_refresh_acc := 0.0
+var perf_samples := 0
+var perf_worst_usec := 0
+var perf_slow_ticks := 0
+var perf_label: Label
 const LANE_CHANGE_SECONDS := 2.3
 const LANE_CHANGE_LOOKAHEAD := 24.0
 var warnings_total := 0
@@ -280,6 +293,7 @@ func build_world() -> void:
 	sky_mat.ground_horizon_color=Color("#d0d6d1")
 	sky_mat.sun_angle_max=8.0
 	var sky:=Sky.new()
+	sky.radiance_size=Sky.RADIANCE_SIZE_64
 	sky.sky_material=sky_mat
 	world.background_mode=Environment.BG_SKY
 	world.sky=sky
@@ -458,6 +472,8 @@ func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ
 	var n:=Node3D.new()
 	add_child(n)
 	art.make_vehicle(n,color,style,police,plate)
+	if not police:
+		art.optimize_civilian(n)
 	return n
 
 # Each car owns a directed edge or its reserved intersection connector.
@@ -505,12 +521,16 @@ func car_pose(c: Dictionary,s: float,override_offset: float=-1.0,change_progress
 func update_car(c: Dictionary) -> void:
 	var node:=c["node"] as Node3D
 	var pose:=car_pose(c,float(c["s"]))
-	node.position=pose["position"]
-	node.rotation.y=pose["yaw"]
+	var next_pos: Vector3=pose["position"]
+	var next_yaw: float=pose["yaw"]
+	if node.position!=next_pos:
+		node.position=next_pos
+	if absf(wrapf(node.rotation.y-next_yaw,-PI,PI))>0.00001:
+		node.rotation.y=next_yaw
 
 func first_on_edge(id: int,exclude: int=-1) -> float:
 	var first:=float(roads.edges[id]["length"])+GAP
-	for other in cars:
+	for other in traffic_index.on_lane(id,cars):
 		if int(other["id"])!=exclude and RoadNetwork.occupies(other,id):
 			first=minf(first,float(other["s"]))
 	return first
@@ -520,16 +540,18 @@ func following_gap(speed: float) -> float:
 
 func leader_limit(c: Dictionary) -> float:
 	var id: int=c["edge"]
-	var s: float=c["s"]
+	var progress: float=c["s"]
 	var to_id:=int(c.get("change_to",-1))
 	var end: float=roads.edges[id]["length"]
 	var gap:=following_gap(float(c["speed"]))
-	for other in cars:
-		if other["id"]==c["id"] or float(other["s"])<=s:
-			continue
-		if RoadNetwork.occupies(other,id) or (to_id>=0 and RoadNetwork.occupies(other,to_id)):
+	for other in traffic_index.on_lane(id,cars):
+		if other["id"]!=c["id"] and float(other["s"])>progress and RoadNetwork.occupies(other,id):
 			end=minf(end,float(other["s"])-gap)
-	return maxf(s,end)
+	if to_id>=0:
+		for other in traffic_index.on_lane(to_id,cars):
+			if other["id"]!=c["id"] and float(other["s"])>progress and RoadNetwork.occupies(other,to_id):
+				end=minf(end,float(other["s"])-gap)
+	return maxf(progress,end)
 
 func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0,change_progress: float=-1.0) -> bool:
 	var pose:=car_pose(c,s,override_offset,change_progress)
@@ -539,7 +561,7 @@ func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0,change_progre
 		return false
 	if pos.distance_squared_to(patrol_car.position)<36.0 and patrol_car.overlaps(pos,angle,patrol_car):
 		return false
-	for other in cars:
+	for other in traffic_index.near(pos,cars):
 		if other["id"]==c["id"] or other["state"]=="impounded":
 			continue
 		var node:=other["node"] as Node3D
@@ -666,6 +688,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	update_car(c)
 
 func advance_traffic(dt: float) -> void:
+	var started_usec:=Time.get_ticks_usec()
 	clock+=dt
 	population.tick(dt,clock,roads,cars,patrol_car)
 	# Finish reserved crossings first, then process each lane front-to-back.
@@ -677,8 +700,14 @@ func advance_traffic(dt: float) -> void:
 		if a["edge"]==b["edge"]:
 			return float(a["s"])>float(b["s"])
 		return int(a["edge"])<int(b["edge"]))
+	traffic_index.begin(cars)
 	for car in ordered:
+		# Remove the old pose and membership before moving; insert the exact new pose.
+		traffic_index.erase(car)
 		advance_car(car,dt)
+		traffic_index.insert(car)
+	traffic_index.finish()
+	traffic_ticks+=1
 	for item in traffic_signals:
 		var green_now:=roads.green(int(item["node"]),int(item["dir"]),clock)
 		if item.has("green") and bool(item["green"])==green_now:
@@ -690,13 +719,24 @@ func advance_traffic(dt: float) -> void:
 	update_response(dt)
 	update_pursuit(dt)
 	update_dispatch(dt)
+	var elapsed_usec:=Time.get_ticks_usec()-started_usec
+	perf_samples+=1
+	perf_worst_usec=maxi(perf_worst_usec,elapsed_usec)
+	if elapsed_usec>16667:
+		perf_slow_ticks+=1
 
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
 	sun_light.shadow_enabled=quality>0
-	sun_light.directional_shadow_max_distance=[0.0,48.0,85.0][quality]
-	camera.far=[115.0,165.0,220.0][quality]
+	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][quality]
+	camera.far=[100.0,140.0,180.0][quality]
 	Engine.max_fps=[30,45,60][quality]
+	# Scale only 3D rendering on actual Android; keep HUD at native resolution.
+	if OS.get_name()=="Android":
+		get_viewport().scaling_3d_scale=[0.75,0.85,1.0][quality]
+	for c in cars:
+		if not c.has("service_role"):
+			art.set_civilian_range(c["node"],[28.0,40.0,55.0][quality])
 
 func cycle_quality() -> void:
 	quality=(quality+1)%3
@@ -905,7 +945,9 @@ func _physics_process(dt: float) -> void:
 	if tablet_open or history_open:
 		advance_traffic(dt)
 		patrol_car.update_lights(dt)
-		if career_view:
+		modal_refresh_acc+=dt
+		if career_view and modal_refresh_acc>=0.25:
+			modal_refresh_acc=0.0
 			refresh_tablet()
 		return
 	if driving:
@@ -925,7 +967,7 @@ func _physics_process(dt: float) -> void:
 	patrol_car.update_lights(dt)
 	update_camera(dt)
 	clock_acc+=dt
-	if clock_acc>=0.10:
+	if clock_acc>=0.15:
 		clock_acc=0.0
 		update_hud()
 
@@ -1765,6 +1807,7 @@ func smoke_test() -> void:
 	checks+=expanded_city_smoke()
 	checks+=intelligent_traffic_smoke()
 	checks+=road_contrast_smoke()
+	checks+=performance_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1842,7 +1885,8 @@ func visual_smoke() -> int:
 		var n:=car["node"] as Node3D
 		var style: int=n.get_meta("vehicle_style")
 		styles[style]=true
-		assert(n.get_child_count()>25)
+		assert(int(n.get_meta("original_geometry_count",0))>25)
+		assert(int(n.get_meta("optimized_geometry_count",0))<int(n.get_meta("original_geometry_count",0)))
 	assert(styles.size()==3)
 	for style in range(3):
 		var mesh: ArrayMesh=art.mesh_cache["body%d"%style]
@@ -3640,6 +3684,7 @@ func spawn_response(role: String,target_index: int) -> bool:
 	var goal: int=target["next_edge"] if target["turning"] else target["edge"]
 	var best:=1.0e9
 	var chosen: Dictionary={}
+	var route_lengths: Dictionary={}
 	for edge in roads.edges:
 		var eid: int=edge["id"]
 		for progress in [10.0,18.0,26.0,34.0,42.0,50.0]:
@@ -3661,8 +3706,10 @@ func spawn_response(role: String,target_index: int) -> bool:
 			if not pose_clear(candidate,progress):
 				continue
 			var cycle: bool=eid==goal and not bool(target["turning"]) and float(progress)>float(target["s"])
-			var route:=NavigationAssist.lane_route(roads,eid,goal,cycle)
-			var cost:=float(route.size())*65.0+d
+			var route_key:=eid*2+int(cycle)
+			if not route_lengths.has(route_key):
+				route_lengths[route_key]=NavigationAssist.lane_route(roads,eid,goal,cycle).size()
+			var cost:=float(route_lengths[route_key])*65.0+d
 			if cost<best:
 				best=cost
 				chosen=candidate
@@ -3902,7 +3949,7 @@ func update_climate(dt: float) -> void:
 	patrol_car.traction=climate.grip()
 	navigation.speed_factor=climate.visibility_factor()
 	climate_acc+=dt
-	if climate_acc>=0.25:
+	if climate_acc>=0.65 or sky_condition!=climate.condition():
 		climate_acc=0.0
 		apply_climate()
 
@@ -3922,16 +3969,23 @@ func apply_climate() -> void:
 	var condition:=climate.condition()
 	var cloud:=1.0 if condition==WorldClimate.CLEAR else 0.54
 	var light:=day*cloud
-	var darkness:=1.0-day
-	sky_surface.sky_top_color=Color("#101b36").lerp(Color("#508cb6") if condition==WorldClimate.CLEAR else Color("#667783"),day)
-	sky_surface.sky_horizon_color=Color("#26364c").lerp(Color("#d0e0e6") if condition==WorldClimate.CLEAR else Color("#b0bcc2"),day)
-	sky_surface.ground_horizon_color=sky_surface.sky_horizon_color
-	sky_surface.ground_bottom_color=Color("#242b33").lerp(Color("#79796b"),day)
+	# Updating procedural sky resources can regenerate radiance. Quantize only sky tint.
+	if sky_condition!=condition or absf(sky_day-day)>=0.045:
+		sky_condition=condition
+		sky_day=day
+		sky_surface.sky_top_color=Color("#101b36").lerp(Color("#508cb6") if condition==WorldClimate.CLEAR else Color("#667783"),day)
+		sky_surface.sky_horizon_color=Color("#26364c").lerp(Color("#d0e0e6") if condition==WorldClimate.CLEAR else Color("#b0bcc2"),day)
+		sky_surface.ground_horizon_color=sky_surface.sky_horizon_color
+		sky_surface.ground_bottom_color=Color("#242b33").lerp(Color("#79796b"),day)
+		sky_updates+=1
 	world_env.ambient_light_color=Color("#889dbd").lerp(Color("#c9dbe8"),day)
 	world_env.ambient_light_energy=0.34+0.38*light
 	sun_light.light_energy=0.10+0.88*light
 	sun_light.light_color=Color("#b1c5ef").lerp(Color("#fff0d9"),day)
-	sun_light.rotation_degrees=Vector3(-maxf(15.0,50.0*day),-34.0+(climate.hour()-8.0)*7.0,0.0)
+	var sun_step:=floori(climate.hour()*4.0)
+	if sky_sun_step!=sun_step:
+		sky_sun_step=sun_step
+		sun_light.rotation_degrees=Vector3(-maxf(15.0,50.0*day),-34.0+(float(sun_step)*0.25-8.0)*7.0,0.0)
 	sun_light.shadow_enabled=quality>0 and day>0.25
 	world_env.fog_enabled=not indoors and condition!=WorldClimate.CLEAR
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
@@ -3942,16 +3996,21 @@ func apply_climate() -> void:
 	var lamps_needed:=climate.lights_needed()
 	lamp_on=art.material(Color("#fff0cc"),0.5,0.0,1.8)
 	lamp_off=art.material(Color("#eee4c9"),0.8)
-	for lens in street_lamps:
-		lens.material_override=lamp_on if lamps_needed else lamp_off
+	var street_flag:=int(lamps_needed)
+	if last_street_flag!=street_flag:
+		last_street_flag=street_flag
+		for lens in street_lamps:
+			lens.material_override=lamp_on if lamps_needed else lamp_off
 	var near_lights: Array[OmniLight3D]=[]
 	for point in street_lights:
-		point.visible=false
-		if lamps_needed and not indoors and point.global_position.distance_to(officer.position)<30.0:
+		if lamps_needed and not indoors and point.global_position.distance_squared_to(officer.position)<900.0:
 			near_lights.append(point)
 	near_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D)->bool: return a.global_position.distance_squared_to(officer.position)<b.global_position.distance_squared_to(officer.position))
-	for i in range(mini(2 if quality==0 else 4,near_lights.size())):
-		near_lights[i].visible=true
+	var enabled_lights:=near_lights.slice(0,mini([1,2,3][quality],near_lights.size()))
+	for point in street_lights:
+		var should_show:=enabled_lights.has(point)
+		if point.visible!=should_show:
+			point.visible=should_show
 	if is_instance_valid(patrol_car.head_beam):
 		patrol_car.head_beam.visible=climate.headlights() and not indoors
 		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
@@ -3962,7 +4021,7 @@ func apply_climate() -> void:
 		if c["state"]!="impounded":
 			set_model_lamps(c["node"],lamps_needed and bool(c.get("lights",true)))
 	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
-	overlay.rain_count=[24,48,72][quality]
+	overlay.rain_count=[20,32,48][quality]
 	overlay.queue_redraw()
 
 func cycle_weather() -> void:
@@ -4257,7 +4316,7 @@ func try_lane_change(c: Dictionary) -> bool:
 		return false
 	var obstructed:=false
 	var cruise: float=c["desired"]
-	for other in cars:
+	for other in traffic_index.on_lane(id,cars):
 		if other["id"]==c["id"] or not RoadNetwork.occupies(other,id):
 			continue
 		var ahead:=float(other["s"])-progress
@@ -4267,7 +4326,7 @@ func try_lane_change(c: Dictionary) -> bool:
 	if not obstructed:
 		return false
 	# Reserve a conservative gap ahead and behind on the destination lane.
-	for other in cars:
+	for other in traffic_index.on_lane(target,cars):
 		if other["id"]==c["id"] or not RoadNetwork.occupies(other,target):
 			continue
 		var gap:=float(other["s"])-progress
@@ -4424,3 +4483,63 @@ func road_contrast_smoke() -> int:
 	apply_climate()
 	print("ROAD_CONTRAST_SMOKE_OK profiles=3 dark_asphalt=true independent_paint=true wet_mat=true paint_materials=",art.paint_materials.size())
 	return checks
+
+func performance_smoke() -> int:
+	# Equivalence audit on the live scene, plus measured work counts, not phone FPS.
+	var checks:=0
+	var brute_geometry:=0
+	var optimized_geometry:=0
+	for c in cars:
+		if c.has("service_role"):
+			continue
+		var node:=c["node"] as Node3D
+		brute_geometry+=int(node.get_meta("original_geometry_count",0))
+		optimized_geometry+=int(node.get_meta("optimized_geometry_count",0))
+	assert(brute_geometry>0 and optimized_geometry<brute_geometry*0.75)
+	traffic_index.begin(cars)
+	for e in roads.edges:
+		var id: int=e["id"]
+		var actual:=traffic_index.on_lane(id,cars)
+		var count:=0
+		for c in cars:
+			if RoadNetwork.occupies(c,id):
+				count+=1
+				assert(actual.has(c))
+				checks+=1
+		assert(actual.size()==count)
+		checks+=1
+	for c in cars:
+		if c["state"]=="impounded":
+			continue
+		var pos: Vector3=(c["node"] as Node3D).position
+		var nearby:=traffic_index.near(pos,cars)
+		for other in cars:
+			if other["state"]!="impounded" and pos.distance_squared_to((other["node"] as Node3D).position)<36.0:
+				assert(nearby.has(other))
+				checks+=1
+	# Movement membership must be removed before the position/edge changes.
+	var first: Dictionary=cars[0]
+	var prior_cell:=traffic_index.cell((first["node"] as Node3D).position)
+	traffic_index.erase(first)
+	assert(not traffic_index.cells.get(prior_cell,[]).has(first))
+	traffic_index.insert(first)
+	assert(traffic_index.cells.get(prior_cell,[]).has(first))
+	traffic_index.finish()
+	assert(traffic_index.full_scan_equivalent>0 and traffic_index.lane_full_equivalent>0)
+	assert(traffic_index.spatial_candidates<traffic_index.full_scan_equivalent*0.4)
+	assert(traffic_index.lane_candidates<traffic_index.lane_full_equivalent*0.35)
+	var before:=sky_updates
+	apply_climate()
+	var once:=sky_updates
+	for k in range(10):
+		apply_climate()
+	assert(sky_updates==once and once-before<=1)
+	for c in cars:
+		if c.has("service_role"):
+			continue
+		var node:=c["node"] as Node3D
+		for child in node.get_children():
+			if child is MeshInstance3D and child.has_meta("weather_lamp"):
+				checks+=1
+	print("PERFORMANCE_SMOKE_OK mesh_before=",brute_geometry," mesh_after=",optimized_geometry," spatial_candidates=",traffic_index.spatial_candidates," spatial_full=",traffic_index.full_scan_equivalent," lane_candidates=",traffic_index.lane_candidates," lane_full=",traffic_index.lane_full_equivalent," ticks=",perf_samples," worst_tick_us=",perf_worst_usec," ticks_over_16ms=",perf_slow_ticks," sky_updates=",sky_updates)
+	return checks+10

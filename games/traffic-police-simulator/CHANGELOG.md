@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.13.0 candidate
+## 0.13.1 candidate
+Performance/stability: live lane/cell broad phase, exact collision fallback, pedestrian prefilter, route caching, immutable vehicle-part batching, distant detail LOD, lighter shadows/sky and Android rendering scale. Preserve road contrast, 48 cars, and full prior gameplay. Measured native work-count gates and diagnostics.
+
+## 0.13.0 verified artifact
 Fixed white asphalt overwrite, glare and road paint depth/contrast. Three quality-profile comparison captures and wet High. Guarded mid-block NPC lane change, dual-lane occupancy, dynamic spacing, rush-hour speed, signal material caching. Existing enforcement preserved.
 
 ## 0.12.0 verified artifact

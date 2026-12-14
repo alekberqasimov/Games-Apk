@@ -66,15 +66,23 @@ func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
 	if pos.distance_squared_to(patrol.position)<10.0 and Vehicle.footprint_hits_point(patrol.position,patrol.rotation.y,pos):
 		return false
 	for c in cars:
+		if c["state"]=="impounded":
+			continue
 		var n:=c["node"] as Node3D
 		if pos.distance_squared_to(n.position)<10.0 and Vehicle.footprint_hits_point(n.position,n.rotation.y,pos):
 			return false
 	return true
 
 func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
-	# Sampling before starting; active crossings reserve the junction.
+	# Exact conservative broad phase for the entire sampled crossing.
+	var center: Vector3=(a+b)*0.5
+	var radius:=a.distance_to(b)*0.5+sqrt(10.0)+0.01
+	var nearby: Array[Dictionary]=[]
+	for c in cars:
+		if c["state"]!="impounded" and center.distance_squared_to((c["node"] as Node3D).position)<=radius*radius:
+			nearby.append(c)
 	for i in range(12):
-		if not point_clear(a.lerp(b,float(i)/11.0),cars,patrol):
+		if not point_clear(a.lerp(b,float(i)/11.0),nearby,patrol):
 			return false
 	return true
 

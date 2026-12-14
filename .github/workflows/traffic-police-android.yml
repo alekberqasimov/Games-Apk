@@ -21,7 +21,7 @@ jobs:
     env:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.4.1
-      APK_NAME: Traffic_Police_Simulator_v0.13.0.apk
+      APK_NAME: Traffic_Police_Simulator_v0.13.1.apk
       GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.TRAFFIC_POLICE_KEY_ALIAS }}
       GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.TRAFFIC_POLICE_KEY_PASSWORD }}
       SIGNING_KEY_B64: ${{ secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 }}
@@ -59,6 +59,7 @@ jobs:
           "$GODOT" --headless --path "$GAME" --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
           timeout 240 "$GODOT" --headless --path "$GAME" -- --smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          grep 'PERFORMANCE_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'ROAD_CONTRAST_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'INTELLIGENT_TRAFFIC_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'EXPANDED_CITY_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
@@ -153,19 +154,19 @@ jobs:
           unzip -t "$APK_NAME" > crc.txt
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK_NAME" | tee signature.txt
           "$TOOLS/aapt" dump badging "$APK_NAME" > manifest.txt
-          grep -F "package: name='az.demo.trafficpolice' versionCode='17' versionName='0.13.0'" manifest.txt
+          grep -F "package: name='az.demo.trafficpolice' versionCode='18' versionName='0.13.1'" manifest.txt
           unzip -Z1 "$APK_NAME" > entries.txt
           grep -E '^lib/arm64-v8a/libgodot.*\.so$' entries.txt
           grep -E '^assets/.+' entries.txt
-          zip -q Traffic_Police_Simulator_v0.13.0.zip "$APK_NAME"
-          unzip -t Traffic_Police_Simulator_v0.13.0.zip
-          unzip -p Traffic_Police_Simulator_v0.13.0.zip "$APK_NAME" | cmp - "$APK_NAME"
-          sha256sum "$APK_NAME" Traffic_Police_Simulator_v0.13.0.zip > SHA256SUMS.txt
+          zip -q Traffic_Police_Simulator_v0.13.1.zip "$APK_NAME"
+          unzip -t Traffic_Police_Simulator_v0.13.1.zip
+          unzip -p Traffic_Police_Simulator_v0.13.1.zip "$APK_NAME" | cmp - "$APK_NAME"
+          sha256sum "$APK_NAME" Traffic_Police_Simulator_v0.13.1.zip > SHA256SUMS.txt
           cp "$RUNNER_TEMP/smoke.log" .
       - name: Upload verified Android package
         uses: actions/upload-artifact@v4
         with:
-          name: TrafficPolice-0.13.0-Android
+          name: TrafficPolice-0.13.1-Android
           path: dist/
           if-no-files-found: error
           retention-days: 30
@@ -174,10 +175,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TARGET="$GAME/builds/v0.13.0"
+          TARGET="$GAME/builds/v0.13.1"
           mkdir -p "$TARGET"
           if [ -e "$TARGET/$APK_NAME" ]; then echo "Version already published; refusing to overwrite"; exit 1; fi
-          cp "dist/$APK_NAME" dist/Traffic_Police_Simulator_v0.13.0.zip dist/SHA256SUMS.txt dist/SIGNING.txt dist/signature.txt "$TARGET/"
+          cp "dist/$APK_NAME" dist/Traffic_Police_Simulator_v0.13.1.zip dist/SHA256SUMS.txt dist/SIGNING.txt dist/signature.txt "$TARGET/"
           if [ -s dist/previews/01_patrol.png ] && [ -s dist/previews/02_vehicle.png ]; then
             cp dist/previews/*.png "$TARGET/"
           fi
@@ -187,7 +188,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f "$TARGET/"
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Publish verified Traffic Police Simulator v0.13.0 Android test build"
+          git commit -m "Publish verified Traffic Police Simulator v0.13.1 Android test build"
           # Rebase only the new publication commit onto concurrent non-game work.
           published=0
           for attempt in 1 2 3 4; do
@@ -204,7 +205,7 @@ jobs:
           done
           test "$published" -eq 1
           git fetch --depth=1 origin main:refs/remotes/origin/main
-          for FILE in "$APK_NAME" Traffic_Police_Simulator_v0.13.0.zip; do
+          for FILE in "$APK_NAME" Traffic_Police_Simulator_v0.13.1.zip; do
             git show "origin/main:$TARGET/$FILE" | cmp - "$TARGET/$FILE"
           done
       - name: Upload diagnostic logs

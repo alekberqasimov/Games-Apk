@@ -1,8 +1,11 @@
 # Traffic Police Simulator — Godot 4.4.1
 
-v0.13.0 Intelligent Traffic and road-contrast candidate. Previous v0.11.0 verified artifact: https://github.com/alekberqasimov/Games-Apk/actions/runs/49281133352 . All prior patrol, garage, 15 career stages, climate, steering and siren autopilot priority retained; dispatch completion remains five seconds.
+v0.13.1 Performance candidate. Previous v0.11.0 verified artifact: https://github.com/alekberqasimov/Games-Apk/actions/runs/49281133352 . All prior patrol, garage, 15 career stages, climate, steering and siren autopilot priority retained; dispatch completion remains five seconds.
 
 Explore 25 connected intersections, 96 directed lanes and four outer districts. The two perimeter avenues have two physical lanes in each direction. The original city center and station remain in place. The map and district name reflect the wider world. Outer architecture uses lighter details; traffic is capped at 48 civilian vehicles and 34 pedestrians. Ordinary AI selects lanes at junctions, no unrestricted mid-block lane changes yet. Android device acceptance and CI pending.
 
 
 Owner-requested road visibility fix preserves dark matte asphalt and independent, wider road paint in Low/Medium/High. Civilian lane changes on paired avenues use conservative clearance, gradual motion, exact-stop support and shared occupancy. Rush-hour flow and adaptive gaps vary with game time; same vehicle population. CI and phone acceptance pending.
+
+
+Owner-requested stability pass: exact traffic indexing, repeated mesh batching, distant detail limits, shorter shadow ranges, Android 3D resolution scaling, reduced sky regeneration, cached responder routing and less frequent HUD refresh. Same world population and enforcement. FPS limits 30/45/60, actual device performance pending.
