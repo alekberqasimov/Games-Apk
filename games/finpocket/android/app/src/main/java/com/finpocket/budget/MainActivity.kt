@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                                    Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
+                                    Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), modifier=if(tab==0&&!budgetOpen)Modifier.testTag("layout-home-${layout.key}") else Modifier, style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
                                 }
                                 if(!endUser) Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.secondaryContainer) { Text(stringResource(R.string.preview_badge),Modifier.padding(horizontal=10.dp,vertical=6.dp),style=MaterialTheme.typography.labelSmall) }
                             }
@@ -170,7 +170,6 @@ class MainActivity : ComponentActivity() {
                                         onGoals={openSection(2)},onReports={calendarMode=1;tab=3},onCalendar={calendarMode=0;tab=3},
                                         onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                 }else{
-                                    Box(Modifier.testTag("layout-home-emerald")) { Spacer(Modifier.size(1.dp)) }
                                     OutlinedCard(onClick={budgetOpen=true},modifier=Modifier.fillMaxWidth().testTag("home-budget")) {
                                         Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {

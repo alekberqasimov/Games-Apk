@@ -33,8 +33,8 @@ import java.time.YearMonth
     Text(stringResource(R.string.fp_mode_notice),style=MaterialTheme.typography.bodySmall)
     InterfaceMode.entries.forEach{mode->
         val selected=mode==current
-        OutlinedCard(Modifier.fillMaxWidth().testTag("layout-mode-${mode.key}")){
-            Row(Modifier.fillMaxWidth().selectable(selected=selected,role=Role.RadioButton,onClick={onSelect(mode)})
+        OutlinedCard(Modifier.fillMaxWidth()){
+            Row(Modifier.fillMaxWidth().testTag("layout-mode-${mode.key}").selectable(selected=selected,role=Role.RadioButton,onClick={onSelect(mode)})
                 .padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 RadioButton(selected=selected,onClick=null)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -59,7 +59,7 @@ import java.time.YearMonth
     val ledger=book.ledger
     val total=book.accounts.filter{it.currency==currency}.fold(Money(0,currency)){a,w->a+ledger.balance(w.id)}
     val totals=ledger.totals(currency,month.atDay(1),month.plusMonths(1).atDay(1))
-    Column(Modifier.fillMaxWidth().testTag("layout-home-${mode.key}"),verticalArrangement=Arrangement.spacedBy(if(mode==InterfaceMode.MINIMAL)8.dp else 14.dp)){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(mode==InterfaceMode.MINIMAL)8.dp else 14.dp)){
         if(currencies.size>1) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             currencies.forEach{c->FilterChip(selected=currency==c,onClick={preferred=c},label={Text(c)})}
         }
