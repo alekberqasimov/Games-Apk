@@ -1,0 +1,17 @@
+<resources>
+    <string name="rc_onboarding_notice">Closed acceptance testing only. Use fictional amounts; app lock, export and backup are not finished. Do not use this build as your only financial record.</string>
+    <string name="rc_privacy">Records are stored locally in an encrypted database. No bank connection, ads or notification access. Encrypted export and app lock are not available yet.</string>
+    <string name="rc_test_title">Closed testing</string>
+    <string name="demo_cash">Cash</string>
+    <string name="demo_card">Card</string>
+    <string name="demo_usd">USD wallet</string>
+    <string name="demo_balances">Balances</string>
+    <string name="demo_add_entry">Add transaction</string>
+    <string name="demo_no_entries">No transactions yet</string>
+    <string name="demo_name">Name</string>
+    <string name="budget_count">%1$d budget plans</string>
+    <string name="goal_allocation_notice">Standalone goal allocations do not change wallet balances or journal expenses.</string>
+    <string name="balance">Total recorded balance</string>
+    <string name="version">Version 0.3.0-rc1</string>
+    <string name="fp_cal_schedule_notice">Pause hides future occurrences. Recorded decisions remain in history. Editing and reversal are not available yet.</string>
+</resources>

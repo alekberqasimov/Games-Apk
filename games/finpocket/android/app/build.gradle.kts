@@ -7,10 +7,12 @@ plugins {
 android {
     namespace = "com.finpocket.budget"
     compileSdk = 36
-    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 7; versionName = "0.2.4"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; buildConfigField("boolean","PERSISTENT_PREVIEW","false") }
+    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 8; versionName = "0.3.0-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; buildConfigField("boolean","PERSISTENT_PREVIEW","false"); buildConfigField("boolean","END_USER_UI","false") }
     buildTypes {
         debug { applicationIdSuffix = ".test"; buildConfigField("boolean","PERSISTENT_PREVIEW","true") }
         release {
+            buildConfigField("boolean","PERSISTENT_PREVIEW","true")
+            buildConfigField("boolean","END_USER_UI","true")
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
@@ -19,11 +21,26 @@ android {
         create("phoneTest") {
             initWith(getByName("release"))
             applicationIdSuffix = ".test"
+            buildConfigField("boolean","PERSISTENT_PREVIEW","false")
+            buildConfigField("boolean","END_USER_UI","false")
             isDebuggable = false
             signingConfig = null
             matchingFallbacks += listOf("release")
         }
     }
+    // End-user-equivalent R8 build, isolated from the future Play package.
+    // Never put a temporary test signer on the actual production package.
+    buildTypes.create("userAcceptance") {
+        initWith(buildTypes.getByName("release"))
+        applicationIdSuffix = ".uat"
+        isDebuggable = false
+        signingConfig = null
+        matchingFallbacks += listOf("release")
+        buildConfigField("boolean","PERSISTENT_PREVIEW","true")
+        buildConfigField("boolean","END_USER_UI","true")
+    }
+    sourceSets.getByName("release").res.srcDir("src/endUser/res")
+    sourceSets.getByName("userAcceptance").res.srcDir("src/endUser/res")
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

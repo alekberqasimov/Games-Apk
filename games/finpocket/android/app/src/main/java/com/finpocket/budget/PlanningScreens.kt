@@ -69,7 +69,7 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
     fun change(action:()->PlanningCommand,after:()->Unit={}) {
         attempt({update(action());error=false;after()},{error=true})
     }
-    Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(!BuildConfig.END_USER_UI) Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.budget_policy),style=MaterialTheme.typography.bodySmall)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -163,7 +163,7 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
     fun change(action:()->PlanningCommand,after:()->Unit={}) {
         attempt({update(action());error=false;after()},{error=true})
     }
-    Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(!BuildConfig.END_USER_UI) Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.goal_link_notice),style=MaterialTheme.typography.bodySmall)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {

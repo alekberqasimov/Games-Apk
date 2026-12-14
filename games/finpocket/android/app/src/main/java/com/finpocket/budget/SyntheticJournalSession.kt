@@ -16,7 +16,7 @@ import com.finpocket.budget.storage.EncryptedLedgerStore
 import java.util.concurrent.Executors
 
 /**
- * Process-local debug sandbox. No financial data in preferences, Bundles or logs.
+ * Process-local encrypted-ledger session. No financial data in preferences, Bundles or logs.
  * Each load/command opens and closes the encrypted repository on one worker.
  * Configuration changes retain the session; process restart reloads the DB.
  */
@@ -36,7 +36,7 @@ internal object SyntheticJournalSession {
 
     private fun assertUi(context:Context) {
         check(Looper.myLooper()==Looper.getMainLooper())
-        check(BuildConfig.PERSISTENT_PREVIEW && context.packageName=="com.finpocket.budget.test")
+        check(BuildConfig.PERSISTENT_PREVIEW && context.packageName==BuildConfig.APPLICATION_ID)
     }
 
     fun load(context:Context) {
@@ -47,6 +47,7 @@ internal object SyntheticJournalSession {
 
     fun submit(context:Context,command:JournalCommand) {
         assertUi(context)
+        require(!BuildConfig.END_USER_UI || command !is JournalCommand.LoadSample) { "Sample data disabled in end-user mode" }
         val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Journal is busy")
         before.applyPreview(command) // Validate without mutating UI state.
         perform(context){it.executeCalendar(before,command)}
@@ -76,6 +77,7 @@ internal object SyntheticJournalSession {
     /** Only instrumentation uses this to discard the process-local snapshot; DB stays untouched. */
     internal fun forgetSnapshotForInstrumentation(context:Context) {
         assertUi(context)
+        check(BuildConfig.DEBUG && !BuildConfig.END_USER_UI)
         check(state !is State.Busy)
         state=State.Idle
     }

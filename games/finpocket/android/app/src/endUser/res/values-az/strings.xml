@@ -1,0 +1,17 @@
+<resources>
+    <string name="rc_onboarding_notice">Yalnız qapalı qəbul sınağı üçündür. Uydurma məbləğlərdən istifadə edin. Tətbiq kilidi, ixrac və ehtiyat nüsxə hazır deyil. Bu tətbiqi yeganə maliyyə qeydi kimi istifadə etməyin.</string>
+    <string name="rc_privacy">Qeydlər yerli şifrələnmiş bazada saxlanılır. Bank bağlantısı, reklam və bildirişlərə giriş yoxdur. Şifrələnmiş ixrac və tətbiq kilidi hələ mövcud deyil.</string>
+    <string name="rc_test_title">Qapalı sınaq</string>
+    <string name="demo_cash">Nağd pul</string>
+    <string name="demo_card">Kart</string>
+    <string name="demo_usd">USD hesabı</string>
+    <string name="demo_balances">Balanslar</string>
+    <string name="demo_add_entry">Əməliyyat əlavə et</string>
+    <string name="demo_no_entries">Hələ əməliyyat yoxdur</string>
+    <string name="demo_name">Ad</string>
+    <string name="budget_count">%1$d büdcə planı</string>
+    <string name="goal_allocation_notice">Müstəqil məqsədlərə ayırmalar hesab balanslarını və jurnal xərclərini dəyişmir.</string>
+    <string name="balance">Qeyd edilmiş ümumi balans</string>
+    <string name="version">Versiya 0.3.0-rc1</string>
+    <string name="fp_cal_schedule_notice">Dayandırma gələcək planları gizlədir. Qərarlar tarixçədə qalır. Redaktə və ləğv hələ mövcud deyil.</string>
+</resources>

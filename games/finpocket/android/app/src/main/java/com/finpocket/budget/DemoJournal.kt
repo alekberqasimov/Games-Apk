@@ -79,7 +79,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     fun change(command:JournalCommand,after:()->Unit={}) {
         try { update(command); after(); error = false } catch (_: IllegalArgumentException) { error = true } catch (_: ArithmeticException) { error = true }
     }
-    Text(stringResource(if(persistent) R.string.persistent_notice else R.string.demo_notice), color = MaterialTheme.colorScheme.error)
+    if(!BuildConfig.END_USER_UI) Text(stringResource(if(persistent) R.string.persistent_notice else R.string.demo_notice), color = MaterialTheme.colorScheme.error)
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(R.string.journal,R.string.demo_accounts,R.string.demo_categories,R.string.demo_fields,R.string.demo_audit).forEachIndexed { i, label ->
             FilterChip(selected = section == i, onClick = { section = i; editor = false; error = false }, label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) })

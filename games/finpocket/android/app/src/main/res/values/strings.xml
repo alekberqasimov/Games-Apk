@@ -207,4 +207,7 @@
     <string name="fp_cal_chart">Income and expense by period</string>
     <string name="fp_cal_categories">Category breakdown</string>
     <string name="fp_cal_managed">Managed from payment calendar</string>
+    <string name="rc_onboarding_notice">Closed acceptance testing only. Use fictional amounts; app lock, export and backup are not finished. Do not use this build as your only financial record.</string>
+    <string name="rc_privacy">Records are stored locally in an encrypted database. No bank connection, ads or notification access. Encrypted export and app lock are not available yet.</string>
+    <string name="rc_test_title">Closed testing</string>
 </resources>

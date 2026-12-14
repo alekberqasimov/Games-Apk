@@ -1,0 +1,17 @@
+<resources>
+    <string name="rc_onboarding_notice">Только для закрытого приёмочного тестирования. Используйте вымышленные суммы. Блокировка приложения, экспорт и резервное копирование ещё не готовы. Не храните здесь единственный экземпляр финансовых записей.</string>
+    <string name="rc_privacy">Записи хранятся локально в зашифрованной базе. Нет подключения к банкам, рекламы и доступа к уведомлениям. Защищённый экспорт и блокировка приложения пока недоступны.</string>
+    <string name="rc_test_title">Закрытое тестирование</string>
+    <string name="demo_cash">Наличные</string>
+    <string name="demo_card">Карта</string>
+    <string name="demo_usd">Кошелёк USD</string>
+    <string name="demo_balances">Балансы</string>
+    <string name="demo_add_entry">Добавить операцию</string>
+    <string name="demo_no_entries">Операций пока нет</string>
+    <string name="demo_name">Название</string>
+    <string name="budget_count">Планов бюджета: %1$d</string>
+    <string name="goal_allocation_notice">Распределение средств в отдельных копилках не меняет баланс счетов и расходы журнала.</string>
+    <string name="balance">Общий учётный баланс</string>
+    <string name="version">Версия 0.3.0-rc1</string>
+    <string name="fp_cal_schedule_notice">Пауза скрывает будущие платежи. Решения сохраняются в истории. Изменение и отмена записей пока недоступны.</string>
+</resources>

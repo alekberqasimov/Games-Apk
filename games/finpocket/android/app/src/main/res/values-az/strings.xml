@@ -207,4 +207,7 @@
     <string name="fp_cal_chart">Dövr üzrə gəlir və xərc</string>
     <string name="fp_cal_categories">Kateqoriyalar üzrə bölgü</string>
     <string name="fp_cal_managed">Ödəniş təqvimindən idarə olunur</string>
+    <string name="rc_onboarding_notice">Yalnız qapalı qəbul sınağı üçündür. Uydurma məbləğlərdən istifadə edin. Tətbiq kilidi, ixrac və ehtiyat nüsxə hazır deyil. Bu tətbiqi yeganə maliyyə qeydi kimi istifadə etməyin.</string>
+    <string name="rc_privacy">Qeydlər yerli şifrələnmiş bazada saxlanılır. Bank bağlantısı, reklam və bildirişlərə giriş yoxdur. Şifrələnmiş ixrac və tətbiq kilidi hələ mövcud deyil.</string>
+    <string name="rc_test_title">Qapalı sınaq</string>
 </resources>

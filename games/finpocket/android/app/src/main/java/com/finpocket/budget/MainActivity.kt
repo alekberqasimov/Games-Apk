@@ -53,7 +53,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName=="com.finpocket.budget.test"
+        val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
+        val endUser=BuildConfig.END_USER_UI
+        check(!endUser || persistent)
+        if(endUser && android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false)
         setContent {
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
@@ -107,7 +110,7 @@ class MainActivity : ComponentActivity() {
                             } }
                             Text(stringResource(R.string.choose_language))
                             LanguageButtons(::selectLanguage)
-                            Text(stringResource(R.string.preview_notice))
+                            Text(stringResource(if(endUser)R.string.rc_onboarding_notice else R.string.preview_notice))
                             Button(onClick = { prefs.edit().putBoolean("onboarded", true).apply(); onboarded = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
                         }
                     }
@@ -115,7 +118,7 @@ class MainActivity : ComponentActivity() {
                     Scaffold { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                             Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineMedium)
-                            Text(stringResource(R.string.persistent_notice))
+                            if(!endUser) Text(stringResource(R.string.persistent_notice))
                             if(session==SyntheticJournalSession.State.Failed) {
                                 Text(stringResource(R.string.storage_failure),modifier=Modifier.testTag("storage-failed"),color=MaterialTheme.colorScheme.error)
                                 Button(onClick={SyntheticJournalSession.load(applicationContext)},modifier=Modifier.testTag("storage-reload")) { Text(stringResource(R.string.storage_reload)) }
@@ -146,9 +149,9 @@ class MainActivity : ComponentActivity() {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
                                     Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
                                 }
-                                Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.secondaryContainer) { Text(stringResource(R.string.preview_badge),Modifier.padding(horizontal=10.dp,vertical=6.dp),style=MaterialTheme.typography.labelSmall) }
+                                if(!endUser) Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.secondaryContainer) { Text(stringResource(R.string.preview_badge),Modifier.padding(horizontal=10.dp,vertical=6.dp),style=MaterialTheme.typography.labelSmall) }
                             }
-                            Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(!endUser) Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             when (tab) {
                                 0 -> if(budgetOpen) {
                                     TextButton(onClick={budgetOpen=false}){Text(stringResource(R.string.home))}
@@ -163,7 +166,7 @@ class MainActivity : ComponentActivity() {
                                             Text("›",style=MaterialTheme.typography.headlineMedium)
                                         }
                                     }
-                                    PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},onSample=if(book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
+                                    PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                     OutlinedButton(onClick={calendarMode=0;tab=3},modifier=Modifier.fillMaxWidth().testTag("home-calendar")){Text(stringResource(R.string.fp_cal_calendar))}
                                 }
@@ -178,7 +181,8 @@ class MainActivity : ComponentActivity() {
                                     listOf("system" to R.string.system_theme, "light" to R.string.light_theme, "dark" to R.string.dark_theme).forEach { (key, title) ->
                                         Row { RadioButton(selected = theme == key, onClick = { theme = key; prefs.edit().putString("theme", key).apply() }); Text(stringResource(title), Modifier.padding(top = 14.dp)) }
                                     }
-                                    InfoCard(R.string.privacy, if(persistent) R.string.persistent_privacy else R.string.privacy_preview)
+                                    InfoCard(R.string.privacy, if(endUser)R.string.rc_privacy else if(persistent) R.string.persistent_privacy else R.string.privacy_preview)
+                                    if(endUser) InfoCard(R.string.rc_test_title,R.string.rc_onboarding_notice)
                                     Text(stringResource(R.string.version), style = MaterialTheme.typography.bodySmall)
                                 }
                             }

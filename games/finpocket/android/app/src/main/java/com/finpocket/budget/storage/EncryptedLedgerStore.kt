@@ -11,7 +11,7 @@ import java.util.concurrent.Callable
 import java.util.UUID
 
 /**
- * Synthetic-only storage integration. Debug-only UI uses the command boundary below.
+ * Encrypted local storage. Debug and closed end-user UAT share the same command boundary.
  * Call off the main thread. All mutations are validated and audited in one
  * transaction. No destructive migration or plaintext fallback is configured.
  */
