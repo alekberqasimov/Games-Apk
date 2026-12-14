@@ -1,0 +1,47 @@
+# Requirements traceability / roadmap acceptance
+Date: 2026-12-14. Baseline FR/NFR v0.1, PRD, ROADMAP and current code.
+Statuses: PREVIEW = synthetic UI/domain only; SOURCE = implementation not verified by complete required tests; PLANNED = not implemented; VERIFIED = acceptance evidence for full requirement. No full production requirement is marked VERIFIED at this checkpoint. 0.2.3 signed preview passed CI, phone UAT not recorded. 0.2.4 storage candidate validation run 49275311073 in progress at author inspection. Never equate CI packaging with runtime, security or release acceptance.
+
+| FR | Milestone | Current scope / status | Remaining acceptance evidence |
+|---|---|---|---|
+| FR-001 | FP-002/003 | PREVIEW currency balances, monthly totals, recent activity | Persistent totals match journal, goals/budget summary, currency isolation, responsive screen |
+| FR-002 | FP-003 | PLANNED | Monthly/yearly category budgets, copy/rollover, exact 75/90/100% thresholds, transfers excluded |
+| FR-003 | FP-003 | PLANNED, basic SavingsMath only | Multiple goals, dates and periods, contribution/withdrawal ledger, pause/finish/archive, exact remaining and schedule |
+| FR-004 | FP-002/003 | PREVIEW income/expense/transfer CRUD; SOURCE atomic storage | Persist, reopen, search/filter, refund/reversal, savings accounting, no duplicate/partial writes |
+| FR-005 | FP-003 | PREVIEW monthly per-currency comparison | Daily/weekly/monthly/yearly filters, category breakdown, forecasts clearly labeled, reconciliation |
+| FR-006 | FP-003 | PLANNED | Calendar, recurring reminders, timezone and idempotency, denied permission and scheduling |
+| FR-007 | FP-001/005 | PREVIEW persisted locale/theme/onboarding | Currency preferences, privacy/lock settings, restart and locale migration |
+| FR-008 | FP-004 | PLANNED | Explicit consent, allowed sources, review/edit/reject, manual fallback; real-source tests, no cross-app Billing history claim |
+| FR-009 | FP-002 | PREVIEW category tree, rename/archive/delete unused | Persistent icons/colors/order/limits/reassignment and historical references |
+| FR-010 | FP-002/005 | PREVIEW text, number, date, Boolean, single-select | Persist definitions/values/options; defaults/order; amount/time/multi-select/rating/URL/notes/receipt; archive and validation |
+| FR-011 | FP-004 | PLANNED | Subscription recurrence, trial/renewal/price changes, local reminders |
+| FR-012 | FP-004 | PLANNED | Rule conditions/actions, priority, consent, enable/disable, undo; deterministic evaluation |
+| FR-013 | FP-002 | PREVIEW wallets, rename/delete unused, same-currency transfers; SOURCE storage | Opening balance, archive, persistent account names, exact currency balances and referential protection |
+| FR-014 | FP-005 | PLANNED | CSV preview/import/export, duplicate and injection tests; user file picker, receipt import |
+| FR-015 | FP-005 | PLANNED | Encrypted portable backup, wrong password/tamper rejection, atomic restore and recovery |
+| FR-016 | FP-005 | PLANNED, baseline no backup/no network | PIN/biometric lock, rate limiting, background lock, deletion, consent revocation |
+| FR-017 | FP-006 | PLANNED | Optional achievements/streaks, no monetary rewards or compulsory ads |
+| FR-018 | FP-006 | PLANNED | UMP/test ads, no-fill/offline, consent and privacy, no finance payloads |
+| FR-019 | FP-001/009 | PREVIEW AZ/EN/RU resources and selector | Full screen-by-screen localization, no ledger loss on locale change, large-font accessibility |
+| FR-020 | Later | PLANNED | Separate debt-management requirements and accounting |
+| FR-021 | Later | PLANNED | Calculator definitions, assumptions and formula tests |
+| FR-022 | FP-002/004 | PREVIEW in-memory history; SOURCE atomic DB entry audit | Durable audit, field snapshots, source, undo/reversal, recovery and retention |
+| FR-023 | FP-004 | PLANNED | Source idempotency, cross-source ambiguity review, duplicate/refund separation |
+| FR-024 | FP-004/005 | PLANNED | Opt-in granular permission/source preferences, revoke and clear pending data |
+
+## Next implementation sequence (provisional sub-batches, not dates)
+- FP-002C-B1-R1: complete 0.2.4 compilation, KSP/Room schema export, release inspection, emulator instrumentation. Record actual pass/fail and evidence. Map NFR-005/010/013/015/016/018 and SEC-01/02/07/12/16/20.
+- FP-002C-B2: persistent full data model for account/category names, typed field definitions/options/values, before/after audit; repository transactions and version-controlled schema migrations. Test invalid input, duplicate IDs, references, reopen, failed transaction rollback and historical preservation. FR-004/009/010/013/022.
+- FP-002C-B3: connect repository to UI with asynchronous load/save/error states, no silent reset; persistent synthetic acceptance, rotation/locale/process restart; manual recovery flow, no real data until encryption/security/owner signing gates met. FR-001/004/007/013/019/022.
+- FP-003A: implement budget month/year, category limits, actual expense aggregation, threshold signals, copy and rollover policy; reconcile transfers and refunds. FR-002/001/005.
+- FP-003B: implement goals, target/date, initial saved amount, contribution periods, contribution/withdrawal history and progress; no double counting; FR-003/004/001.
+- FP-003C: calendar, recurring schedules, period/category analytics, forecasts and reminder settings; FR-005/006. 
+- FP-004: review inbox and source adapters, detection opt-in, dedup, subscriptions and rules; FR-008/011/012/023/024. No promise that every bank/app notification is parseable.
+- FP-005: PIN/biometric, encrypted backup/restore, CSV and receipt import, delete/reset/privacy, FR-014/015/016; verify security before any real use.
+- FP-006: achievements and consent-based test ads, FR-017/018.
+- FP-009/010: full NFR/SEC, store requirements, UAT, owner-controlled signing, actual Google Play review. Later FR-020/021 separate.
+
+## NFR cross-cutting gates
+NFR-001/002/003 startup, stability, size measured on documented builds/devices, not estimated; NFR-004 offline core; NFR-005/010/018/019 security, migrations, release blockers; NFR-006/008/009 localization, accessibility, API26+/tablet/insets; NFR-007 100k records performance, current demo cap is not acceptance; NFR-011/012 ads consent and financial-data isolation; NFR-013 exact integer currency accounting; NFR-014 deterministic rules/idempotency; NFR-015 verified dependency inventory/license/SBOM/vulnerability review; NFR-016 ELF and APK alignment plus 16KB runtime test; NFR-017 artifact verification and durable signing. All full acceptance gates remain open. 
+## Reporting
+For each batch report code changes, FR/NFR/SEC IDs, source/CI/device evidence, APK delivery or exact blocker, remaining next sub-batch. Keep roadmap and traceability current; do not expand documentation at the expense of working code. No guessed percentages or date promises.

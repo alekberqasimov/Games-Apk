@@ -12,3 +12,5 @@ Owner delivery preference D15: each verified, installable test APK is delivered 
 FP-SIGN-001: prefer owner-managed persistent test key and manual phone-test workflow with warning triage and protected environment approval. No debug fallback, no unverified install link. See security/PHONE_TEST_SETUP.md.
 
 FP-SIGN-002: owner-requested one-off synthetic development test may be attached in chat from a verified CI artifact after compile/test/lint/signature/hash checks, with temporary signer and prior warning clearly disclosed. No public production release or Play Protect bypass; durable owner test signing remains required for subsequent data-bearing builds.
+
+Owner reporting rule D20: every continuation report maps code changes to FR/NFR/SEC IDs, acceptance evidence, next roadmap sub-batch and actual APK status. Maintain docs/REQUIREMENTS_TRACEABILITY.md when evidence or scope changes. No fake completion percentages.

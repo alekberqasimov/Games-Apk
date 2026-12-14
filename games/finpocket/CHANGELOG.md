@@ -72,3 +72,7 @@
 - Diagnosed unresolved KSP plugin 2.3.15 from failed validation; selected published Kotlin-matched KSP 2.2.21-2.0.4.
 - Made storage close idempotent and serialized with operations; added regression and API-compatible header read.
 - Added CI execution of storage instrumentation on API35 x86_64 and native alignment check. Actual build/test results pending; no new signed APK.
+
+## D20 — requirements traceability checkpoint
+- Mapped FR-001..024 and NFR-001..019 to actual scope, roadmap and acceptance gates; added detailed storage/budget/goals/calendar sequence and owner reporting rule.
+- R1 validation still running at inspection. Documentation/reporting update only; no new APK or functionality claim.
