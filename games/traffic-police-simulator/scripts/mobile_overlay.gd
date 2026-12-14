@@ -1,4 +1,5 @@
 extends Control
+const RoadNetwork = preload("res://scripts/road_network.gd")
 # Pure display. Input ownership is handled by the patrol controller.
 var joy_center:=Vector2(128,594)
 var joy_radius:=78.0
@@ -27,7 +28,7 @@ var rain_phase := 0.0
 var rain_count := 48
 
 func map_point(world: Vector2) -> Vector2:
-	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
+	return map_rect.get_center()+world/380.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
 
 func _process(dt: float) -> void:
 	if rain_strength>0.0 and not indoors:
@@ -75,13 +76,13 @@ func _draw() -> void:
 			draw_circle(center+Vector2(x,-3)*scale,5.0,Color("#70d6e8"))
 		draw_circle(center+interior_pos*scale,4.0,Color.WHITE)
 		return
-	for axis in [-84.0,0.0,84.0]:
-		var a:=map_point(Vector2(axis,-84.0))
-		var b:=map_point(Vector2(axis,84.0))
-		draw_line(a,b,Color("#86969c"),7.0,true)
-		a=map_point(Vector2(-84.0,axis))
-		b=map_point(Vector2(84.0,axis))
-		draw_line(a,b,Color("#86969c"),7.0,true)
+	for axis in RoadNetwork.AXES:
+		var a:=map_point(Vector2(axis,-168.0))
+		var b:=map_point(Vector2(axis,168.0))
+		draw_line(a,b,Color("#86969c"),3.8,true)
+		a=map_point(Vector2(-168.0,axis))
+		b=map_point(Vector2(168.0,axis))
+		draw_line(a,b,Color("#b0c7ce") if RoadNetwork.wide_axis(float(axis)) else Color("#86969c"),5.5 if RoadNetwork.wide_axis(float(axis)) else 3.8,true)
 	if route_points.size()>1:
 		for i in range(1,route_points.size()):
 			draw_line(map_point(route_points[i-1]),map_point(route_points[i]),Color("#58c9ef"),2.5,true)
