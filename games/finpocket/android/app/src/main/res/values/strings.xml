@@ -210,4 +210,17 @@
     <string name="rc_onboarding_notice">Closed acceptance testing only. Use fictional amounts; app lock, export and backup are not finished. Do not use this build as your only financial record.</string>
     <string name="rc_privacy">Records are stored locally in an encrypted database. No bank connection, ads or notification access. Encrypted export and app lock are not available yet.</string>
     <string name="rc_test_title">Closed testing</string>
+    <string name="fp_mode_title">Interface layout</string>
+    <string name="fp_mode_notice">Changes navigation and the home workflow, not your records or light/dark theme.</string>
+    <string name="fp_mode_emerald">Banking</string>
+    <string name="fp_mode_emerald_desc">Balance cards, quick actions and familiar navigation.</string>
+    <string name="fp_mode_intelligence">Analytics</string>
+    <string name="fp_mode_intelligence_desc">Month metrics, expense breakdown and reports first.</string>
+    <string name="fp_mode_lifestyle">Planning</string>
+    <string name="fp_mode_lifestyle_desc">Budgets, savings goals and payment calendar first.</string>
+    <string name="fp_mode_minimal">Minimal</string>
+    <string name="fp_mode_minimal_desc">Fast entry and a compact transaction list without charts.</string>
+    <string name="fp_mode_month">Month: %1$s</string>
+    <string name="fp_mode_plan_overview">Your plans</string>
+    <string name="fp_mode_planned">Scheduled items this month: %1$d</string>
 </resources>

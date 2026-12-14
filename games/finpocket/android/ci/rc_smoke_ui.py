@@ -68,3 +68,22 @@ tap(tag="home-budget", scroll=True)
 node, _ = wait(tag="budget-usage", scroll=True)
 assert "123.00 AZN" in node.get("text", ""), node.attrib
 print("PASS: 123.00 AZN budget survives actual process stop and relaunch")
+# Select four real layouts; financial writes are not part of changing preferences.
+for mode in ("intelligence", "lifestyle", "minimal", "emerald"):
+    tap(tag="nav-4")
+    tap(tag="layout-mode-" + mode, scroll=True)
+    tap(tag="nav-0")
+    wait(tag="layout-home-" + mode, scroll=True)
+    tap(tag="home-budget", scroll=True)
+    node, _ = wait(tag="budget-usage", scroll=True)
+    assert "123.00 AZN" in node.get("text", ""), node.attrib
+tap(tag="nav-4")
+tap(tag="layout-mode-minimal", scroll=True)
+shell("am", "force-stop", PKG)
+launch()
+check_home()
+wait(tag="layout-home-minimal")
+tap(tag="home-budget", scroll=True)
+node, _ = wait(tag="budget-usage", scroll=True)
+assert "123.00 AZN" in node.get("text", ""), node.attrib
+print("PASS: four layouts share budget and selected layout survives process restart")

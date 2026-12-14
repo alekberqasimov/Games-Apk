@@ -210,4 +210,17 @@
     <string name="rc_onboarding_notice">Yalnız qapalı qəbul sınağı üçündür. Uydurma məbləğlərdən istifadə edin. Tətbiq kilidi, ixrac və ehtiyat nüsxə hazır deyil. Bu tətbiqi yeganə maliyyə qeydi kimi istifadə etməyin.</string>
     <string name="rc_privacy">Qeydlər yerli şifrələnmiş bazada saxlanılır. Bank bağlantısı, reklam və bildirişlərə giriş yoxdur. Şifrələnmiş ixrac və tətbiq kilidi hələ mövcud deyil.</string>
     <string name="rc_test_title">Qapalı sınaq</string>
+    <string name="fp_mode_title">İnterfeys quruluşu</string>
+    <string name="fp_mode_notice">Naviqasiya və əsas ekran dəyişir, qeydlər və açıq/tünd mövzu dəyişmir.</string>
+    <string name="fp_mode_emerald">Bank üslubu</string>
+    <string name="fp_mode_emerald_desc">Balans kartları, sürətli əməliyyatlar və tanış naviqasiya.</string>
+    <string name="fp_mode_intelligence">Analitik</string>
+    <string name="fp_mode_intelligence_desc">Aylıq göstəricilər, xərclər üzrə bölgü və hesabatlar ön planda.</string>
+    <string name="fp_mode_lifestyle">Planlaşdırma</string>
+    <string name="fp_mode_lifestyle_desc">Büdcələr, yığım məqsədləri və ödəniş təqvimi ön planda.</string>
+    <string name="fp_mode_minimal">Minimal</string>
+    <string name="fp_mode_minimal_desc">Sürətli qeyd və qrafiksiz yığcam əməliyyat siyahısı.</string>
+    <string name="fp_mode_month">Ay: %1$s</string>
+    <string name="fp_mode_plan_overview">Planlarınız</string>
+    <string name="fp_mode_planned">Bu ay planlaşdırılmış qeydlər: %1$d</string>
 </resources>

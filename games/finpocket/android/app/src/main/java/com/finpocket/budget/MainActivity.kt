@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+            var layout by remember { mutableStateOf(InterfaceMode.restore(prefs.getString("interface_mode", null))) }
             var tab by rememberSaveable { mutableIntStateOf(0) }
             var preview by remember { mutableStateOf(CalendarSnapshot(FinanceSnapshot(DemoBook(),PlanningBook()))) }
             var calendarMode by rememberSaveable { mutableIntStateOf(0) }
@@ -138,18 +139,19 @@ class MainActivity : ComponentActivity() {
                     val planning=currentFinance.planner
                     val tabs = listOf(R.string.home, R.string.journal, R.string.goals, R.string.analytics, R.string.settings)
                     val symbols = listOf(R.drawable.nav_home, R.drawable.nav_journal, R.drawable.nav_goals, R.drawable.nav_analytics, R.drawable.nav_settings)
+                    val openSection:(Int)->Unit={ index -> budgetOpen=false; journalStart=null; tab=index; if(index==3) calendarMode=if(layout==InterfaceMode.INTELLIGENCE)1 else 0 }
                     Scaffold(
                         modifier=acceptanceSemantics,
                         bottomBar = {
                             NavigationBar(containerColor=MaterialTheme.colorScheme.surface, tonalElevation=0.dp) {
-                                tabs.forEachIndexed { index, title ->
-                                    NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { budgetOpen=false; journalStart = null; tab = index }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(title), maxLines = 1, style = MaterialTheme.typography.labelSmall) })
+                                layout.navigationOrder.forEach { index ->
+                                    NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { openSection(index) }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(tabs[index]), maxLines = 1, style = MaterialTheme.typography.labelSmall) })
                                 }
                             }
                         }
                     ) { padding ->
-                        key(tab,budgetOpen) {
-                        Column(Modifier.fillMaxSize().padding(padding).testTag("journal-ready").verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        key(tab,budgetOpen,if(tab==4)InterfaceMode.EMERALD else layout) {
+                        Column(Modifier.fillMaxSize().padding(padding).testTag("journal-ready").verticalScroll(rememberScrollState()).padding(horizontal=if(layout==InterfaceMode.MINIMAL)14.dp else 18.dp,vertical=14.dp), verticalArrangement = Arrangement.spacedBy(if(layout==InterfaceMode.MINIMAL)8.dp else 16.dp)) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
@@ -162,7 +164,13 @@ class MainActivity : ComponentActivity() {
                                 0 -> if(budgetOpen) {
                                     TextButton(onClick={budgetOpen=false}){Text(stringResource(R.string.home))}
                                     BudgetPlanner(book,planning,persistent,::applyPlan)
+                                }else if(layout!=InterfaceMode.EMERALD){
+                                    AdaptiveFinanceHome(currentCalendar,layout,
+                                        onQuick={journalStart=it;tab=1},onJournal={openSection(1)},onBudget={budgetOpen=true},
+                                        onGoals={openSection(2)},onReports={calendarMode=1;tab=3},onCalendar={calendarMode=0;tab=3},
+                                        onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                 }else{
+                                    Box(Modifier.testTag("layout-home-emerald")) { Spacer(Modifier.size(1.dp)) }
                                     OutlinedCard(onClick={budgetOpen=true},modifier=Modifier.fillMaxWidth().testTag("home-budget")) {
                                         Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
@@ -181,6 +189,10 @@ class MainActivity : ComponentActivity() {
                                 3 -> FinanceCalendarScreen(currentCalendar,calendarMode,{calendarMode=it},
                                     boundedFinanceDay(LocalDate.ofEpochDay(calendarEpoch)),{calendarEpoch=it.toEpochDay()},::applyCalendar)
                                 4 -> {
+                                    InterfaceModeSettings(layout) { next ->
+                                        layout=next
+                                        prefs.edit().putString("interface_mode",next.key).apply()
+                                    }
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)
                                     LanguageButtons(::selectLanguage)
                                     Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)

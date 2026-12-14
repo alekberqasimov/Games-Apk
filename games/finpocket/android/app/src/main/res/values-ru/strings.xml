@@ -210,4 +210,17 @@
     <string name="rc_onboarding_notice">Только для закрытого приёмочного тестирования. Используйте вымышленные суммы. Блокировка приложения, экспорт и резервное копирование ещё не готовы. Не храните здесь единственный экземпляр финансовых записей.</string>
     <string name="rc_privacy">Записи хранятся локально в зашифрованной базе. Нет подключения к банкам, рекламы и доступа к уведомлениям. Защищённый экспорт и блокировка приложения пока недоступны.</string>
     <string name="rc_test_title">Закрытое тестирование</string>
+    <string name="fp_mode_title">Вид интерфейса</string>
+    <string name="fp_mode_notice">Меняется навигация и организация главного экрана, а не данные или светлая/тёмная тема.</string>
+    <string name="fp_mode_emerald">Банковский</string>
+    <string name="fp_mode_emerald_desc">Баланс, быстрые операции и привычная навигация.</string>
+    <string name="fp_mode_intelligence">Аналитический</string>
+    <string name="fp_mode_intelligence_desc">Месячные показатели, разбивка расходов и быстрый доступ к отчётам.</string>
+    <string name="fp_mode_lifestyle">Планирование</string>
+    <string name="fp_mode_lifestyle_desc">Бюджеты, копилки и календарь платежей на первом плане.</string>
+    <string name="fp_mode_minimal">Минимальный</string>
+    <string name="fp_mode_minimal_desc">Быстрый ввод и компактный список операций без графиков.</string>
+    <string name="fp_mode_month">Месяц: %1$s</string>
+    <string name="fp_mode_plan_overview">Ваши планы</string>
+    <string name="fp_mode_planned">Запланировано в этом месяце: %1$d</string>
 </resources>
