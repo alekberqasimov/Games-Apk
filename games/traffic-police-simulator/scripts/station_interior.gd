@@ -14,7 +14,7 @@ func block(art,parent: Node3D,pos: Vector3,dimensions: Vector3,material: Materia
 	art.cube(parent,pos,dimensions,material)
 	obstacles.append(Rect2(Vector2(pos.x-dimensions.x*0.5,pos.z-dimensions.z*0.5),Vector2(dimensions.x,dimensions.z)).grow(0.28))
 
-func sign(parent: Node3D,where: Vector3,value: String) -> void:
+func add_room_sign(parent: Node3D,where: Vector3,value: String) -> void:
 	var l:=Label3D.new()
 	l.position=where
 	l.text=value
@@ -67,9 +67,9 @@ func build(parent: Node3D,art) -> void:
 		var z: Dictionary=ZONES[i]
 		var pt: Vector3=z["point"]
 		art.cube(root,pt+Vector3(0,0.014,0),Vector3(2.8,0.028,2.0),navy)
-		sign(root,Vector3(pt.x,2.78,-7.82),String(z["name"]))
+		add_room_sign(root,Vector3(pt.x,2.78,-7.82),String(z["name"]))
 	art.cube(root,Vector3(0,0.015,6.5),Vector3(3.6,0.03,1.8),navy)
-	sign(root,Vector3(0,2.7,7.75),"ВЫХОД")
+	add_room_sign(root,Vector3(0,2.7,7.75),"ВЫХОД")
 	root.visible=false
 
 func walkable(pos: Vector3) -> bool:
