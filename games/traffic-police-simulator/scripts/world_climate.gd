@@ -42,6 +42,14 @@ func grip() -> float:
 func traffic_factor() -> float:
 	return minf(lerpf(1.0,0.80,wetness),0.70 if condition()==FOG else 1.0)
 
+func rush_hour() -> bool:
+	var h:=hour()
+	return (h>=7.0 and h<9.5) or (h>=16.5 and h<19.5)
+
+func flow_factor() -> float:
+	# Same population, more cautious and queued driving during peak hours.
+	return 0.82 if rush_hour() else (0.94 if daylight()<0.25 else 1.0)
+
 func visibility_factor() -> float:
 	return minf(traffic_factor(),0.88 if daylight()<0.35 else 1.0)
 

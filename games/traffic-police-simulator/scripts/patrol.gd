@@ -112,6 +112,11 @@ var tablet_tow: Button
 var population: PedestrianPopulation=PedestrianPopulation.new()
 var red_events := 0
 var yield_events := 0
+var lane_change_events := 0
+var lane_change_checks := 0
+var signal_updates := 0
+const LANE_CHANGE_SECONDS := 2.3
+const LANE_CHANGE_LOOKAHEAD := 24.0
 var warnings_total := 0
 var tablet_warning: Button
 const TABLET_TABS := ["Осмотр","База ДПС","Штрафы","История авто"]
@@ -304,12 +309,12 @@ func build_world() -> void:
 				art.cube(self,Vector3(seg,0.08,axis+side*(half_width+1.15)),Vector3(64,0.16,2.25),art.stone_mat)
 		for seg in RoadNetwork.SEGMENTS:
 			for k in range(-28,29,8):
-				box(self,Vector3(axis,0.065,seg+k),Vector3(0.14,0.018,3.6),Color("#e5d7ad"))
-				box(self,Vector3(seg+k,0.075,axis),Vector3(3.6,0.018,0.14),Color("#e5d7ad"))
+				art.road_mark(self,Vector3(axis,0.118,seg+k),Vector3(0.20,0.022,3.6),Color("#e5d7ad"))
+				art.road_mark(self,Vector3(seg+k,0.118,axis),Vector3(3.6,0.022,0.20),Color("#e5d7ad"))
 				if wide:
 					for side in [-1,1]:
-						box(self,Vector3(seg+k,0.079,axis+side*4.9),Vector3(3.6,0.018,0.11),Color("#f0eee4"))
-						box(self,Vector3(seg+k,0.079,axis+side*9.65),Vector3(7.5,0.018,0.10),Color("#e4e6e0"))
+						art.road_mark(self,Vector3(seg+k,0.118,axis+side*4.9),Vector3(3.6,0.022,0.18),Color("#f0eee4"))
+						art.road_mark(self,Vector3(seg+k,0.118,axis+side*9.65),Vector3(7.5,0.022,0.17),Color("#e4e6e0"))
 	# One signal and stop line per approach, shared by its parallel lanes.
 	for edge in roads.edges:
 		if int(edge["lane"])!=0:
@@ -324,11 +329,11 @@ func build_world() -> void:
 		var cut:=roads.approach_cut(node_id,d)
 		var stop_pos:=center-forward*(cut-1.4)+right*(width*0.5+0.2)
 		var stop_size:=Vector3(width,0.024,0.24) if d%2==0 else Vector3(0.24,0.024,width)
-		box(self,stop_pos+Vector3(0,0.09,0),stop_size,Color.WHITE)
+		art.road_mark(self,stop_pos+Vector3(0,0.118,0),stop_size,Color("#f2f0e8"))
 		for k in range(0,6 if wide_approach else 4):
 			var stripe:=center-forward*(cut-3.2)+right*(0.8+float(k)*1.7)
 			var stripe_size:=Vector3(0.88,0.022,1.7) if d%2==0 else Vector3(1.7,0.022,0.88)
-			box(self,stripe+Vector3(0,0.08,0),stripe_size,Color("#ebe8dc"))
+			art.road_mark(self,stripe+Vector3(0,0.118,0),stripe_size,Color("#ebe8dc"))
 		var lamp:=Node3D.new()
 		lamp.position=center-forward*cut+right*(11.4 if wide_approach else 8.4)
 		add_child(lamp)
@@ -386,7 +391,7 @@ func build_world() -> void:
 			local_light.position=Vector3(x,5.25,z)
 			local_light.omni_range=13.0
 			local_light.light_color=Color("#ffe5b5")
-			local_light.light_energy=1.65
+			local_light.light_energy=1.15
 			local_light.shadow_enabled=false
 			local_light.visible=false
 			street_lights.append(local_light)
@@ -482,10 +487,16 @@ func build_traffic() -> void:
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
 
-func car_pose(c: Dictionary,s: float,override_offset: float=-1.0) -> Dictionary:
+func car_pose(c: Dictionary,s: float,override_offset: float=-1.0,change_progress: float=-1.0) -> Dictionary:
 	if c["turning"]:
 		return roads.connector_pose(int(c["edge"]),int(c["next_edge"]),s)
 	var pose:=roads.edge_pose(int(c["edge"]),s)
+	var to_id:=int(c.get("change_to",-1))
+	if to_id>=0:
+		var progress:=clampf(float(c.get("change_progress",0.0)) if change_progress<0.0 else change_progress,0.0,1.0)
+		var eased:=progress*progress*(3.0-2.0*progress)
+		var dest:=roads.edge_pose(to_id,s)
+		pose["position"]=(pose["position"] as Vector3).lerp(dest["position"],eased)
 	var offset:=float(c.get("yield_offset",0.0)) if override_offset<0.0 else override_offset
 	var direction: int=roads.edges[int(c["edge"])]["dir"]
 	pose["position"]=(pose["position"] as Vector3)+roads.right_vector(direction)*offset
@@ -500,21 +511,28 @@ func update_car(c: Dictionary) -> void:
 func first_on_edge(id: int,exclude: int=-1) -> float:
 	var first:=float(roads.edges[id]["length"])+GAP
 	for other in cars:
-		if other["state"]!="impounded" and int(other["id"])!=exclude and not other["turning"] and int(other["edge"])==id:
+		if int(other["id"])!=exclude and RoadNetwork.occupies(other,id):
 			first=minf(first,float(other["s"]))
 	return first
+
+func following_gap(speed: float) -> float:
+	return clampf(6.5+maxf(0.0,speed)*0.27+(1.0 if climate.rush_hour() else 0.0),GAP,13.0)
 
 func leader_limit(c: Dictionary) -> float:
 	var id: int=c["edge"]
 	var s: float=c["s"]
+	var to_id:=int(c.get("change_to",-1))
 	var end: float=roads.edges[id]["length"]
+	var gap:=following_gap(float(c["speed"]))
 	for other in cars:
-		if other["state"]!="impounded" and other["id"]!=c["id"] and not other["turning"] and other["edge"]==id and float(other["s"])>s:
-			end=minf(end,float(other["s"])-GAP)
+		if other["id"]==c["id"] or float(other["s"])<=s:
+			continue
+		if RoadNetwork.occupies(other,id) or (to_id>=0 and RoadNetwork.occupies(other,to_id)):
+			end=minf(end,float(other["s"])-gap)
 	return maxf(s,end)
 
-func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0) -> bool:
-	var pose:=car_pose(c,s,override_offset)
+func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0,change_progress: float=-1.0) -> bool:
+	var pose:=car_pose(c,s,override_offset,change_progress)
 	var pos: Vector3=pose["position"]
 	var angle: float=pose["yaw"]
 	if population.blocks_vehicle(pos,angle):
@@ -530,7 +548,7 @@ func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0) -> bool:
 	return true
 
 func wants_yield(c: Dictionary) -> bool:
-	if c.has("service_role") or not patrol_car.siren_on or c["turning"] or c["state"]!="drive" or c.get("fleeing",false):
+	if c.has("service_role") or not patrol_car.siren_on or c["turning"] or c["state"]!="drive" or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
 		return false
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
@@ -575,6 +593,9 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	if c["state"] in ["parked","incident"]:
 		c["speed"]=0.0
 		return
+	if int(c.get("change_to",-1))>=0:
+		advance_lane_change(c,dt)
+		return
 	if c.has("service_role") and not c["turning"]:
 		prepare_response_route(c)
 	var edge: Dictionary=roads.edges[int(c["edge"])]
@@ -583,12 +604,17 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	if c.get("fleeing",false):
 		limit=maxf(limit,19.0)
 	limit*=climate.traffic_factor()
+	if not c.has("service_role") and not c.get("fleeing",false):
+		limit*=climate.flow_factor()
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
 	var can_enter:=false
 	var yielding:=update_yield(c,dt)
 	if yielding:
 		limit=minf(limit,2.5)
+	elif not c["turning"] and try_lane_change(c):
+		advance_lane_change(c,dt)
+		return
 	if c["turning"]:
 		end=float(roads.connectors[roads.connector_key(int(c["edge"]),int(c["next_edge"]))]["length"])
 		limit=minf(limit,7.5)
@@ -654,8 +680,13 @@ func advance_traffic(dt: float) -> void:
 	for car in ordered:
 		advance_car(car,dt)
 	for item in traffic_signals:
+		var green_now:=roads.green(int(item["node"]),int(item["dir"]),clock)
+		if item.has("green") and bool(item["green"])==green_now:
+			continue
+		item["green"]=green_now
 		var lens:=item["lens"] as MeshInstance3D
-		lens.material_override=art.material(Color("#6cdb96") if roads.green(int(item["node"]),int(item["dir"]),clock) else Color("#e45445"),0.25,0.0,0.75)
+		lens.material_override=art.material(Color("#6cdb96") if green_now else Color("#e45445"),0.25,0.0,0.75)
+		signal_updates+=1
 	update_response(dt)
 	update_pursuit(dt)
 	update_dispatch(dt)
@@ -1145,6 +1176,7 @@ func impound_vehicle(c: Dictionary) -> void:
 	c["turning"]=false
 	c["next_edge"]=-1
 	c["yield_offset"]=0.0
+	clear_lane_change(c)
 	c["impound_until"]=clock+18.0
 	n.visible=false
 	n.position=Vector3(500.0,0,500.0)
@@ -1159,7 +1191,7 @@ func try_replace_impounded(c: Dictionary) -> void:
 		c["s"]=float(roads.edges[edge_id]["length"])*0.40
 		var safe:=true
 		for other in cars:
-			if other["id"]!=c["id"] and other["state"]!="impounded" and not other["turning"] and int(other["edge"])==edge_id and absf(float(other["s"])-float(c["s"]))<GAP:
+			if other["id"]!=c["id"] and RoadNetwork.occupies(other,edge_id) and absf(float(other["s"])-float(c["s"]))<GAP:
 				safe=false
 				break
 		if not safe or not pose_clear(c,float(c["s"])):
@@ -1627,7 +1659,7 @@ func update_hud() -> void:
 	refresh_station_hud()
 	refresh_climate_hud()
 	district_label.visible=not indoors
-	district_label.text=RoadNetwork.district(officer.position)
+	district_label.text=RoadNetwork.district(officer.position)+(" · Час пик" if climate.rush_hour() else "")
 	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
@@ -1731,6 +1763,8 @@ func smoke_test() -> void:
 	checks+=climate_smoke()
 	checks+=priority_smoke()
 	checks+=expanded_city_smoke()
+	checks+=intelligent_traffic_smoke()
+	checks+=road_contrast_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -2152,6 +2186,38 @@ func capture_visuals() -> void:
 	img=get_viewport().get_texture().get_image()
 	if img.is_empty() or img.save_png(out.path_join("22_district.png"))!=OK:
 		get_tree().quit(26)
+		return
+	# Same camera, same weather, same road, three graphics presets.
+	climate.mode=1
+	climate.elapsed=WorldClimate.DAY_SECONDS*12.0/24.0
+	climate.wetness=0.0
+	patrol_car.position=Vector3(3.25,0.08,-25.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	officer.position=patrol_car.position
+	ui.visible=false
+	camera.position=Vector3(4.9,4.9,-17.0)
+	camera.look_at(Vector3(0.0,0.0,-49.0))
+	for profile in range(3):
+		quality=profile
+		apply_quality()
+		apply_climate()
+		for k in range(6):
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		img=get_viewport().get_texture().get_image()
+		if img.is_empty() or img.save_png(out.path_join(["23_road_low.png","24_road_medium.png","25_road_high.png"][profile]))!=OK:
+			get_tree().quit(27+profile)
+			return
+	climate.mode=2
+	climate.wetness=1.0
+	apply_climate()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("26_road_wet_high.png"))!=OK:
+		get_tree().quit(30)
 		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
@@ -2684,7 +2750,7 @@ func offer_dispatch(kind: int=-1) -> bool:
 	var candidates: Array[int]=[]
 	for i in range(cars.size()):
 		var c:=cars[i]
-		if c["state"]!="drive" or c.has("service_role") or c["turning"] or c.get("fleeing",false):
+		if c["state"]!="drive" or c.has("service_role") or c["turning"] or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
 			continue
 		if clock<float(c.get("recheck_after",0.0)):
 			continue
@@ -3586,7 +3652,7 @@ func spawn_response(role: String,target_index: int) -> bool:
 				continue
 			var safe:=true
 			for c in cars:
-				if c["state"]!="impounded" and not c["turning"] and c["edge"]==eid and absf(float(c["s"])-progress)<GAP:
+				if RoadNetwork.occupies(c,eid) and absf(float(c["s"])-progress)<GAP:
 					safe=false
 					break
 			if not safe:
@@ -3756,6 +3822,7 @@ func isolate_service_fixture(target_index: int) -> Dictionary:
 	target["next_edge"]=-1
 	target["turning"]=false
 	target["yield_offset"]=0.0
+	clear_lane_change(target)
 	update_car(target)
 	var n:=target["node"] as Node3D
 	officer.position=n.position+Vector3(2.0,0.16,0)
@@ -3861,16 +3928,15 @@ func apply_climate() -> void:
 	sky_surface.ground_horizon_color=sky_surface.sky_horizon_color
 	sky_surface.ground_bottom_color=Color("#242b33").lerp(Color("#79796b"),day)
 	world_env.ambient_light_color=Color("#889dbd").lerp(Color("#c9dbe8"),day)
-	world_env.ambient_light_energy=0.38+0.45*light
-	sun_light.light_energy=0.10+1.12*light
+	world_env.ambient_light_energy=0.34+0.38*light
+	sun_light.light_energy=0.10+0.88*light
 	sun_light.light_color=Color("#b1c5ef").lerp(Color("#fff0d9"),day)
 	sun_light.rotation_degrees=Vector3(-maxf(15.0,50.0*day),-34.0+(climate.hour()-8.0)*7.0,0.0)
 	sun_light.shadow_enabled=quality>0 and day>0.25
 	world_env.fog_enabled=not indoors and condition!=WorldClimate.CLEAR
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
 	world_env.fog_density=0.038 if condition==WorldClimate.FOG else (0.009 if condition==WorldClimate.RAIN else 0.0)
-	art.road_mat.roughness=lerpf(0.90,0.42,climate.wetness)
-	art.road_mat.albedo_color=Color("#ffffff").lerp(Color("#aebcc6"),climate.wetness*0.48)
+	art.update_road_surface(day,climate.wetness)
 	patrol_car.traction=climate.grip()
 	navigation.speed_factor=climate.visibility_factor()
 	var lamps_needed:=climate.lights_needed()
@@ -3889,6 +3955,7 @@ func apply_climate() -> void:
 	if is_instance_valid(patrol_car.head_beam):
 		patrol_car.head_beam.visible=climate.headlights() and not indoors
 		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
+		patrol_car.head_beam.light_energy=1.75 if condition==WorldClimate.FOG else 2.0
 	if is_instance_valid(patrol_car.shell):
 		set_model_lamps(patrol_car.shell,climate.headlights())
 	for c in cars:
@@ -4168,3 +4235,192 @@ func expanded_city_smoke() -> int:
 	target_node.queue_free()
 	print("EXPANDED_CITY_SMOKE_OK junctions=",roads.nodes.size()," edges=",roads.edges.size()," extra_lanes=",second_lanes," traffic=",cars.size()," pedestrians=",population.people.size()," outer_route=",result)
 	return checks+10
+
+func clear_lane_change(c: Dictionary) -> void:
+	c["change_to"]=-1
+	c["change_progress"]=0.0
+
+func try_lane_change(c: Dictionary) -> bool:
+	if c["state"]!="drive" or c["turning"] or c.has("service_role") or c.get("fleeing",false) or float(c.get("yield_offset",0.0))>0.025:
+		return false
+	if int(c.get("change_to",-1))>=0 or clock<float(c.get("change_cooldown",0.0)):
+		return false
+	var id: int=c["edge"]
+	var target:=roads.parallel(id)
+	if target<0:
+		return false
+	var progress: float=c["s"]
+	if progress<8.0 or float(roads.edges[id]["length"])-progress<20.0:
+		return false
+	var body:=c["node"] as Node3D
+	if patrol_car.siren_on and body.position.distance_squared_to(patrol_car.position)<45.0*45.0:
+		return false
+	var obstructed:=false
+	var cruise: float=c["desired"]
+	for other in cars:
+		if other["id"]==c["id"] or not RoadNetwork.occupies(other,id):
+			continue
+		var ahead:=float(other["s"])-progress
+		if ahead>0.0 and ahead<LANE_CHANGE_LOOKAHEAD and (other["state"]!="drive" or float(other["speed"])+3.0<cruise):
+			obstructed=true
+			break
+	if not obstructed:
+		return false
+	# Reserve a conservative gap ahead and behind on the destination lane.
+	for other in cars:
+		if other["id"]==c["id"] or not RoadNetwork.occupies(other,target):
+			continue
+		var gap:=float(other["s"])-progress
+		var rear:=maxf(12.0,float(other["speed"])*1.1)
+		if gap<17.0 and gap> -rear:
+			return false
+	# Check the whole lateral corridor before initiating.
+	c["change_to"]=target
+	for i in range(1,7):
+		lane_change_checks+=1
+		var fraction:=float(i)/6.0
+		var pose:=car_pose(c,progress,0.0,fraction)
+		if not patrol_car.road_clear(pose["position"],pose["yaw"]) or not pose_clear(c,progress,0.0,fraction):
+			clear_lane_change(c)
+			c["change_cooldown"]=clock+1.0
+			return false
+	c["change_progress"]=0.0
+	c["next_edge"]=-1
+	return true
+
+func advance_lane_change(c: Dictionary,dt: float) -> void:
+	# Continuous, bounded sideways movement while holding both lanes.
+	var progress: float=c["s"]
+	var old_fraction: float=c.get("change_progress",0.0)
+	var fraction:=minf(1.0,old_fraction+dt/LANE_CHANGE_SECONDS)
+	var stop_at:=minf(leader_limit(c),float(roads.edges[int(c["edge"])]["length"])-12.0)
+	var limit:=minf(6.0*climate.traffic_factor(),sqrt(maxf(0.0,8.0*(stop_at-progress))))
+	var speed:=move_toward(float(c["speed"]),limit,(7.0 if limit<float(c["speed"]) else 2.8)*dt)
+	var candidate:=maxf(progress,minf(progress+speed*dt,stop_at))
+	var pose:=car_pose(c,candidate,0.0,fraction)
+	lane_change_checks+=1
+	if not patrol_car.road_clear(pose["position"],pose["yaw"]) or not pose_clear(c,candidate,0.0,fraction):
+		candidate=progress
+		speed=0.0
+		pose=car_pose(c,candidate,0.0,fraction)
+		if not patrol_car.road_clear(pose["position"],pose["yaw"]) or not pose_clear(c,candidate,0.0,fraction):
+			c["speed"]=0.0
+			return
+	c["s"]=candidate
+	c["speed"]=speed
+	c["peak"]=maxf(float(c["peak"]),speed*3.6)
+	c["change_progress"]=fraction
+	if fraction>=1.0:
+		c["edge"]=int(c["change_to"])
+		clear_lane_change(c)
+		c["next_edge"]=-1
+		c["change_cooldown"]=clock+6.0
+		lane_change_events+=1
+	update_car(c)
+
+func intelligent_traffic_smoke() -> int:
+	# Use actual traffic movement with isolated real vehicle footprints.
+	var old_cars: Array[Dictionary]=[]
+	old_cars.assign(cars)
+	var old_population:=population
+	var old_pos:=patrol_car.position
+	var old_siren:=patrol_car.siren_on
+	var prior_count:=lane_change_events
+	population=PedestrianPopulation.new()
+	patrol_car.position=Vector3(7.8,0.08,-17.0)
+	patrol_car.siren_on=false
+	var edge_id:=80
+	var twin:=roads.parallel(edge_id)
+	assert(twin>=0 and roads.parallel(twin)==edge_id)
+	var mover:=Node3D.new()
+	var slow:=Node3D.new()
+	var rear:=Node3D.new()
+	add_child(mover)
+	add_child(slow)
+	add_child(rear)
+	var fast_car: Dictionary={"id":1001,"node":mover,"state":"drive","turning":false,"edge":edge_id,"next_edge":-1,"s":16.0,"speed":6.0,"desired":18.0,"peak":0.0,"yield_offset":0.0}
+	var blocker: Dictionary={"id":1002,"node":slow,"state":"parked","turning":false,"edge":edge_id,"next_edge":-1,"s":31.0,"speed":0.0,"desired":0.0,"peak":0.0,"yield_offset":0.0}
+	var behind: Dictionary={"id":1003,"node":rear,"state":"drive","turning":false,"edge":twin,"next_edge":-1,"s":10.0,"speed":10.0,"desired":12.0,"peak":0.0,"yield_offset":0.0}
+	cars.assign([fast_car,blocker,behind])
+	update_car(fast_car)
+	update_car(blocker)
+	update_car(behind)
+	assert(not try_lane_change(fast_car))
+	cars.assign([fast_car,blocker])
+	assert(try_lane_change(fast_car))
+	assert(RoadNetwork.occupies(fast_car,edge_id) and RoadNetwork.occupies(fast_car,twin))
+	var checks:=0
+	for i in range(12):
+		var before:=mover.position
+		advance_lane_change(fast_car,0.05)
+		assert(mover.position.distance_to(before)<0.5)
+		assert(not patrol_car.overlaps(mover.position,mover.rotation.y,slow))
+		checks+=2
+	assert(int(fast_car["change_to"])==twin and float(fast_car["change_progress"])>0.0)
+	# A requested stop freezes the exact pose, even while straddling lanes.
+	fast_car["state"]="parked"
+	var stopped:=mover.position
+	for i in range(10):
+		advance_car(fast_car,0.05)
+		assert(mover.position==stopped and float(fast_car["speed"])==0.0)
+		checks+=1
+	fast_car["state"]="drive"
+	for i in range(80):
+		var before:=mover.position
+		advance_lane_change(fast_car,0.05)
+		assert(mover.position.distance_to(before)<0.5)
+		assert(not patrol_car.overlaps(mover.position,mover.rotation.y,slow))
+		checks+=2
+		if int(fast_car.get("change_to",-1))<0:
+			break
+	assert(int(fast_car["edge"])==twin and lane_change_events==prior_count+1)
+	assert(not RoadNetwork.occupies(fast_car,edge_id) and RoadNetwork.occupies(fast_car,twin))
+	assert(mover.position.distance_to(roads.edge_pose(twin,float(fast_car["s"]))["position"])<0.01)
+	var peak:=WorldClimate.new()
+	peak.elapsed=WorldClimate.DAY_SECONDS*8.0/24.0
+	assert(peak.rush_hour() and peak.flow_factor()<1.0)
+	peak.elapsed=WorldClimate.DAY_SECONDS*12.0/24.0
+	assert(not peak.rush_hour() and peak.flow_factor()==1.0)
+	cars.assign(old_cars)
+	population=old_population
+	patrol_car.position=old_pos
+	patrol_car.siren_on=old_siren
+	mover.queue_free()
+	slow.queue_free()
+	rear.queue_free()
+	print("INTELLIGENT_TRAFFIC_SMOKE_OK changes=",lane_change_events," gap_checks=",lane_change_checks," rear_blocked=true exact_stop=true rush_hour=true signal_updates=",signal_updates)
+	return checks+11
+
+func road_contrast_smoke() -> int:
+	var checks:=0
+	var prior_quality:=quality
+	var saved:=climate.serialize()
+	climate.mode=1
+	climate.elapsed=WorldClimate.DAY_SECONDS*12.0/24.0
+	climate.wetness=0.0
+	for i in range(3):
+		quality=i
+		apply_quality()
+		apply_climate()
+		assert(art.road_mat.albedo_color==CityArt.ASPHALT_DRY)
+		assert(art.road_mat.specular_mode==BaseMaterial3D.SPECULAR_DISABLED)
+		assert(sun_light.light_energy<=1.0)
+		for entry in art.paint_materials.values():
+			var material: StandardMaterial3D=entry["material"]
+			assert(material.shading_mode==BaseMaterial3D.SHADING_MODE_UNSHADED)
+			assert(material.albedo_color.get_luminance()>art.road_mat.albedo_color.get_luminance()*1.7)
+			checks+=2
+		checks+=3
+		climate.mode=2
+		climate.wetness=1.0
+		apply_climate()
+		assert(art.road_mat.albedo_color==CityArt.ASPHALT_WET and art.road_mat.roughness>=0.77)
+		climate.mode=1
+		climate.wetness=0.0
+		checks+=1
+	climate.restore(saved)
+	quality=prior_quality
+	apply_quality()
+	apply_climate()
+	print("ROAD_CONTRAST_SMOKE_OK profiles=3 dark_asphalt=true independent_paint=true wet_mat=true paint_materials=",art.paint_materials.size())
+	return checks

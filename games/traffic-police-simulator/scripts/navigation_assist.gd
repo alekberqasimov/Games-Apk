@@ -132,7 +132,7 @@ func place(vehicle: PatrolVehicle,pose: Dictionary,cars: Array[Dictionary],popul
 func first_on_edge(roads: RoadNetwork,id: int,cars: Array[Dictionary]) -> float:
 	var first:=float(roads.edges[id]["length"])+8.0
 	for c in cars:
-		if c["state"]!="impounded" and not c["turning"] and int(c["edge"])==id:
+		if RoadNetwork.occupies(c,id):
 			first=minf(first,float(c["s"]))
 	return first
 
@@ -142,7 +142,7 @@ func shifted_pose(roads: RoadNetwork,progress: float,offset: float) -> Dictionar
 	return pose
 
 func yielded(c: Dictionary) -> bool:
-	return c["state"]=="drive" and not c.get("fleeing",false) and not c.has("service_role") and float(c.get("yield_offset",0.0))>=1.45
+	return c["state"]=="drive" and not c.get("fleeing",false) and not c.has("service_role") and int(c.get("change_to",-1))<0 and float(c.get("yield_offset",0.0))>=1.45
 
 func move_pass_offset(dt: float,roads: RoadNetwork,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation,target: Dictionary) -> void:
 	var lane_end: float=roads.edges[edge]["length"]
@@ -234,7 +234,7 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 		if same_ahead:
 			stop_s=minf(stop_s,maxf(s,float(target["s"])-FOLLOW_GAP))
 		for c in cars:
-			if c["state"]=="impounded" or c["turning"] or int(c["edge"])!=edge:
+			if not RoadNetwork.occupies(c,edge):
 				continue
 			if float(c["s"])>s:
 				var separated: bool=vehicle.siren_on and c["node"]!=target["node"] and yielded(c) and float(c.get("yield_offset",0.0))-lateral_offset>=PASS_CLEARANCE

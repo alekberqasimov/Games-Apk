@@ -20,7 +20,7 @@ func build(root: Node3D,roads,art) -> void:
 		# Continuous marked zebra crossing across both travel directions.
 		for k in range(8):
 			var x:=center.x-6.3+float(k)*1.8
-			art.cube(root,Vector3(x,0.105,z),Vector3(0.92,0.018,2.25),art.material(Color("#e9e7dd"),0.9))
+			art.road_mark(root,Vector3(x,0.125,z),Vector3(0.92,0.022,2.25),Color("#e9e7dd"))
 		for person in range(2 if junction<9 else 1):
 			var body:=Node3D.new()
 			body.name="Pedestrian_%02d"%people.size()
