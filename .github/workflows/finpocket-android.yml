@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           LOG="$RUNNER_TEMP/finpocket-gradle.log"
           for attempt in 1 2 3; do
-            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
+            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
               exit 0
             fi
             if ! grep -Eq 'status code 429|Too Many Requests' "$LOG"; then
@@ -71,7 +71,7 @@ jobs:
           unzip -t "$APK" > validation/apk-crc.txt
           unzip -t "$AAB" > validation/aab-crc.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > validation/manifest.txt
-          grep -F "package: name='com.finpocket.budget' versionCode='6' versionName='0.2.3'" validation/manifest.txt
+          grep -F "package: name='com.finpocket.budget' versionCode='7' versionName='0.2.4'" validation/manifest.txt
           grep -F "targetSdkVersion:'36'" validation/manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" validation/manifest.txt; then exit 1; fi
           unzip -Z1 "$APK" > validation/entries.txt
@@ -80,7 +80,7 @@ jobs:
           printf 'Unsigned validation only. Do not distribute or install. Owner signing and Play verification pending.\n' > validation/STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-0.2.3-validation-reports
+          name: FinPocket-0.2.4-validation-reports
           path: validation/
           if-no-files-found: error
           retention-days: 30
@@ -88,10 +88,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-0.2.3-build-diagnostics
+          name: FinPocket-0.2.4-build-diagnostics
           path: |
             ${{ runner.temp }}/finpocket-gradle.log
             games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
             games/finpocket/android/app/build/reports/lint-results-release.xml
+            games/finpocket/android/app/schemas/**/*.json
           if-no-files-found: ignore
           retention-days: 14

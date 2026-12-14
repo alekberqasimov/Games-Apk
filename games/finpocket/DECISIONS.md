@@ -27,3 +27,5 @@ D16: After CI-R1 success, split FP-002C into A (typed fields, in-memory audit, a
 D17: Owner explicitly requests fast phone testing with a downloadable APK like 0.1.0 before further changes. Allow a one-off synthetic development artifact with a temporary non-debuggable test signing certificate, isolated test package, CI verification and explicit warning disclosure. No production/public release, no security bypass, no sensitive data. This does not close FP-SEC-002 or replace persistent signing. Do not instruct installation if Play Protect blocks as harmful.
 
 D18: Owner dislikes current prototype and requests continued implementation. Documentation baseline complete enough for development; keep it current rather than treating all documents as final. Prioritize cohesive usable UI and actual working APKs; UX redesign defaults provisional pending owner test. No production data or security shortcuts.
+
+D19: 0.2.3 signed synthetic preview verified and delivered. Continue with isolated encrypted storage spike before UI integration; no automatic destructive recovery, no real data, no signed data-bearing preview until tested and persistent signing resolved.

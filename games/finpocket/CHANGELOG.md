@@ -63,3 +63,7 @@
 
 ## FP-UX-001-R1 / 0.2.3 — 2026-12-14
 - Corrected Compose LocalContextConfigurationRead lint error in dashboard month localization by using LocalConfiguration. Both previous validation and preview jobs failed on this issue; no APK released. Kept lint enabled; retriggered both checks. New results pending.
+
+## FP-002C-B1 / 0.2.4 candidate — 2026-12-14
+- Verified and delivered 0.2.3 R1 synthetic preview APK/ZIP after successful CI (see test evidence).
+- Added isolated Room/SQLCipher storage source, Keystore-wrapped random key, preserving error handler, four relational tables, transaction/audit operations and instrumentation tests. Not exposed to UI; build/runtime/security verification pending.
