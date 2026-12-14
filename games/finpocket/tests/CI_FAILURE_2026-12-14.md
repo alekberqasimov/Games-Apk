@@ -1,0 +1,4 @@
+# CI incident FP-002B-CI-R1
+Runs: https://github.com/alekberqasimov/Games-Apk/actions/runs/49259287452 and https://github.com/alekberqasimov/Games-Apk/actions/runs/49259898127
+Observed: tool setup PASS; Gradle configuration failed resolving AGP 8.13.2 transitive dependencies. Example: com.google.code.findbugs:jsr305:3.0.2 POM at repo.maven.apache.org returned HTTP 429 Too Many Requests; 26 more failures with identical causes. No Kotlin compiler result. No APK/AAB output. R8, unit tests, lint, security and device acceptance NOT RUN.
+Corrective action: SHA-pinned actions/cache v4.2.3; cache official Gradle modules; max three attempts with 90/180s backoff on rate-limit failures only; diagnostics uploaded on failure. No bypass, no third-party Maven mirrors. Verify actual run before closing incident. Persistent signing and installation warning are separate blockers.

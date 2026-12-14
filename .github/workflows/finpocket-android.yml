@@ -14,7 +14,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,9 +31,33 @@ jobs:
           echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+      - name: Cache official Gradle dependencies
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+          key: finpocket-gradle-8.13-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
       - name: Compile, unit tests, lint and unsigned release validation
         working-directory: games/finpocket/android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/finpocket-gradle.log"
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease 2>&1 | tee "$LOG"; then
+              exit 0
+            fi
+            if ! grep -Eq 'status code 429|Too Many Requests' "$LOG"; then
+              echo "Non-rate-limit build failure: not retrying."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Official dependency repository still rate-limited after three attempts."
+              exit 1
+            fi
+            sleep "$((attempt * 90))"
+          done
+          exit 1
       - name: Inspect unsigned release candidate (not installable)
         shell: bash
         run: |
@@ -60,3 +84,14 @@ jobs:
           path: validation/
           if-no-files-found: error
           retention-days: 30
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FinPocket-0.2.1-build-diagnostics
+          path: |
+            ${{ runner.temp }}/finpocket-gradle.log
+            games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
+            games/finpocket/android/app/build/reports/lint-results-release.xml
+          if-no-files-found: ignore
+          retention-days: 14

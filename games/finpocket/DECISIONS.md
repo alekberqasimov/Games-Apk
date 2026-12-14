@@ -19,3 +19,5 @@ D12: Owner requires APK delivery after every successful release for testing on t
 D13 (2026-12-14): owner reports safety/license warning on installing v0.1.0. Exact cause unconfirmed. Pause direct debug distribution; use verified non-debug release and Play Internal Testing as preferred path. Owner-controlled signing key required; no credentials in chat. Retain prior test artifacts with warning. No fake license or security bypass.
 
 D14: Owner approved continuing development/testing while installation warning and signing remain unresolved. Synthetic in-memory demonstration only; no bypass and no new direct APK distribution until applicable signing/warning gate passes.
+
+D15: Owner requests direct GitHub APK download links in the current chat whenever a test release is needed. Use verified, versioned, commit-pinned artifacts, include ZIP and checksums; do not misrepresent build links as downloads. Continue the existing roadmap and retain security gates.

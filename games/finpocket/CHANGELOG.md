@@ -29,3 +29,8 @@
 ## FP-002B / 0.2.1 source candidate — 2026-12-14
 - Added synthetic in-memory interactive journal, per-currency overview, wallets, category/subcategory management and category-scoped text fields with validation and reference-safe deletion.
 - Added unit tests and AZ/EN/RU labels. No persistent finance data, no real-data use, no signed distribution. CI and device tests pending.
+
+## FP-002B-CI-R1 — 2026-12-14
+- Confirmed both 0.2.x validation failures were dependency-resolution HTTP 429 from Maven Central, before Kotlin compilation.
+- Added pinned Gradle dependency cache, bounded rate-limit retry/backoff, build diagnostics and explicit failure handling.
+- Recorded owner preference for immutable GitHub APK download links. No new installable artifact or passed validation claimed.
