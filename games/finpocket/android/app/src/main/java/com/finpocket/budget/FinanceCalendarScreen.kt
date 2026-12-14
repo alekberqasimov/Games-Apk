@@ -82,7 +82,7 @@ import kotlinx.coroutines.delay
     Text(stringResource(R.string.fp_cal_month_signal,due,conflicts),style=MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.fp_cal_reminder_notice),style=MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth()) {
-        DayOfWeek.entries.forEach{d->Text(d.getDisplayName(TextStyle.SHORT,locale),Modifier.weight(1f),textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)}
+        DayOfWeek.values().forEach{d->Text(d.getDisplayName(TextStyle.SHORT,locale),Modifier.weight(1f),textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)}
     }
     val offset=month.atDay(1).dayOfWeek.value-1
     repeat((offset+month.lengthOfMonth()+6)/7){week->
