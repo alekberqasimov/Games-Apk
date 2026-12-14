@@ -1,0 +1,222 @@
+extends RefCounted
+# Arcade game navigation: shared road graph and collision guards.
+const RoadNetwork = preload("res://scripts/road_network.gd")
+const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
+const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
+const OWNER := -2
+const FOLLOW_GAP := 7.2
+var active := false
+var edge := -1
+var s := 0.0
+var next_edge := -1
+var turning := false
+var aligning := false
+var locked_junction := -1
+var state := "idle"
+var route: Array[int]=[]
+var planned_goal := -1
+var planned_cycle := false
+
+static func lane_route(roads: RoadNetwork,from_edge: int,goal_edge: int,cycle: bool=false) -> Array[int]:
+	var empty: Array[int]=[]
+	if from_edge<0 or goal_edge<0 or from_edge>=roads.edges.size() or goal_edge>=roads.edges.size():
+		return empty
+	if from_edge==goal_edge and not cycle:
+		return empty
+	var queue: Array=[[from_edge]]
+	var seen: Dictionary={from_edge:true}
+	while not queue.is_empty():
+		var path: Array=queue.pop_front()
+		for n in roads.choices(int(path.back())):
+			var candidate: Array=path.duplicate()
+			candidate.append(n)
+			if n==goal_edge:
+				var result: Array[int]=[]
+				for i in range(1,candidate.size()):
+					result.append(int(candidate[i]))
+				return result
+			if not seen.has(n):
+				seen[n]=true
+				queue.append(candidate)
+	return empty
+
+func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:
+	if active or absf(vehicle.speed)>2.5:
+		return false
+	var chosen:=-1
+	var best:=100000.0
+	var chosen_s:=0.0
+	for e in roads.edges:
+		var direction: int=e["dir"]
+		var forward:=roads.direction_vector(direction)
+		var a: Vector3=e["start"]
+		var raw: float=(vehicle.position-a).dot(forward)
+		var length: float=e["length"]
+		if raw<-1.0 or raw>length+1.0:
+			continue
+		var projection:=clampf(raw,0.0,length)
+		var pose:=roads.edge_pose(int(e["id"]),projection)
+		var flat: Vector3=pose["position"]
+		flat.y=vehicle.position.y
+		var distance:=vehicle.position.distance_to(flat)
+		var angle_error:=absf(wrapf(vehicle.rotation.y-float(pose["yaw"]),-PI,PI))
+		var cost:=distance+angle_error*2.5
+		if distance<=6.5 and angle_error<=1.15 and cost<best:
+			best=cost
+			chosen=int(e["id"])
+			chosen_s=projection
+	if chosen<0:
+		return false
+	edge=chosen
+	s=chosen_s
+	next_edge=-1
+	turning=false
+	aligning=true
+	locked_junction=-1
+	route.clear()
+	planned_goal=-1
+	active=true
+	state="align"
+	vehicle.speed=0.0
+	return true
+
+func stop(roads: RoadNetwork,vehicle: PatrolVehicle,brake: bool=true) -> void:
+	if locked_junction>=0:
+		roads.release(locked_junction,OWNER)
+	locked_junction=-1
+	active=false
+	aligning=false
+	turning=false
+	next_edge=-1
+	route.clear()
+	planned_goal=-1
+	state="idle"
+	if brake:
+		vehicle.speed=0.0
+
+func clear_pose(vehicle: PatrolVehicle,pos: Vector3,angle: float,cars: Array[Dictionary],population: PedestrianPopulation) -> bool:
+	if not vehicle.road_clear(pos,angle) or population.blocks_vehicle(pos,angle):
+		return false
+	for c in cars:
+		if c["state"]=="impounded":
+			continue
+		var body:=c["node"] as Node3D
+		if pos.distance_squared_to(body.position)<40.0 and vehicle.overlaps(pos,angle,body):
+			return false
+	return true
+
+func place(vehicle: PatrolVehicle,pose: Dictionary,cars: Array[Dictionary],population: PedestrianPopulation,dt: float) -> bool:
+	var pos: Vector3=pose["position"]
+	pos.y=vehicle.position.y
+	var angle: float=pose["yaw"]
+	if not clear_pose(vehicle,pos,angle,cars,population):
+		vehicle.speed=0.0
+		state="wait"
+		return false
+	vehicle.speed=vehicle.position.distance_to(pos)/dt
+	vehicle.rotation.y=angle
+	vehicle.position=pos
+	return true
+
+func first_on_edge(roads: RoadNetwork,id: int,cars: Array[Dictionary]) -> float:
+	var first:=float(roads.edges[id]["length"])+8.0
+	for c in cars:
+		if c["state"]!="impounded" and not c["turning"] and int(c["edge"])==id:
+			first=minf(first,float(c["s"]))
+	return first
+
+func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation,target: Dictionary,chasing: bool) -> String:
+	if not active:
+		return ""
+	var dt:=clampf(delta,0.001,0.05)
+	var body:=target["node"] as Node3D
+	if not chasing and vehicle.position.distance_to(body.position)<=7.6:
+		stop(roads,vehicle,true)
+		return "arrived"
+	if aligning:
+		var pose:=roads.edge_pose(edge,s)
+		var target_pos: Vector3=pose["position"]
+		target_pos.y=vehicle.position.y
+		var pos:=vehicle.position.move_toward(target_pos,3.0*dt)
+		var diff:=wrapf(float(pose["yaw"])-vehicle.rotation.y,-PI,PI)
+		var angle:=wrapf(vehicle.rotation.y+clampf(diff,-dt*1.4,dt*1.4),-PI,PI)
+		if place(vehicle,{"position":pos,"yaw":angle},cars,population,dt):
+			state="align"
+			if pos.distance_to(target_pos)<0.001 and absf(wrapf(angle-float(pose["yaw"]),-PI,PI))<0.001:
+				aligning=false
+				vehicle.speed=0.0
+		return ""
+	var e: Dictionary=roads.edges[edge]
+	var junction: int=e["to"]
+	var end: float=e["length"]
+	var stop_s:=end
+	var limit:=18.0 if chasing else 13.0
+	if turning:
+		end=float(roads.connectors[roads.connector_key(edge,next_edge)]["length"])
+		stop_s=end
+		limit=6.5
+	else:
+		var target_edge: int=int(target["next_edge"]) if bool(target["turning"]) else int(target["edge"])
+		var same_ahead:=not bool(target["turning"]) and target_edge==edge and float(target["s"])>=s
+		var cycle:=target_edge==edge and not same_ahead
+		if target_edge!=planned_goal or cycle!=planned_cycle:
+			route=lane_route(roads,edge,target_edge,cycle)
+			planned_goal=target_edge
+			planned_cycle=cycle
+		next_edge=-1 if route.is_empty() else route[0]
+		if same_ahead:
+			stop_s=minf(stop_s,maxf(s,float(target["s"])-FOLLOW_GAP))
+		for c in cars:
+			if c["state"]=="impounded" or c["turning"] or int(c["edge"])!=edge:
+				continue
+			if float(c["s"])>s:
+				stop_s=minf(stop_s,maxf(s,float(c["s"])-FOLLOW_GAP))
+		if end-s<12.0:
+			limit=minf(limit,7.0)
+	var remaining:=maxf(0.0,stop_s-s)
+	var desired:=minf(limit,sqrt(2.0*5.0*remaining))
+	var speed:=move_toward(maxf(0.0,vehicle.speed),desired,(7.0 if desired<vehicle.speed else 3.5)*dt)
+	var candidate:=minf(s+speed*dt,stop_s)
+	state="drive" if not turning else "turn"
+	if candidate>s+0.000001:
+		var pose:=roads.connector_pose(edge,next_edge,candidate) if turning else roads.edge_pose(edge,candidate)
+		if place(vehicle,pose,cars,population,dt):
+			s=candidate
+	else:
+		vehicle.speed=0.0
+		state="wait"
+	if s>=end-0.001:
+		if turning:
+			if first_on_edge(roads,next_edge,cars)>=FOLLOW_GAP:
+				roads.release(junction,OWNER)
+				locked_junction=-1
+				edge=next_edge
+				next_edge=-1
+				s=0.0
+				turning=false
+				route.clear()
+				planned_goal=-1
+		elif next_edge>=0 and roads.junction_available(junction) and not population.junction_blocked(junction) and roads.green(junction,int(e["dir"]),clock) and first_on_edge(roads,next_edge,cars)>=FOLLOW_GAP+1.0:
+			roads.reserve(junction,OWNER)
+			locked_junction=junction
+			turning=true
+			s=0.0
+		else:
+			state="wait"
+			vehicle.speed=0.0
+	return ""
+
+func route_points(roads: RoadNetwork,vehicle: PatrolVehicle) -> Array[Vector2]:
+	var result: Array[Vector2]=[]
+	if not active or edge<0:
+		return result
+	result.append(Vector2(vehicle.position.x,vehicle.position.z))
+	if not turning:
+		var end: Vector3=roads.edges[edge]["end"]
+		result.append(Vector2(end.x,end.z))
+	for id in route:
+		var a: Vector3=roads.edges[id]["start"]
+		var b: Vector3=roads.edges[id]["end"]
+		result.append(Vector2(a.x,a.z))
+		result.append(Vector2(b.x,b.z))
+	return result

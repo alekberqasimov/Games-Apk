@@ -22,6 +22,19 @@ const PoliceRecords = preload("res://scripts/police_records.gd")
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
+const NavigationAssist = preload("res://scripts/navigation_assist.gd")
+const DRIVE_MODES := ["Джойстик","Стрелки","Руль"]
+var navigation: NavigationAssist=NavigationAssist.new()
+var drive_mode := 0
+var wheel_angle := 0.0
+var wheel_last := 0.0
+var wheel_origin := Vector2.ZERO
+var wheel_linear := false
+var steer_left_button: Button
+var steer_right_button: Button
+var drive_mode_button: Button
+var auto_button: Button
+var auto_label: Label
 var career: CareerState=CareerState.new()
 var career_view := false
 var career_button: Button
@@ -596,6 +609,7 @@ func reset_view() -> void:
 func clear_touches() -> void:
 	joy_id=NO_TOUCH
 	joy_vector=Vector2.ZERO
+	wheel_angle=0.0
 	look_touches.clear()
 	action_touches.clear()
 	held.clear()
@@ -620,6 +634,17 @@ func has_touch(id: int) -> bool:
 	return id==joy_id or look_touches.has(id) or action_touches.has(id)
 
 func update_joystick(pos: Vector2) -> void:
+	if driving and drive_mode==2:
+		if wheel_linear:
+			wheel_angle=clampf((pos.x-wheel_origin.x)/JOY_RADIUS*1.5,-1.5,1.5)
+		elif pos.distance_to(joy_center)>16.0:
+			var current: float=(pos-joy_center).angle()
+			wheel_angle=clampf(wheel_angle+wrapf(current-wheel_last,-PI,PI),-1.5,1.5)
+			wheel_last=current
+		joy_vector=Vector2(wheel_angle/1.5,0.0)
+		overlay.joy_vector=joy_vector
+		overlay.queue_redraw()
+		return
 	var raw: Vector2=((pos-joy_center)/JOY_RADIUS).limit_length(1.0)
 	var amount:=raw.length()
 	joy_vector=Vector2.ZERO if amount<0.10 else raw.normalized()*((amount-0.10)/0.90)
@@ -637,8 +662,13 @@ func touch_begin(id: int, pos: Vector2) -> void:
 		return
 	if tablet_open or history_open:
 		return
-	if pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
+	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
 		joy_id=id
+		if driving and drive_mode==2:
+			wheel_angle=0.0
+			wheel_origin=pos
+			wheel_last=(pos-joy_center).angle()
+			wheel_linear=pos.distance_to(joy_center)<20.0
 		update_joystick(pos)
 	elif look_touches.size()<2:
 		look_touches[id]=pos
@@ -671,6 +701,7 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 	if id==joy_id:
 		joy_id=NO_TOUCH
 		joy_vector=Vector2.ZERO
+		wheel_angle=0.0
 		overlay.joy_vector=Vector2.ZERO
 		overlay.queue_redraw()
 	elif action_touches.has(id):
@@ -758,12 +789,15 @@ func _physics_process(dt: float) -> void:
 		return
 	if driving:
 		var throttle: float=-input.y
+		var steer:=input.x
+		if drive_mode==1:
+			steer=clampf(steer+float(int(bool(held.get("steer_right",false))))-float(int(bool(held.get("steer_left",false)))),-1.0,1.0)
 		if held.get("gas",false):
 			throttle=1.0
 		if held.get("reverse",false):
 			throttle=-1.0
 		var braking: bool=bool(held.get("brake",false)) or Input.is_physical_key_pressed(KEY_SPACE)
-		drive_step(throttle,input.x,braking,dt)
+		apply_drive_controls(throttle,steer,braking,dt)
 	else:
 		move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
@@ -788,6 +822,7 @@ func enter_exit_vehicle() -> void:
 		if not walkable(exit_pos):
 			notice="Нет места для выхода. Припаркуйтесь."
 			return
+		cancel_navigation(true)
 		driving=false
 		patrol_car.speed=0.0
 		patrol_car.set_siren(false)
@@ -970,6 +1005,7 @@ func finish_pursuit(outcome: String) -> void:
 	if not pursuit.active():
 		return
 	var index:=pursuit.target
+	cancel_navigation(true)
 	var c:=cars[index]
 	c["fleeing"]=false
 	pursuit.reset()
@@ -1184,6 +1220,7 @@ func save_profile() -> void:
 	cfg.set_value("career","pursuits_resolved",pursuits_resolved)
 	cfg.set_value("career","protocols",protocols)
 	cfg.set_value("controls","sensitivity",sensitivity)
+	cfg.set_value("controls","drive_mode",drive_mode)
 	cfg.set_value("graphics","quality",quality)
 	cfg.save("user://patrol_profile.cfg")
 
@@ -1221,6 +1258,7 @@ func load_profile() -> void:
 			while protocols.size()>30:
 				protocols.pop_front()
 		sensitivity=clampf(float(cfg.get_value("controls","sensitivity",1.0)),0.7,1.4)
+		drive_mode=clampi(int(cfg.get_value("controls","drive_mode",0)),0,2)
 		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
@@ -1286,6 +1324,14 @@ func build_hud() -> void:
 	fine_button=button_at("Штраф",Rect2(0,0,120,64),func(): conclude(true))
 	release_button=button_at("Отпустить",Rect2(0,0,124,64),func(): conclude(false))
 	enter_button=button_at("Сесть",Rect2(0,0,128,58),enter_exit_vehicle)
+	drive_mode_button=button_at("Управление",Rect2(0,0,184,48),cycle_drive_mode)
+	auto_button=button_at("Автопилот",Rect2(0,0,184,48),toggle_navigation)
+	auto_label=label_at("",Rect2(0,0,214,64),17)
+	auto_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	steer_left_button=button_at("◀",Rect2(0,0,96,82),Callable(),"steer_left")
+	steer_right_button=button_at("▶",Rect2(0,0,96,82),Callable(),"steer_right")
+	steer_left_button.add_theme_font_size_override("font_size",32)
+	steer_right_button.add_theme_font_size_override("font_size",32)
 	gas_button=button_at("ГАЗ",Rect2(0,0,118,75),Callable(),"gas")
 	brake_button=button_at("ТОРМОЗ",Rect2(0,0,118,75),Callable(),"brake")
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
@@ -1330,6 +1376,11 @@ func apply_layout(size: Vector2) -> void:
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
+	place_control(drive_mode_button,Rect2(16,150,210,48))
+	place_control(auto_button,Rect2(16,208,210,48))
+	place_control(auto_label,Rect2(22,266,214,74))
+	place_control(steer_left_button,Rect2(22,h-167,96,82))
+	place_control(steer_right_button,Rect2(130,h-167,96,82))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
@@ -1423,6 +1474,7 @@ func update_hud() -> void:
 			var left:=maxi(0,ceili(CareerState.SHIFT_SECONDS-career.elapsed))
 			evidence.text="Репутация %d/100 | Штрафы %d AZN | %s"%[career.reputation,fine_total,("%02d:%02d"%[left/60,left%60]) if career.active else "Смена завершена"]
 	overlay.pursuit_active=pursuit.active()
+	refresh_driving_assist()
 	overlay.driving=driving
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
 	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
@@ -1537,6 +1589,7 @@ func smoke_test() -> void:
 	checks+=dispatch_smoke()
 	checks+=tablet_smoke()
 	checks+=career_smoke()
+	checks+=navigation_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1679,6 +1732,26 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("03_driving.png"))!=OK:
 		get_tree().quit(5)
 		return
+	drive_mode=2
+	update_hud()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("11_wheel.png"))!=OK:
+		get_tree().quit(14)
+		return
+	drive_mode=1
+	update_hud()
+	for i in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("12_arrows.png"))!=OK:
+		get_tree().quit(15)
+		return
+	drive_mode=0
+	update_hud()
 	toggle_view()
 	for i in range(5):
 		await get_tree().process_frame
@@ -2377,6 +2450,7 @@ func cancel_dispatch() -> void:
 func finish_dispatch(outcome: String) -> void:
 	if not dispatch.active():
 		return
+	cancel_navigation(true)
 	var c: Dictionary=cars[dispatch.target]
 	var scenario: Dictionary=DispatchMission.CATALOG[dispatch.kind]
 	var reward:=0
@@ -2688,3 +2762,166 @@ func career_smoke() -> int:
 	assert(career.active and not history_open and career.balance==paid)
 	print("CAREER_SMOKE_OK ranks=",CareerState.RANKS.size()," payout=",paid," shift=",career.shift_number)
 	return 19
+
+func cycle_drive_mode() -> void:
+	if not driving:
+		return
+	drive_mode=posmod(drive_mode+1,DRIVE_MODES.size())
+	clear_touches()
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func navigation_goal() -> int:
+	if pursuit.active():
+		return pursuit.target
+	if dispatch.phase=="enroute":
+		return dispatch.target
+	return -1
+
+func toggle_navigation() -> void:
+	if navigation.active:
+		cancel_navigation(true)
+		notice="Автопилот выключен."
+		update_hud()
+		return
+	if not driving or navigation_goal()<0:
+		return
+	if not navigation.start(roads,patrol_car):
+		notice="Сбавьте скорость до 9 км/ч и направьте машину вдоль полосы."
+		update_hud()
+		return
+	clear_touches()
+	if pursuit.active():
+		patrol_car.set_siren(true,not test_mode and not preview_mode)
+	notice="Автопилот включён. Любая педаль или поворот вернёт ручное управление."
+	update_hud()
+
+func cancel_navigation(brake: bool) -> void:
+	if navigation.active:
+		navigation.stop(roads,patrol_car,brake)
+
+func apply_drive_controls(throttle: float,steer: float,brake: bool,dt: float) -> void:
+	if navigation.active and (absf(throttle)>0.08 or absf(steer)>0.08 or brake):
+		cancel_navigation(false)
+		notice="Ручное управление."
+	if navigation.active:
+		var goal:=navigation_goal()
+		if goal<0 or goal>=cars.size():
+			cancel_navigation(true)
+			return
+		var previous:=patrol_car.rotation.y
+		var result:=navigation.tick(dt,clock,roads,patrol_car,cars,population,cars[goal],pursuit.active())
+		yaw=wrapf(yaw+wrapf(patrol_car.rotation.y-previous,-PI,PI),-PI,PI)
+		officer.position=patrol_car.position
+		officer.rotation.y=patrol_car.rotation.y
+		if result=="arrived":
+			notice="На месте вызова. Выйдите из машины и нажмите «На месте»."
+			update_hud()
+		return
+	drive_step(throttle,steer,brake,dt)
+
+func refresh_driving_assist() -> void:
+	drive_mode_button.visible=driving
+	drive_mode_button.text="Упр.: "+String(DRIVE_MODES[drive_mode])
+	steer_left_button.visible=driving and drive_mode==1
+	steer_right_button.visible=steer_left_button.visible
+	auto_button.visible=driving and (navigation_goal()>=0 or navigation.active)
+	auto_button.text="Авто: ВКЛ" if navigation.active else "Автопилот"
+	auto_label.visible=auto_button.visible
+	if navigation.active:
+		auto_label.text={"align":"Выравнивание по полосе","wait":"Ожидание безопасного проезда","drive":"По маршруту","turn":"Проезд перекрёстка"}.get(navigation.state,"Автопилот")
+	else:
+		auto_label.text="До цели автоматически. Для включения сбавьте скорость."
+	overlay.drive_mode=drive_mode
+	overlay.route_points=navigation.route_points(roads,patrol_car)
+
+func navigation_smoke() -> int:
+	var checks:=0
+	var graph:=RoadNetwork.new()
+	graph.prepare()
+	for a in range(graph.edges.size()):
+		for b in range(graph.edges.size()):
+			var path:=NavigationAssist.lane_route(graph,a,b,a==b)
+			assert(not path.is_empty() and path.back()==b)
+			var prev:=a
+			for n in path:
+				assert(graph.choices(prev).has(n))
+				prev=n
+				checks+=1
+			checks+=1
+	var v:=PatrolVehicle.new()
+	add_child(v)
+	var start_pose:=graph.edge_pose(0,16.0)
+	v.position=(start_pose["position"] as Vector3)+graph.right_vector(int(graph.edges[0]["dir"]))*1.2+Vector3(0,0.08,0)
+	v.rotation.y=float(start_pose["yaw"])
+	var other:=Node3D.new()
+	add_child(other)
+	var target_pose:=graph.edge_pose(12,33.0)
+	other.position=(target_pose["position"] as Vector3)+Vector3(0,0.08,0)
+	other.rotation.y=float(target_pose["yaw"])
+	var target: Dictionary={"node":other,"state":"incident","turning":false,"edge":12,"next_edge":-1,"s":33.0}
+	var sample: Array[Dictionary]=[target]
+	var walkers:=PedestrianPopulation.new()
+	var assist:=NavigationAssist.new()
+	assert(assist.start(graph,v))
+	var outcome:=""
+	var total_distance:=0.0
+	for k in range(4800):
+		var before:=v.position
+		outcome=assist.tick(0.05,float(k)*0.05,graph,v,sample,walkers,target,false)
+		assert(v.position.distance_to(before)<=0.95 and v.road_clear(v.position,v.rotation.y))
+		assert(not v.overlaps(v.position,v.rotation.y,other))
+		total_distance+=v.position.distance_to(before)
+		checks+=2
+		if outcome=="arrived":
+			break
+	assert(outcome=="arrived" and not assist.active and graph.owners.is_empty() and total_distance>20.0)
+	assert(v.position.distance_to(other.position)<=7.6 and v.speed==0.0)
+	var start2:=graph.edge_pose(0,8.0)
+	v.position=(start2["position"] as Vector3)+Vector3(0,0.08,0)
+	v.rotation.y=float(start2["yaw"])
+	target["edge"]=0
+	target["s"]=23.0
+	target["state"]="drive"
+	var mission:=PursuitSession.new()
+	mission.start(0)
+	assert(assist.start(graph,v))
+	var chase_result:=""
+	for k in range(220):
+		target["s"]=23.0+float(k)*0.075
+		var target_frame:=graph.edge_pose(0,float(target["s"]))
+		other.position=(target_frame["position"] as Vector3)+Vector3(0,0.08,0)
+		other.rotation.y=float(target_frame["yaw"])
+		assist.tick(0.05,float(k)*0.05,graph,v,sample,walkers,target,true)
+		chase_result=mission.tick(0.05,v.position.distance_to(other.position),true,true)
+		assert(not v.overlaps(v.position,v.rotation.y,other))
+		checks+=1
+		if chase_result=="surrender":
+			break
+	assert(chase_result=="surrender")
+	assist.stop(graph,v,true)
+	assert(not assist.active and graph.owners.is_empty())
+	v.queue_free()
+	other.queue_free()
+	var prior_driving:=driving
+	driving=true
+	drive_mode=1
+	update_hud()
+	var left_pos:=steer_left_button.get_global_rect().get_center()
+	touch_begin(95,left_pos)
+	assert(bool(held.get("steer_left",false)))
+	touch_end(95,left_pos,true)
+	assert(not bool(held.get("steer_left",false)))
+	drive_mode=2
+	update_hud()
+	touch_begin(96,joy_center+Vector2(0,-JOY_RADIUS))
+	touch_move(96,joy_center+Vector2(JOY_RADIUS,0))
+	assert(joy_vector.x>0.8 and joy_vector.y==0.0)
+	touch_end(96,joy_center)
+	assert(joy_vector==Vector2.ZERO and joy_id==NO_TOUCH)
+	drive_mode=0
+	driving=prior_driving
+	update_hud()
+	print("NAVIGATION_SMOKE_OK route_pairs=",graph.edges.size()*graph.edges.size()," dispatch_arrived=",outcome," chase=",chase_result," distance=",roundi(total_distance))
+	return checks+10

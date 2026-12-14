@@ -14,23 +14,36 @@ var incident_visible:=false
 var incident_pos:=Vector2.ZERO
 var target_pos:=Vector2.ZERO
 var driving:=false
+var drive_mode:=0
+var route_points: Array[Vector2]=[]
 var patrol_pos:=Vector2.ZERO
 
 func map_point(world: Vector2) -> Vector2:
 	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
 
 func _draw() -> void:
-	draw_circle(joy_center,joy_radius+7.0,Color("#0d22364d"))
-	draw_circle(joy_center,joy_radius,Color("#d9e9f249"),false,2.0,true)
-	draw_circle(joy_center,joy_radius*0.72,Color("#dae4e024"),false,1.0,true)
-	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-		draw_line(joy_center+axis*(joy_radius-13.0),joy_center+axis*(joy_radius-4.0),Color("#e0ebf0a6"),3.0,true)
-	var knob:=joy_center+joy_vector*joy_radius*0.72
-	if driving:
-		draw_arc(joy_center,joy_radius-12.0,PI*0.15,PI*0.85,24,Color("#dce8f0bc"),3.0,true)
-	draw_circle(knob,27.0,Color("#18354ed9"))
-	draw_circle(knob,24.0,Color("#c6d8dfaf"))
-	draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
+	if not driving or drive_mode==0:
+		draw_circle(joy_center,joy_radius+7.0,Color("#0d22364d"))
+		draw_circle(joy_center,joy_radius,Color("#d9e9f249"),false,2.0,true)
+		draw_circle(joy_center,joy_radius*0.72,Color("#dae4e024"),false,1.0,true)
+		for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+			draw_line(joy_center+axis*(joy_radius-13.0),joy_center+axis*(joy_radius-4.0),Color("#e0ebf0a6"),3.0,true)
+		var knob:=joy_center+joy_vector*joy_radius*0.72
+		if driving:
+			draw_arc(joy_center,joy_radius-12.0,PI*0.15,PI*0.85,24,Color("#dce8f0bc"),3.0,true)
+		draw_circle(knob,27.0,Color("#18354ed9"))
+		draw_circle(knob,24.0,Color("#c6d8dfaf"))
+		draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
+	elif drive_mode==2:
+		draw_circle(joy_center,joy_radius+8.0,Color("#14232dd9"))
+		draw_circle(joy_center,joy_radius-4.0,Color("#c3d4dc"),false,12.0,true)
+		draw_circle(joy_center,joy_radius-12.0,Color("#5c7483"),false,2.0,true)
+		var angle:=joy_vector.x*1.5
+		for a in [0.0,TAU/3.0,2.0*TAU/3.0]:
+			var axis:=Vector2(0,-1).rotated(float(a)+angle)
+			draw_line(joy_center+axis*18.0,joy_center+axis*(joy_radius-13.0),Color("#93a7b2"),10.0,true)
+		draw_circle(joy_center,26.0,Color("#334b5a"))
+		draw_circle(joy_center,24.0,Color("#c9dce5"),false,2.0,true)
 	draw_rect(map_rect,Color("#172c35d9"))
 	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
 	for axis in [-84.0,0.0,84.0]:
@@ -40,6 +53,9 @@ func _draw() -> void:
 		a=map_point(Vector2(-84.0,axis))
 		b=map_point(Vector2(84.0,axis))
 		draw_line(a,b,Color("#86969c"),7.0,true)
+	if route_points.size()>1:
+		for i in range(1,route_points.size()):
+			draw_line(map_point(route_points[i-1]),map_point(route_points[i]),Color("#58c9ef"),2.5,true)
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
 	for pos in pedestrian_positions:

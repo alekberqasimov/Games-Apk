@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.9.0 candidate
+## 0.9.1 candidate
+Selectable joystick/arrows/steering wheel, persisted mode, mission navigation assist, route minimap, continuous graph travel, manual takeover, route and input regressions, two previews.
+
+## 0.9.0 verified published
 Eight-minute shifts, six ranks, XP/reputation, one-time wages, quality premium and call reward settlement, wallet, statement history, career UI, persistence and regressions.
 
 ## 0.8.1 verified published
