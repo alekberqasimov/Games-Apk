@@ -93,7 +93,7 @@ internal class EncryptedLedgerStore private constructor(
 
     private fun putInternal(entry:Entry,input:Map<String,String>,linked:Boolean,scheduled:Boolean=false) = tx {
         if(scheduled) {
-            require(!linked && entry.id.startsWith("scheduled:") && db.dao().entries().none{it.id==entry.id})
+            require(!linked && entry.id.startsWith("scheduled:") && db.dao().entries().none{it.id==entry.id} && db.dao().audit().none{it.entryId==entry.id})
         } else {
             require(!entry.id.startsWith("scheduled:") && db.scheduleDao().resolutions().none{it.entryId==entry.id})
         }

@@ -76,4 +76,34 @@ test "$ready" = true
 "$ADB" -s "$ANDROID_SERIAL" shell settings put global window_animation_scale 0
 "$ADB" -s "$ANDROID_SERIAL" shell settings put global transition_animation_scale 0
 "$ADB" -s "$ANDROID_SERIAL" shell settings put global animator_duration_scale 0
-gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/finpocket-instrumentation.log"
+# The UTP host dependencies are resolved only when connected tests run.
+# Retry only remote dependency failures BEFORE any instrumentation evidence.
+# Preserve each attempt's log; do not refresh the already verified module cache.
+LOG="$RUNNER_TEMP/finpocket-instrumentation.log"
+RESULTS="app/build/outputs/androidTest-results/connected"
+for attempt in 1 2 3; do
+    ATTEMPT_LOG="$RUNNER_TEMP/finpocket-instrumentation-attempt-$attempt.log"
+    if gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$ATTEMPT_LOG"; then
+        cp "$ATTEMPT_LOG" "$LOG"
+        exit 0
+    fi
+    cp "$ATTEMPT_LOG" "$LOG"
+    # A real test or a partial test run must never be masked by retry.
+    if { [ -d "$RESULTS" ] && find "$RESULTS" -type f -name '*.xml' -print -quit | grep -q .; } ||
+       grep -Eiq 'Starting [1-9][0-9]* tests|Tests on .* failed|There were failing tests|INSTRUMENTATION_STATUS|Test failed|tests completed, [1-9][0-9]* failed' "$LOG"; then
+        echo "Instrumentation evidence exists; refusing automatic retry."
+        exit 1
+    fi
+    if ! grep -Eq 'Could not resolve all files for configuration.*_internal-unified-test-platform|Could not resolve .*utp|Could not resolve .*testing.platform' "$LOG" ||
+       ! grep -Eq 'status code (429|502|503|504)|Too Many Requests' "$LOG"; then
+        echo "Not a recognized pre-test remote UTP failure; refusing retry."
+        exit 1
+    fi
+    if [ "$attempt" -eq 3 ]; then
+        echo "Official UTP dependency resolution failed after three attempts."
+        exit 1
+    fi
+    test "$(timeout 10 "$ADB" -s "$ANDROID_SERIAL" get-state)" = device
+    sleep "$((attempt * 90))"
+done
+exit 1

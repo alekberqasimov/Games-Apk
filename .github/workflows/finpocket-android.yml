@@ -2,7 +2,7 @@ name: FinPocket release validation
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'finpocket/fp-003c-d2']
     paths:
       - 'games/finpocket/android/**'
       - '.github/workflows/finpocket-android.yml'
@@ -37,8 +37,9 @@ jobs:
         with:
           path: |
             ~/.gradle/caches/modules-2
-          key: finpocket-gradle-8.13-v2-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
+          key: finpocket-gradle-8.13-v3-utp-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
           restore-keys: |
+            finpocket-gradle-8.13-v3-utp-${{ runner.os }}-
             finpocket-gradle-8.13-v2-${{ runner.os }}-
             finpocket-gradle-8.13-${{ runner.os }}-
       - name: Compile, unit tests, lint and unsigned release validation
@@ -72,12 +73,6 @@ jobs:
             sleep "$((attempt * 90))"
           done
           exit 1
-      - name: Save compiled dependency cache before device tests
-        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - name: Inspect unsigned release candidate (not installable)
         shell: bash
         run: |
@@ -111,6 +106,12 @@ jobs:
         working-directory: games/finpocket/android
         shell: bash
         run: bash ci/run_storage_instrumentation.sh
+      - name: Save full dependency cache after successful device tests
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -122,7 +123,7 @@ jobs:
             games/finpocket/android/app/build/reports/lint-results-release.xml
             games/finpocket/android/app/schemas/**/*.json
             games/finpocket/android/app/build/outputs/androidTest-results/connected/**/*.xml
-            ${{ runner.temp }}/finpocket-instrumentation.log
+            ${{ runner.temp }}/finpocket-instrumentation*.log
             ${{ runner.temp }}/finpocket-emulator.log
             ${{ runner.temp }}/finpocket-avd-create.log
             ${{ runner.temp }}/finpocket-avd-list.log

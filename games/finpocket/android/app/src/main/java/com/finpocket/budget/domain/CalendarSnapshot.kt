@@ -51,7 +51,12 @@ internal data class CalendarSnapshot(
                 Instant.EPOCH,journal.accounts,journal.categories,emptyList(),finance.reserveIds).single().entry
             when(r.decision) {
                 ScheduleDecision.SKIPPED -> require(target.id !in entries)
-                ScheduleDecision.POSTED -> require(r.entryId==target.id && entries[r.entryId]==target)
+                ScheduleDecision.POSTED -> {
+                    require(r.entryId==target.id && entries[r.entryId]==target)
+                    val audit=journal.audit.filter{it.entryId==target.id}
+                    require(audit.size==1 && audit.single().action==AuditAction.CREATE &&
+                        audit.single().before==null && audit.single().after==target)
+                }
                 ScheduleDecision.MATCHED -> {
                     val entry=requireNotNull(entries[r.entryId])
                     require(!entry.id.startsWith("scheduled:") && entry.copy(id=target.id)==target)
@@ -77,10 +82,11 @@ internal data class CalendarSnapshot(
                 val decision=resolved[payment.id to occ.date]
                 val candidates=if(decision==null && occ.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING))
                     matches.filter{it.copy(id=occ.entry.id)==occ.entry} else emptyList()
+                val usedBefore=journal.audit.any{it.entryId==occ.entry.id}
                 val state=when {
                     decision?.decision==ScheduleDecision.SKIPPED->OccurrenceState.REMOVED
                     decision!=null->OccurrenceState.POSTED
-                    occ.state==OccurrenceState.POSTED->OccurrenceState.CONFLICT // orphan ID, never trust without durable link
+                    occ.state==OccurrenceState.POSTED || usedBefore->OccurrenceState.CONFLICT // orphan or historical ID: never reuse
                     candidates.isNotEmpty()->OccurrenceState.CONFLICT
                     else->occ.state
                 }

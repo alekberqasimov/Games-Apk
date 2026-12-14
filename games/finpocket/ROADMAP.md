@@ -30,3 +30,5 @@ Package 1 core functional emulator gate: PASS (40 unit + 23 Android). Package 2 
 
 
 Package 2 D2: Room v5 candidate and manual calendar command boundary implemented in isolated branch; test execution pending. D3: localization, calendar/analytics screens, migration validation and reminder permission gates. Package 1 main and other projects unchanged.
+
+D2-R1: candidate migration and CI reliability; no new acceptance until runtime results and generated schema reviewed.

@@ -7,3 +7,5 @@ Switch default CI to read-only validation; no further automatic debug APK public
 CI-R1: official repositories only; pinned GitHub cache action, dependency cache restricted to Gradle module cache (no signing material), bounded retries for HTTP 429 only, failure retained if exhausted. Dependency verification metadata and SBOM remain mandatory before production. Do not use untrusted mirrors or disable TLS/checksum checks.
 
 FP-SIGN-001: dedicated non-debuggable phoneTest build type, same isolated test application ID, manually triggered protected signing workflow, expected certificate fingerprint pinning, strict manifest and ZIP checks. Owner supplies dedicated test key via protected GitHub environment (not chat) and confirms warning review; default unsigned validation remains unchanged. See PHONE_TEST_SETUP.md. New workflow not yet executed.
+
+D2-R1 candidate: official UTP dependencies can resolve only at connected test phase; retry pre-test HTTP 429/502/503/504 only, preserve logs, no retry on test results. Full module cache v3 saved on complete runtime success; no signing changes.

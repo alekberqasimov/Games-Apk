@@ -1,5 +1,8 @@
 package com.finpocket.budget.storage
 
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import org.json.JSONObject
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.finpocket.budget.domain.*
@@ -91,6 +94,90 @@ class ScheduleStorageTest {
             val disabled=store.executeCalendar(blocked,CalendarCommand.Enable("rent",false),now)
             assertTrue(disabled.review(window,now).isEmpty())
             assertEquals(0L,disabled.forecast("AZN",window,now).scheduled.expenses.minor)
+        }
+    }
+
+    @Test fun migrateEncryptedV4PreservesLedgerPlannerAndLinks() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val schema=instrumentation.context.assets.open("com.finpocket.budget.storage.StorageDatabase/4.json")
+            .bufferedReader().use{JSONObject(it.readText()).getJSONObject("database")}
+        System.loadLibrary("sqlcipher")
+        val passphrase=LedgerKeyVault.obtain(context)
+        try {
+            val callback=object:SupportSQLiteOpenHelper.Callback(4) {
+                override fun onConfigure(db:SupportSQLiteDatabase){db.setForeignKeyConstraintsEnabled(true)}
+                override fun onCreate(db:SupportSQLiteDatabase) {
+                    val entities=schema.getJSONArray("entities")
+                    for(i in 0 until entities.length()) {
+                        val entity=entities.getJSONObject(i)
+                        val table=entity.getString("tableName")
+                        db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}",table))
+                        val indices=entity.optJSONArray("indices")?:continue
+                        for(j in 0 until indices.length())db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}",table))
+                    }
+                    val setup=schema.getJSONArray("setupQueries")
+                    for(i in 0 until setup.length())db.execSQL(setup.getString(i))
+                }
+                override fun onUpgrade(db:SupportSQLiteDatabase,oldVersion:Int,newVersion:Int)=error("Unexpected fixture upgrade")
+            }
+            val config=SupportSQLiteOpenHelper.Configuration.builder(context).name(LedgerKeyVault.DB_NAME).callback(callback).build()
+            PreservingCipherFactory(passphrase).create(config).use{helper->
+                val db=helper.writableDatabase
+                val day=date.toEpochDay()
+                db.execSQL("INSERT INTO accounts VALUES('cash','AZN',100000,'Cash')")
+                db.execSQL("INSERT INTO accounts VALUES('reserve','AZN',0,'Reserve')")
+                db.execSQL("INSERT INTO categories VALUES('other','EXPENSE',NULL,0,'Other')")
+                db.execSQL("INSERT INTO field_definitions VALUES('f','other','Note','TEXT',1,0)")
+                db.execSQL("INSERT INTO entries VALUES('old-expense','EXPENSE','cash',1500,'AZN',?,'other',NULL)",arrayOf(day))
+                db.execSQL("INSERT INTO entries VALUES('m1','TRANSFER','cash',30000,'AZN',?,NULL,'reserve')",arrayOf(day))
+                db.execSQL("INSERT INTO field_values VALUES('old-expense','f','Old note')")
+                db.execSQL("INSERT INTO budgets VALUES('MONTH',?,'AZN','other','other',20000,0)",arrayOf(date.withDayOfMonth(1).toEpochDay()))
+                db.execSQL("INSERT INTO saving_goals VALUES('g','Laptop','AZN',300000,0,?,?,'MONTHLY',1,'NORMAL','ACTIVE')",arrayOf(day,date.plusMonths(3).toEpochDay()))
+                db.execSQL("INSERT INTO goal_movements VALUES('m1','g','AZN',1,?,'DEPOSIT',30000)",arrayOf(day))
+                db.execSQL("INSERT INTO goal_wallet_links VALUES('g','reserve')")
+                db.execSQL("INSERT INTO goal_transfer_links VALUES('m1','m1')")
+                fun snapshot(id:String,kind:String,minor:Long,category:String?,destination:String?)=JSONObject()
+                    .put("id",id).put("kind",kind).put("accountId","cash").put("minor",minor).put("currency","AZN")
+                    .put("epochDay",day).put("categoryId",category?:JSONObject.NULL).put("destinationId",destination?:JSONObject.NULL).toString()
+                val fields=JSONObject().put("f",JSONObject().put("label","Note").put("type","TEXT").put("value","Old note")).toString()
+                db.execSQL("INSERT INTO entry_audit(entryId,action,atMillis,afterJson,afterFieldsJson) VALUES('old-expense','CREATE',?,?,?)",
+                    arrayOf(now.toEpochMilli(),snapshot("old-expense","EXPENSE",1500,"other",null),fields))
+                db.execSQL("INSERT INTO entry_audit(entryId,action,atMillis,afterJson,afterFieldsJson) VALUES('m1','CREATE',?,?,?)",
+                    arrayOf(now.toEpochMilli(),snapshot("m1","TRANSFER",30000,null,"reserve"),"{}"))
+            }
+        }finally{passphrase.fill(0)}
+        lateinit var saved:CalendarSnapshot
+        EncryptedLedgerStore.open(context).use{store->
+            val migrated=store.loadCalendar()
+            val finance=migrated.finance
+            assertTrue(migrated.payments.isEmpty() && migrated.resolutions.isEmpty())
+            assertEquals(2,finance.journal.entries.size)
+            assertEquals(2,finance.journal.audit.size)
+            assertEquals("Old note",finance.journal.values["old-expense"]?.get("f"))
+            assertEquals(68500L,finance.journal.ledger.balance("cash").minor)
+            assertEquals(30000L,finance.journal.ledger.balance("reserve").minor)
+            assertEquals(20000L,finance.planner.budgets.single().ceiling.minor)
+            assertEquals("g",finance.planner.goals.single().id)
+            assertEquals(listOf(GoalWalletLink("g","reserve")),finance.walletLinks)
+            assertEquals(listOf(GoalTransferLink("m1","m1")),finance.transferLinks)
+            val ready=store.executeCalendar(migrated,CalendarCommand.Add(schedule()),now)
+            saved=store.executeCalendar(ready,CalendarCommand.Match("rent",date,"old-expense"),now)
+            assertEquals(finance,saved.finance)
+        }
+        EncryptedLedgerStore.open(context).use{store->assertEquals(saved,store.loadCalendar())}
+    }
+
+    @Test fun explicitSeparateConfirmationPreservesExistingManualEntry() {
+        EncryptedLedgerStore.open(context).use{store->
+            store.loadCalendar()
+            val manual=Entry("manual",EntryKind.EXPENSE,"cash",Money(1500,"AZN"),date,"other")
+            store.put(manual)
+            val ready=store.executeCalendar(store.loadCalendar(),CalendarCommand.Add(schedule()),now)
+            val separate=store.executeCalendar(ready,CalendarCommand.Post("rent",date,confirmSeparate=true),now)
+            assertEquals(2,separate.finance.journal.entries.size)
+            assertTrue(manual in separate.finance.journal.entries)
+            assertEquals(3000L,separate.report("AZN",window,AnalyticsPeriod.DAY).actual.expenses.minor)
+            assertEquals(ScheduleDecision.POSTED,separate.resolutions.single().decision)
         }
     }
 }
