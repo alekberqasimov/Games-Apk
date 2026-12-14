@@ -52,3 +52,7 @@
 ## FP-SIGN-002 — 2026-12-14
 - Confirmed corrected 0.2.2 unsigned validation succeeded in run 49262511320.
 - Added one-off synthetic phone-test artifact workflow with ephemeral test signing, verified non-debuggable package, APK/ZIP parity and checksums. No production release; new test artifact pending.
+
+## FP-SIGN-002B — 2026-12-14
+- Verified 0.2.2 synthetic phone preview build and signature in CI run 49263638850, artifact 16740135207; independently checked downloaded APK/ZIP hashes, CRC and parity.
+- Delivered test APK/ZIP in chat, temporary signer; no public binary release, real data, Play approval or device UAT claim.
