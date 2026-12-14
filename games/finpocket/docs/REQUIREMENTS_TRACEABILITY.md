@@ -57,3 +57,5 @@ NFR-016 static alignment verified for packaged 64-bit libraries in APK/AAB; runt
 
 ## R4 build reliability
 NFR-015/017: pinned official KSP implementation resolution and post-compile dependency cache save. Runtime gates unchanged; earlier static passes remain evidence only for their exact builds. New build pending.
+
+Parallel preparation only: FP-003A-D1 branch finpocket/fp-003a-budget commit 6131cf4ce700f4b83707d479a85fb718a8708be3 contains budget math, local JVM 5/5 tests. FR-002 remains planned in main and source-draft in branch. No storage/UI merge or APK.
