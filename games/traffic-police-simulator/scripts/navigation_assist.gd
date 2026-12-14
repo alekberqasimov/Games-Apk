@@ -5,6 +5,13 @@ const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const OWNER := -2
 const FOLLOW_GAP := 7.2
+const PASS_OFFSET := -1.3
+const PASS_CLEARANCE := 2.50
+var lateral_offset := 0.0
+var passes := 0
+var priority_entries := 0
+var pass_target := -1
+var speed_factor := 1.0
 var active := false
 var edge := -1
 var s := 0.0
@@ -69,6 +76,8 @@ func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:
 		return false
 	edge=chosen
 	s=chosen_s
+	lateral_offset=0.0
+	pass_target=-1
 	next_edge=-1
 	turning=false
 	aligning=true
@@ -91,6 +100,8 @@ func stop(roads: RoadNetwork,vehicle: PatrolVehicle,brake: bool=true) -> void:
 	route.clear()
 	planned_goal=-1
 	state="idle"
+	lateral_offset=0.0
+	pass_target=-1
 	if brake:
 		vehicle.speed=0.0
 
@@ -125,6 +136,59 @@ func first_on_edge(roads: RoadNetwork,id: int,cars: Array[Dictionary]) -> float:
 			first=minf(first,float(c["s"]))
 	return first
 
+func shifted_pose(roads: RoadNetwork,progress: float,offset: float) -> Dictionary:
+	var pose:=roads.edge_pose(edge,progress)
+	pose["position"]=(pose["position"] as Vector3)+roads.right_vector(int(roads.edges[edge]["dir"]))*offset
+	return pose
+
+func yielded(c: Dictionary) -> bool:
+	return c["state"]=="drive" and not c.get("fleeing",false) and not c.has("service_role") and float(c.get("yield_offset",0.0))>=1.45
+
+func move_pass_offset(dt: float,roads: RoadNetwork,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation,target: Dictionary) -> void:
+	var lane_end: float=roads.edges[edge]["length"]
+	var desired:=0.0
+	var nearest:=1000.0
+	var chosen:=-1
+	for c in cars:
+		if c["state"]=="impounded" or c["turning"] or int(c["edge"])!=edge or c["node"]==target["node"]:
+			continue
+		var ahead: float=float(c["s"])-s
+		if vehicle.siren_on and yielded(c) and ahead>=-6.0 and ahead<24.0 and ahead<nearest and s<lane_end-10.0:
+			nearest=ahead
+			if ahead>=0.0:
+				chosen=int(c.get("id",-1))
+			desired=PASS_OFFSET
+	# Do not merge through the car just passed; check the entire vehicle footprint.
+	var proposed:=move_toward(lateral_offset,desired,1.6*dt)
+	if absf(proposed-lateral_offset)>0.000001:
+		var pose:=shifted_pose(roads,s,proposed)
+		var previous_speed:=vehicle.speed
+		if place(vehicle,pose,cars,population,dt):
+			lateral_offset=proposed
+			vehicle.speed=previous_speed
+		else:
+			vehicle.speed=0.0
+	if chosen>=0:
+		pass_target=chosen
+	if pass_target>=0:
+		for c in cars:
+			if int(c.get("id",-1))==pass_target and int(c["edge"])==edge and not c["turning"] and s>float(c["s"])+5.0:
+				passes+=1
+				pass_target=-1
+				break
+
+func connector_clear(roads: RoadNetwork,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation) -> bool:
+	if next_edge<0:
+		return false
+	var length: float=roads.connectors[roads.connector_key(edge,next_edge)]["length"]
+	for k in range(13):
+		var pose:=roads.connector_pose(edge,next_edge,length*float(k)/12.0)
+		var pos: Vector3=pose["position"]
+		pos.y=vehicle.position.y
+		if not clear_pose(vehicle,pos,float(pose["yaw"]),cars,population):
+			return false
+	return true
+
 func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation,target: Dictionary,chasing: bool) -> String:
 	if not active:
 		return ""
@@ -156,6 +220,9 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 		stop_s=end
 		limit=6.5
 	else:
+		move_pass_offset(dt,roads,vehicle,cars,population,target)
+		if absf(lateral_offset)>0.1:
+			limit=minf(limit,9.0)
 		var target_edge: int=int(target["next_edge"]) if bool(target["turning"]) else int(target["edge"])
 		var same_ahead:=not bool(target["turning"]) and target_edge==edge and float(target["s"])>=s
 		var cycle:=target_edge==edge and not same_ahead
@@ -170,16 +237,18 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 			if c["state"]=="impounded" or c["turning"] or int(c["edge"])!=edge:
 				continue
 			if float(c["s"])>s:
-				stop_s=minf(stop_s,maxf(s,float(c["s"])-FOLLOW_GAP))
+				var separated: bool=vehicle.siren_on and c["node"]!=target["node"] and yielded(c) and float(c.get("yield_offset",0.0))-lateral_offset>=PASS_CLEARANCE
+				if not separated:
+					stop_s=minf(stop_s,maxf(s,float(c["s"])-FOLLOW_GAP))
 		if end-s<12.0:
 			limit=minf(limit,7.0)
 	var remaining:=maxf(0.0,stop_s-s)
-	var desired:=minf(limit,sqrt(2.0*5.0*remaining))
-	var speed:=move_toward(maxf(0.0,vehicle.speed),desired,(7.0 if desired<vehicle.speed else 3.5)*dt)
+	var desired:=minf(limit*speed_factor,sqrt(2.0*5.0*vehicle.traction*remaining))
+	var speed:=move_toward(maxf(0.0,vehicle.speed),desired,(7.0 if desired<vehicle.speed else 3.5)*vehicle.traction*dt)
 	var candidate:=minf(s+speed*dt,stop_s)
 	state="drive" if not turning else "turn"
 	if candidate>s+0.000001:
-		var pose:=roads.connector_pose(edge,next_edge,candidate) if turning else roads.edge_pose(edge,candidate)
+		var pose:=roads.connector_pose(edge,next_edge,candidate) if turning else shifted_pose(roads,candidate,lateral_offset)
 		if place(vehicle,pose,cars,population,dt):
 			s=candidate
 	else:
@@ -196,7 +265,9 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 				turning=false
 				route.clear()
 				planned_goal=-1
-		elif next_edge>=0 and roads.junction_available(junction) and not population.junction_blocked(junction) and roads.green(junction,int(e["dir"]),clock) and first_on_edge(roads,next_edge,cars)>=FOLLOW_GAP+1.0:
+		elif next_edge>=0 and absf(lateral_offset)<0.001 and roads.junction_available(junction) and not population.junction_blocked(junction) and (roads.green(junction,int(e["dir"]),clock) or (vehicle.siren_on and connector_clear(roads,vehicle,cars,population))) and first_on_edge(roads,next_edge,cars)>=FOLLOW_GAP+1.0:
+			if not roads.green(junction,int(e["dir"]),clock):
+				priority_entries+=1
 			roads.reserve(junction,OWNER)
 			locked_junction=junction
 			turning=true

@@ -8,6 +8,8 @@ const WHEELBASE := 2.68
 var max_forward := MAX_FORWARD
 var acceleration := 4.2
 var brake_power := 12.0
+var traction := 1.0
+var head_beam: SpotLight3D
 var speed := 0.0
 var steering := 0.0
 var siren_on := false
@@ -61,16 +63,16 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 	for i in range(count):
 		steering=move_toward(steering,clampf(steer,-1.0,1.0),5.0*sub)
 		if brake:
-			speed=move_toward(speed,0.0,brake_power*sub)
+			speed=move_toward(speed,0.0,brake_power*traction*sub)
 		elif absf(throttle)<0.06:
 			speed=move_toward(speed,0.0,1.35*sub)
 		elif throttle*speed<-0.04:
-			speed=move_toward(speed,0.0,9.5*sub)
+			speed=move_toward(speed,0.0,9.5*traction*sub)
 		else:
 			var target:=max_forward*throttle if throttle>0.0 else MAX_REVERSE*throttle
-			speed=move_toward(speed,target,(acceleration if throttle>0.0 else 2.8)*sub)
+			speed=move_toward(speed,target,(acceleration if throttle>0.0 else 2.8)*traction*sub)
 		var limit:=lerpf(0.51,0.16,clampf(absf(speed)/max_forward,0.0,1.0))
-		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit)*sub,-PI,PI)
+		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit*lerpf(0.78,1.0,traction))*sub,-PI,PI)
 		var forward:=Vector3(-sin(angle),0,-cos(angle))
 		var pos:=position+forward*speed*sub
 		var clear:=road_clear(pos,angle)
@@ -169,6 +171,17 @@ func setup_visuals(art) -> void:
 	siren_audio.unit_size=5.0
 	siren_audio.max_distance=60.0
 	add_child(siren_audio)
+	head_beam=SpotLight3D.new()
+	add_child(head_beam)
+	head_beam.position=Vector3(0,0.92,-2.12)
+	head_beam.rotation_degrees.x=-7.0
+	head_beam.light_color=Color("#fff3d9")
+	head_beam.light_energy=2.6
+	head_beam.spot_range=36.0
+	head_beam.spot_angle=33.0
+	head_beam.spot_attenuation=1.05
+	head_beam.shadow_enabled=false
+	head_beam.visible=false
 	cockpit.visible=false
 	set_siren(false,false)
 

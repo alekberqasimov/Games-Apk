@@ -2,7 +2,7 @@ extends RefCounted
 # Fictional dispatch scenarios; all timings and rewards are game balance.
 const OFFER_TIME := 25.0
 const CALL_TIME := 180.0
-const SERVICE_TIME := 8.0
+const SERVICE_TIME := 5.0
 const CATALOG := [
 	{"name":"ДТП","clue":"Повреждён бампер, на дороге обломки. Водитель в безопасности.","bonus":100,"points":35},
 	{"name":"Поломка","clue":"Двигатель не запускается, горит аварийная сигнализация. Следов удара нет.","bonus":70,"points":25},
@@ -74,7 +74,7 @@ func tick(dt: float) -> String:
 	remaining=maxf(0.0,remaining-dt)
 	if phase!="offered":
 		elapsed+=dt
-	if remaining>0.0:
+	if remaining>0.00001:
 		return ""
 	if phase=="offered":
 		return "expired"
@@ -98,5 +98,5 @@ func instructions() -> String:
 		"secure": return "Установите сигнальные конусы."
 		"survey": return "Осмотрите автомобиль и выясните причину."
 		"report": return String(CATALOG[kind]["clue"])
-		"service": return "Заявка оформлена. Ожидайте расчистки участка."
+		"service": return "Заявка оформлена. Расчистка за 5 секунд."
 		_: return ""

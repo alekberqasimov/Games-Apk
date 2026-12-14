@@ -22,6 +22,18 @@ const PoliceRecords = preload("res://scripts/police_records.gd")
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
+const WorldClimate = preload("res://scripts/world_climate.gd")
+var climate: WorldClimate=WorldClimate.new()
+var world_env: Environment
+var sky_surface: ProceduralSkyMaterial
+var weather_button: Button
+var headlamp_button: Button
+var climate_label: Label
+var climate_acc := 0.0
+var street_lamps: Array[MeshInstance3D]=[]
+var street_lights: Array[OmniLight3D]=[]
+var lamp_on: StandardMaterial3D
+var lamp_off: StandardMaterial3D
 const FleetState = preload("res://scripts/fleet_state.gd")
 const StationInterior = preload("res://scripts/station_interior.gd")
 var station: StationInterior=StationInterior.new()
@@ -40,7 +52,7 @@ var response_arrived := false
 var response_load := 0.0
 var response_retry := 0.0
 var response_retire_at := 0.0
-const SERVICE_LIMIT := 65.0
+const SERVICE_LIMIT := 5.0
 const STATION_POINT := Vector3(8.6,0.15,-21.0)
 var fleet: FleetState=FleetState.new()
 var garage_view := false
@@ -207,6 +219,7 @@ func _ready() -> void:
 		load_profile()
 	apply_fleet()
 	apply_quality()
+	apply_climate()
 	layout_hud()
 	get_viewport().size_changed.connect(layout_hud)
 	update_camera(1.0)
@@ -253,6 +266,8 @@ func build_world() -> void:
 	var env := WorldEnvironment.new()
 	var world := Environment.new()
 	var sky_mat:=ProceduralSkyMaterial.new()
+	world_env=world
+	sky_surface=sky_mat
 	sky_mat.sky_top_color=Color("#508cb6")
 	sky_mat.sky_horizon_color=Color("#d0e0e6")
 	sky_mat.ground_bottom_color=Color("#79796b")
@@ -347,6 +362,21 @@ func build_world() -> void:
 		for x in [-9.4,9.4]:
 			cylinder(self,Vector3(x,2.8,z),0.09,5.6,Color("#59656a"))
 			box(self,Vector3(x,5.65,z),Vector3(1.5,0.22,0.36),Color("#d3d6cd"))
+			var lens:=box(self,Vector3(x,5.49,z),Vector3(1.2,0.07,0.28),Color("#eee4c9"))
+			# Keep mutable lamp lenses out of static direct-child batching.
+			var mount:=Node3D.new()
+			add_child(mount)
+			lens.reparent(mount,true)
+			street_lamps.append(lens)
+			var local_light:=OmniLight3D.new()
+			mount.add_child(local_light)
+			local_light.position=Vector3(x,5.25,z)
+			local_light.omni_range=13.0
+			local_light.light_color=Color("#ffe5b5")
+			local_light.light_energy=1.65
+			local_light.shadow_enabled=false
+			local_light.visible=false
+			street_lights.append(local_light)
 	art.street_details(self)
 	art.batch_static(self)
 	patrol_car=PatrolVehicle.new()
@@ -494,7 +524,8 @@ func wants_yield(c: Dictionary) -> bool:
 	var delta: Vector3=(c["node"] as Node3D).position-patrol_car.position
 	var behind:=delta.dot(forward)
 	var heading:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
-	return behind>0.0 and behind<27.0 and absf(delta.dot(right))<5.0 and heading.dot(forward)>0.6
+	var holding: bool=navigation.active and float(c.get("yield_offset",0.0))>0.15 and behind>=-6.0
+	return (behind>0.0 or holding) and behind<27.0 and absf(delta.dot(right))<6.5 and heading.dot(forward)>0.6
 
 func update_yield(c: Dictionary,dt: float) -> bool:
 	if c["turning"]:
@@ -534,6 +565,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	var limit: float=c["desired"]
 	if c.get("fleeing",false):
 		limit=maxf(limit,19.0)
+	limit*=climate.traffic_factor()
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
 	var can_enter:=false
@@ -621,6 +653,7 @@ func apply_quality() -> void:
 func cycle_quality() -> void:
 	quality=(quality+1)%3
 	apply_quality()
+	apply_climate()
 	if not test_mode:
 		save_profile()
 	update_hud()
@@ -816,6 +849,7 @@ func _physics_process(dt: float) -> void:
 	if test_mode or preview_mode:
 		return
 	update_career(dt)
+	update_climate(dt)
 	var input:=Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
@@ -1262,6 +1296,7 @@ func save_profile() -> void:
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("station","uniform",uniform_variant)
+	cfg.set_value("climate","state",climate.serialize())
 	cfg.set_value("career","cases",cases)
 	cfg.set_value("career","fine_total",fine_total)
 	cfg.set_value("career","warnings_total",warnings_total)
@@ -1289,6 +1324,9 @@ func load_profile() -> void:
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
 		uniform_variant=clampi(int(cfg.get_value("station","uniform",0)),0,1)
+		var climate_data: Variant=cfg.get_value("climate","state",{})
+		if climate_data is Dictionary:
+			climate.restore(climate_data)
 		score=int(cfg.get_value("career","score",0))
 		cases=maxi(0,int(cfg.get_value("career","cases",0)))
 		fine_total=maxi(0,int(cfg.get_value("career","fine_total",0)))
@@ -1400,6 +1438,10 @@ func build_hud() -> void:
 	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
 	station_button=button_at("Войти",Rect2(0,0,184,48),toggle_station)
 	station_action_button=button_at("Взаимодействовать",Rect2(0,0,240,62),station_interact)
+	weather_button=button_at("Погода",Rect2(0,0,210,48),cycle_weather)
+	headlamp_button=button_at("Фары: авто",Rect2(0,0,210,48),cycle_headlamps)
+	climate_label=label_at("",Rect2(0,0,370,48),19)
+	climate_label.add_theme_color_override("font_color",Color("#eff4ff"))
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
@@ -1440,6 +1482,9 @@ func apply_layout(size: Vector2) -> void:
 	place_control(career_button,Rect2(16,150,184,48))
 	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(station_button,Rect2(16,266,184,48))
+	place_control(weather_button,Rect2(16,350,210,48))
+	place_control(headlamp_button,Rect2(16,408,210,48))
+	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
 	place_control(auto_button,Rect2(16,208,210,48))
@@ -1561,6 +1606,7 @@ func update_hud() -> void:
 	for person in population.bodies:
 		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
 	refresh_station_hud()
+	refresh_climate_hud()
 	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
@@ -1661,6 +1707,8 @@ func smoke_test() -> void:
 	checks+=navigation_smoke()
 	checks+=garage_smoke()
 	checks+=station_smoke()
+	checks+=climate_smoke()
+	checks+=priority_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -1924,11 +1972,9 @@ func capture_visuals() -> void:
 		return
 	var saved_fixture:=isolate_service_fixture(dispatch.target)
 	report_dispatch(0)
-	for k in range(1300):
+	for k in range(30):
 		advance_traffic(0.05)
-		if response_arrived or not dispatch.active():
-			break
-	if not response_arrived or response_id<0:
+	if response_id<0:
 		get_tree().quit(19)
 		return
 	var tow_node:=cars[response_id]["node"] as Node3D
@@ -2011,6 +2057,49 @@ func capture_visuals() -> void:
 	img=get_viewport().get_texture().get_image()
 	if img.is_empty() or img.save_png(out.path_join("16_interior.png"))!=OK:
 		get_tree().quit(21)
+		return
+	officer.position=StationInterior.ENTRY
+	toggle_station()
+	officer.position=Vector3(5.8,0.16,-19.5)
+	patrol_car.position=Vector3(3.25,0.08,-20.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	enter_exit_vehicle()
+	climate.elapsed=WorldClimate.DAY_SECONDS*22.0/24.0
+	climate.mode=1
+	climate.lamp_mode=0
+	apply_climate()
+	camera.position=patrol_car.position+Vector3(5.7,4.0,8.8)
+	camera.look_at(patrol_car.position+Vector3(0,0.8,-7.0))
+	update_hud()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("18_night.png"))!=OK:
+		get_tree().quit(22)
+		return
+	climate.elapsed=WorldClimate.DAY_SECONDS*14.0/24.0
+	climate.mode=2
+	climate.tick(6.0)
+	apply_climate()
+	update_hud()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("19_rain.png"))!=OK:
+		get_tree().quit(23)
+		return
+	climate.mode=3
+	apply_climate()
+	update_hud()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("20_fog.png"))!=OK:
+		get_tree().quit(24)
 		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
@@ -2639,7 +2728,7 @@ func finish_dispatch(outcome: String) -> void:
 			c["speed"]=0.0
 			c["recheck_after"]=clock+20.0
 		else:
-			# Vehicle is transferred after the visible tow unit has arrived; lifting is abstracted.
+			# Fast game service: abstract clearance after the fixed five-second report timer.
 			impound_vehicle(c)
 		notice="Вызов выполнен. +%d очков, +%d AZN бонус."%[int(scenario["points"]),reward]
 	else:
@@ -2728,7 +2817,7 @@ func dispatch_smoke() -> int:
 	assert(probe.classify(0,true)=="wrong" and probe.errors==1)
 	assert(probe.classify(1,false)=="" and probe.phase=="report")
 	assert(probe.classify(1,true)=="accepted")
-	assert(probe.tick(7.0)=="" and probe.tick(1.0)=="complete")
+	assert(probe.tick(4.0)=="" and probe.tick(1.0)=="complete")
 	probe.reset()
 	assert(probe.begin(2,2) and probe.act(false) and probe.tick(180.0)=="timeout")
 	var started:=false
@@ -2768,18 +2857,12 @@ func dispatch_smoke() -> int:
 	assert(dispatch.phase=="report" and dispatch.errors==1)
 	report_dispatch(0)
 	assert(dispatch.phase=="service" and response_id>=0)
-	var response_start: Vector3=(cars[response_id]["node"] as Node3D).position
-	assert(not response_arrived and dispatch_bonus==prior_bonus)
-	var moved:=false
-	var arrived:=false
-	for k in range(1400):
+	assert(is_equal_approx(dispatch.remaining,5.0) and dispatch_bonus==prior_bonus)
+	for k in range(99):
 		advance_traffic(0.05)
-		if response_id>=0:
-			moved=moved or (cars[response_id]["node"] as Node3D).position.distance_to(response_start)>5.0
-		arrived=arrived or response_arrived
-		if not dispatch.active():
-			break
-	assert(moved and arrived)
+	assert(dispatch.active() and dispatch_bonus==prior_bonus)
+	advance_traffic(0.05)
+	assert(not dispatch.active())
 	restore_service_fixture(fixture)
 	assert(not dispatch.active() and dispatch_done==prior_done+1 and dispatch_bonus==prior_bonus+100 and fine_total==prior_fines)
 	assert(c["state"]=="impounded" and not n.visible and not incident_scene.visible)
@@ -3376,6 +3459,7 @@ func toggle_station() -> void:
 	pitch=0.25
 	camera_distance=4.2 if indoors else 6.5
 	clear_touches()
+	apply_climate()
 	update_camera(1.0)
 	update_hud()
 
@@ -3557,13 +3641,9 @@ func update_response(dt: float) -> void:
 			response_load=maxf(0.0,response_load-dt)
 
 func update_tow_service(dt: float) -> void:
-	dispatch.remaining=maxf(0.0,dispatch.remaining-dt)
-	dispatch.elapsed+=dt
-	if response_role=="tow" and response_arrived and response_load<=0.0:
-		finish_dispatch("complete")
-		return
-	if dispatch.remaining<=0.0:
-		finish_dispatch("service_timeout")
+	var result:=dispatch.tick(dt)
+	if result!="":
+		finish_dispatch(result)
 		return
 	if response_id<0 or response_role=="return":
 		response_retry-=dt
@@ -3695,5 +3775,233 @@ func station_smoke() -> int:
 	restore_service_fixture(fixture)
 	target["state"]="drive"
 	assert(response_id==-1 and cars.size()==before and not drive_obstacles.has(unit))
-	print("STATION_SMOKE_OK zones=",StationInterior.ZONES.size()," ranks=",CareerState.RANKS.size()," physical_backup=",approached," physical_tow=verified_by_dispatch")
+	print("STATION_SMOKE_OK zones=",StationInterior.ZONES.size()," ranks=",CareerState.RANKS.size()," physical_backup=",approached," fast_service=5s")
 	return 22
+
+func update_climate(dt: float) -> void:
+	climate.tick(dt)
+	patrol_car.traction=climate.grip()
+	navigation.speed_factor=climate.visibility_factor()
+	climate_acc+=dt
+	if climate_acc>=0.25:
+		climate_acc=0.0
+		apply_climate()
+
+func set_model_lamps(root: Node3D,enabled: bool) -> void:
+	var flag:=1 if enabled else 0
+	if int(root.get_meta("climate_lamp_flag",-1))==flag:
+		return
+	root.set_meta("climate_lamp_flag",flag)
+	var head_mat:=art.material(Color("#fff0c9"),0.22,0.05,2.5 if enabled else 0.0)
+	var tail_mat:=art.material(Color("#bc3540"),0.25,0.0,1.4 if enabled else 0.0)
+	for child in root.get_children():
+		if child is MeshInstance3D and child.has_meta("weather_lamp"):
+			child.material_override=head_mat if child.get_meta("weather_lamp")=="head" else tail_mat
+
+func apply_climate() -> void:
+	var day:=climate.daylight()
+	var condition:=climate.condition()
+	var cloud:=1.0 if condition==WorldClimate.CLEAR else 0.54
+	var light:=day*cloud
+	var darkness:=1.0-day
+	sky_surface.sky_top_color=Color("#101b36").lerp(Color("#508cb6") if condition==WorldClimate.CLEAR else Color("#667783"),day)
+	sky_surface.sky_horizon_color=Color("#26364c").lerp(Color("#d0e0e6") if condition==WorldClimate.CLEAR else Color("#b0bcc2"),day)
+	sky_surface.ground_horizon_color=sky_surface.sky_horizon_color
+	sky_surface.ground_bottom_color=Color("#242b33").lerp(Color("#79796b"),day)
+	world_env.ambient_light_color=Color("#889dbd").lerp(Color("#c9dbe8"),day)
+	world_env.ambient_light_energy=0.38+0.45*light
+	sun_light.light_energy=0.10+1.12*light
+	sun_light.light_color=Color("#b1c5ef").lerp(Color("#fff0d9"),day)
+	sun_light.rotation_degrees=Vector3(-maxf(15.0,50.0*day),-34.0+(climate.hour()-8.0)*7.0,0.0)
+	sun_light.shadow_enabled=quality>0 and day>0.25
+	world_env.fog_enabled=not indoors and condition!=WorldClimate.CLEAR
+	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
+	world_env.fog_density=0.038 if condition==WorldClimate.FOG else (0.009 if condition==WorldClimate.RAIN else 0.0)
+	art.road_mat.roughness=lerpf(0.90,0.42,climate.wetness)
+	art.road_mat.albedo_color=Color("#ffffff").lerp(Color("#aebcc6"),climate.wetness*0.48)
+	patrol_car.traction=climate.grip()
+	navigation.speed_factor=climate.visibility_factor()
+	var lamps_needed:=climate.lights_needed()
+	lamp_on=art.material(Color("#fff0cc"),0.5,0.0,1.8)
+	lamp_off=art.material(Color("#eee4c9"),0.8)
+	for lens in street_lamps:
+		lens.material_override=lamp_on if lamps_needed else lamp_off
+	var near_lights: Array[OmniLight3D]=[]
+	for point in street_lights:
+		point.visible=false
+		if lamps_needed and not indoors and point.global_position.distance_to(officer.position)<30.0:
+			near_lights.append(point)
+	near_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D)->bool: return a.global_position.distance_squared_to(officer.position)<b.global_position.distance_squared_to(officer.position))
+	for i in range(mini(2 if quality==0 else 4,near_lights.size())):
+		near_lights[i].visible=true
+	if is_instance_valid(patrol_car.head_beam):
+		patrol_car.head_beam.visible=climate.headlights() and not indoors
+		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
+	if is_instance_valid(patrol_car.shell):
+		set_model_lamps(patrol_car.shell,climate.headlights())
+	for c in cars:
+		if c["state"]!="impounded":
+			set_model_lamps(c["node"],lamps_needed and bool(c.get("lights",true)))
+	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
+	overlay.rain_count=[24,48,72][quality]
+	overlay.queue_redraw()
+
+func cycle_weather() -> void:
+	climate.mode=posmod(climate.mode+1,WorldClimate.MODES.size())
+	apply_climate()
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func cycle_headlamps() -> void:
+	if not driving:
+		return
+	climate.lamp_mode=posmod(climate.lamp_mode+1,3)
+	apply_climate()
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func refresh_climate_hud() -> void:
+	weather_button.visible=not indoors
+	weather_button.text="Погода: "+String(WorldClimate.MODES[climate.mode])
+	headlamp_button.visible=driving and not indoors
+	headlamp_button.text=["Фары: авто","Фары: ВКЛ","Фары: ВЫКЛ"][climate.lamp_mode]
+	climate_label.visible=not indoors
+	climate_label.text="%s  ·  %s%s"%[climate.time_text(),WorldClimate.NAMES[climate.condition()],"  ·  Скользко" if climate.wetness>0.25 else ""]
+
+func climate_smoke() -> int:
+	var checks:=0
+	var probe:=WorldClimate.new()
+	assert(probe.time_text()=="08:00" and probe.condition()==WorldClimate.CLEAR and probe.grip()==1.0)
+	probe.elapsed=WorldClimate.DAY_SECONDS*23.0/24.0
+	assert(probe.daylight()<0.1 and probe.headlights())
+	probe.tick(100.0)
+	assert(probe.hour()<3.0)
+	probe.mode=2
+	probe.tick(5.0)
+	assert(probe.condition()==WorldClimate.RAIN and absf(probe.grip()-0.72)<0.001 and probe.traffic_factor()<0.85)
+	probe.mode=3
+	assert(probe.condition()==WorldClimate.FOG and probe.visibility_factor()<=0.70)
+	probe.lamp_mode=2
+	assert(not probe.headlights())
+	var copy:=WorldClimate.new()
+	copy.restore(probe.serialize())
+	assert(copy.mode==3 and copy.lamp_mode==2 and is_equal_approx(copy.wetness,probe.wetness) and is_equal_approx(copy.hour(),probe.hour()))
+	copy.mode=1
+	copy.tick(30.0)
+	assert(copy.grip()==1.0)
+	# Actual manual physics: identical starting speed, longer wet stopping distance.
+	var dry:=PatrolVehicle.new()
+	var wet:=PatrolVehicle.new()
+	add_child(dry)
+	add_child(wet)
+	dry.position=Vector3(3.25,0.08,-12.0)
+	wet.position=dry.position
+	dry.speed=12.0
+	wet.speed=12.0
+	wet.traction=0.72
+	var start:=dry.position
+	var empty: Array[Node3D]=[]
+	for i in range(100):
+		dry.step(0.0,0.0,true,0.025,empty)
+		wet.step(0.0,0.0,true,0.025,empty)
+		checks+=1
+	assert(dry.speed==0.0 and wet.speed==0.0 and wet.position.distance_to(start)>dry.position.distance_to(start)*1.30)
+	dry.queue_free()
+	wet.queue_free()
+	climate.elapsed=WorldClimate.DAY_SECONDS*22.0/24.0
+	climate.mode=1
+	climate.lamp_mode=0
+	apply_climate()
+	assert(patrol_car.head_beam.visible and not world_env.fog_enabled and sun_light.light_energy<0.2)
+	climate.mode=2
+	climate.tick(6.0)
+	apply_climate()
+	assert(world_env.fog_enabled and overlay.rain_strength>0.0 and patrol_car.traction<0.8 and navigation.speed_factor<=0.80)
+	climate.mode=3
+	apply_climate()
+	assert(world_env.fog_enabled and world_env.fog_density>0.03 and overlay.rain_strength==0.0 and navigation.speed_factor<=0.70)
+	climate.lamp_mode=2
+	apply_climate()
+	assert(not patrol_car.head_beam.visible)
+	climate=WorldClimate.new()
+	apply_climate()
+	print("CLIMATE_SMOKE_OK night=true rain=true fog=true traction=true headlights=true persistence=true wet_stop_ratio=",wet.position.distance_to(start)/dry.position.distance_to(start))
+	return checks+16
+
+func priority_smoke() -> int:
+	var graph:=RoadNetwork.new()
+	graph.prepare()
+	var walkers:=PedestrianPopulation.new()
+	var unit:=PatrolVehicle.new()
+	var civilian:=Node3D.new()
+	var goal:=Node3D.new()
+	add_child(unit)
+	add_child(civilian)
+	add_child(goal)
+	var frame:=graph.edge_pose(0,8.0)
+	unit.position=frame["position"]
+	unit.rotation.y=frame["yaw"]
+	frame=graph.edge_pose(0,26.0)
+	civilian.position=(frame["position"] as Vector3)+graph.right_vector(int(graph.edges[0]["dir"]))*1.8
+	civilian.rotation.y=frame["yaw"]
+	frame=graph.edge_pose(0,54.0)
+	goal.position=frame["position"]
+	goal.rotation.y=frame["yaw"]
+	var parked: Dictionary={"id":41,"node":civilian,"state":"drive","turning":false,"edge":0,"next_edge":-1,"s":26.0,"yield_offset":1.8}
+	var target: Dictionary={"id":42,"node":goal,"state":"incident","turning":false,"edge":0,"next_edge":-1,"s":54.0}
+	var sample: Array[Dictionary]=[parked,target]
+	var assist:=NavigationAssist.new()
+	assert(assist.start(graph,unit))
+	for k in range(160):
+		assist.tick(0.05,float(k)*0.05,graph,unit,sample,walkers,target,false)
+	assert(assist.active and assist.s<26.0 and assist.passes==0)
+	unit.siren_on=true
+	var arrived:=""
+	var checks:=0
+	for k in range(280):
+		arrived=assist.tick(0.05,8.0+float(k)*0.05,graph,unit,sample,walkers,target,false)
+		assert(not unit.overlaps(unit.position,unit.rotation.y,civilian))
+		assert(not unit.overlaps(unit.position,unit.rotation.y,goal))
+		checks+=2
+		if arrived=="arrived":
+			break
+	print("PRIORITY_PASS_DIAGNOSTIC arrived=",arrived," passes=",assist.passes," progress=",assist.s," lateral=",assist.lateral_offset)
+	assert(arrived=="arrived" and assist.passes==1)
+	# Red-signal override requires a siren, empty reserved junction and clear connector.
+	var next: int=graph.choices(0)[0]
+	var junction: int=graph.edges[0]["to"]
+	var finish: float=graph.edges[0]["length"]
+	frame=graph.edge_pose(0,finish)
+	unit.position=frame["position"]
+	unit.rotation.y=frame["yaw"]
+	unit.speed=0.0
+	unit.siren_on=false
+	frame=graph.edge_pose(next,40.0)
+	goal.position=frame["position"]
+	goal.rotation.y=frame["yaw"]
+	target["edge"]=next
+	target["s"]=40.0
+	sample.assign([target])
+	var red_clock:=0.0
+	while graph.green(junction,int(graph.edges[0]["dir"]),red_clock):
+		red_clock+=0.5
+	assert(assist.start(graph,unit))
+	assist.tick(0.05,red_clock,graph,unit,sample,walkers,target,false)
+	assist.tick(0.05,red_clock,graph,unit,sample,walkers,target,false)
+	assert(not assist.turning and assist.priority_entries==0)
+	unit.siren_on=true
+	graph.reserve(junction,999)
+	assist.tick(0.05,red_clock,graph,unit,sample,walkers,target,false)
+	assert(not assist.turning and graph.owners[junction]==999)
+	graph.release(junction,999)
+	assist.tick(0.05,red_clock,graph,unit,sample,walkers,target,false)
+	assert(assist.turning and assist.priority_entries==1 and graph.owners[junction]==NavigationAssist.OWNER)
+	assist.stop(graph,unit,true)
+	assert(graph.owners.is_empty())
+	unit.queue_free()
+	civilian.queue_free()
+	goal.queue_free()
+	print("PRIORITY_SMOKE_OK passed_yielding=1 red_priority=1 occupied_junction_blocked=true service_seconds=",DispatchMission.SERVICE_TIME)
+	return checks+10
