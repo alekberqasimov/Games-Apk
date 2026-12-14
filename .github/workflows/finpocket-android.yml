@@ -92,34 +92,7 @@ jobs:
       - name: Run Android storage instrumentation (synthetic API35 emulator)
         working-directory: games/finpocket/android
         shell: bash
-        run: |
-          set -euo pipefail
-          test -c /dev/kvm
-          sudo chown "$(id -u):$(id -g)" /dev/kvm
-          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-          IMAGE="system-images;android-35;google_apis;x86_64"
-          "$SDK/sdkmanager" "platform-tools" "emulator" "$IMAGE"
-          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          ADB="$ANDROID_HOME/platform-tools/adb"
-          test -x "$ADB"
-          test -x "$ANDROID_HOME/emulator/emulator"
-          "$ADB" version
-          "$ADB" start-server
-          echo no | "$SDK/avdmanager" create avd -n finpocket_ci -k "$IMAGE" --force
-          "$ANDROID_HOME/emulator/emulator" -avd finpocket_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/finpocket-emulator.log" 2>&1 &
-          EMU_PID=$!
-          trap '"$ADB" emu kill >/dev/null 2>&1 || true; kill "$EMU_PID" 2>/dev/null || true' EXIT
-          timeout 300 "$ADB" wait-for-device
-          for i in $(seq 1 90); do
-            if [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
-            sleep 5
-          done
-          test "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = "1"
-          "$ADB" shell input keyevent 82
-          "$ADB" shell settings put global window_animation_scale 0
-          "$ADB" shell settings put global transition_animation_scale 0
-          "$ADB" shell settings put global animator_duration_scale 0
-          gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/finpocket-instrumentation.log"
+        run: bash ci/run_storage_instrumentation.sh
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -133,5 +106,10 @@ jobs:
             games/finpocket/android/app/build/outputs/androidTest-results/connected/**/*.xml
             ${{ runner.temp }}/finpocket-instrumentation.log
             ${{ runner.temp }}/finpocket-emulator.log
+            ${{ runner.temp }}/finpocket-avd-create.log
+            ${{ runner.temp }}/finpocket-avd-list.log
+            ${{ runner.temp }}/finpocket-emulator-list.log
+            ${{ runner.temp }}/finpocket-emulator-device.log
+            ${{ runner.temp }}/finpocket-runtime-errors.log
           if-no-files-found: ignore
           retention-days: 14

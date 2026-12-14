@@ -84,3 +84,7 @@
 ## FP-002C-B1-R2 — migration baseline
 - Preserved exact Room v1 schema from compiler artifact, verified Git blob and SHA-256.
 - Added five host SQLite schema/constraint tests; all passed locally. Android runtime and encryption acceptance still open, no new APK.
+
+## FP-002C-B1-R3 — emulator setup
+- R2 static validation passed; Android runtime blocked by missing AVD registry, before test execution.
+- Extracted shared emulator script with explicit AVD paths, discovery check, bounded boot, failure diagnostics and fixed serial. No runtime pass or APK claimed.

@@ -51,3 +51,6 @@ Run 49275311073 compile/unit/lint/unsigned package/zipalign passed (22/22 unit t
 
 ## Migration preparation
 NFR-010: archived byte-identical generated Room schema v1 and added five locally passing host SQLite contract tests (FR-004/009/013/022). These check structural integrity, not SQLCipher, Android runtime, key recovery, or a completed v1-to-v2 migration. FP-002C-B2 remains gated on R2 Android instrumentation.
+
+## R3 evidence
+NFR-016 static alignment verified for packaged 64-bit libraries in APK/AAB; runtime compatibility still open. FR-004/013/022, NFR-005/010/018 and SEC-20 remain SOURCE pending actual Android storage tests. R2 infrastructure failure diagnosed from downloaded emulator log (AVD not found). Shared R3 runner added; B2 remains isolated until acceptance.
