@@ -67,7 +67,8 @@ internal interface StorageDao {
     @Query("DELETE FROM field_definitions WHERE id=:id") fun deleteField(id:String):Int
 }
 
-@Database(entities=[StoredAccount::class,StoredCategory::class,StoredEntry::class,StoredAudit::class,StoredField::class,StoredOption::class,StoredValue::class],version=2,exportSchema=true)
+@Database(entities=[StoredAccount::class,StoredCategory::class,StoredEntry::class,StoredAudit::class,StoredField::class,StoredOption::class,StoredValue::class,StoredBudget::class,StoredGoal::class,StoredGoalMovement::class],version=3,exportSchema=true)
 internal abstract class StorageDatabase:RoomDatabase() {
     abstract fun dao():StorageDao
+    abstract fun plannerDao():PlannerDao
 }

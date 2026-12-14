@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,9 @@ import com.finpocket.budget.domain.EntryKind
 import com.finpocket.budget.domain.JournalCommand
 import com.finpocket.budget.domain.applyTo
 import com.finpocket.budget.domain.isPristine
+import com.finpocket.budget.domain.PlanningBook
+import com.finpocket.budget.domain.PlanningCommand
+import com.finpocket.budget.domain.FinanceSnapshot
 
 private const val PREFS = "appearance"
 private val supported = setOf("az", "en", "ru")
@@ -48,9 +52,11 @@ class MainActivity : ComponentActivity() {
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
             var tab by rememberSaveable { mutableIntStateOf(0) }
-            var demo by remember { mutableStateOf(DemoBook()) }
+            var preview by remember { mutableStateOf(FinanceSnapshot(DemoBook(),PlanningBook())) }
+            var budgetOpen by rememberSaveable { mutableStateOf(false) }
             val session=if(persistent) SyntheticJournalSession.state else null
-            val currentBook=if(persistent) (session as? SyntheticJournalSession.State.Ready)?.book else demo
+            val currentFinance=if(persistent) (session as? SyntheticJournalSession.State.Ready)?.finance else preview
+            BackHandler(enabled=tab==0 && budgetOpen) { budgetOpen=false }
             LaunchedEffect(onboarded) {
                 if(persistent && onboarded && SyntheticJournalSession.state==SyntheticJournalSession.State.Idle) {
                     SyntheticJournalSession.load(applicationContext)
@@ -59,8 +65,12 @@ class MainActivity : ComponentActivity() {
             var journalStart by remember { mutableStateOf<EntryKind?>(null) }
             fun applyCommand(command:JournalCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else demo=command.applyTo(demo)
+                else preview=preview.apply(command)
                 journalStart=null
+            }
+            fun applyPlan(command:PlanningCommand) {
+                if(persistent) SyntheticJournalSession.submit(applicationContext,command)
+                else preview=preview.apply(command)
             }
             val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
             val scheme = if (dark) darkColorScheme(primary = Color(0xFF9DDDBE), primaryContainer = Color(0xFF214D3D), background = Color(0xFF101815), surface = Color(0xFF19231F), surfaceVariant = Color(0xFF2A3932), secondaryContainer = Color(0xFF30483C)) else lightColorScheme(primary = Color(0xFF185B43), primaryContainer = Color(0xFFD9F2E3), background = Color(0xFFF4F6F3), surface = Color.White, surfaceVariant = Color(0xFFE5EBE6), secondaryContainer = Color(0xFFDFEDE3), onBackground = Color(0xFF192720), onSurface = Color(0xFF192720))
@@ -84,7 +94,7 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { prefs.edit().putBoolean("onboarded", true).apply(); onboarded = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
                         }
                     }
-                } else if(currentBook==null) {
+                } else if(currentFinance==null) {
                     Scaffold { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                             Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineMedium)
@@ -99,36 +109,48 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else {
-                    val book=currentBook
+                    val book=currentFinance.journal
+                    val planning=currentFinance.planner
                     val tabs = listOf(R.string.home, R.string.journal, R.string.goals, R.string.analytics, R.string.settings)
                     val symbols = listOf(R.drawable.nav_home, R.drawable.nav_journal, R.drawable.nav_goals, R.drawable.nav_analytics, R.drawable.nav_settings)
                     Scaffold(
                         bottomBar = {
                             NavigationBar(containerColor=MaterialTheme.colorScheme.surface, tonalElevation=0.dp) {
                                 tabs.forEachIndexed { index, title ->
-                                    NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { journalStart = null; tab = index }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(title), maxLines = 1, style = MaterialTheme.typography.labelSmall) })
+                                    NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { budgetOpen=false; journalStart = null; tab = index }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(title), maxLines = 1, style = MaterialTheme.typography.labelSmall) })
                                 }
                             }
                         }
                     ) { padding ->
-                        key(tab) {
+                        key(tab,budgetOpen) {
                         Column(Modifier.fillMaxSize().padding(padding).testTag("journal-ready").verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                                    Text(stringResource(tabs[tab]), style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
+                                    Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
                                 }
                                 Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.secondaryContainer) { Text(stringResource(R.string.preview_badge),Modifier.padding(horizontal=10.dp,vertical=6.dp),style=MaterialTheme.typography.labelSmall) }
                             }
                             Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             when (tab) {
-                                0 -> {
-                                    PocketDashboard(book, onJournal = { journalStart=null;tab=1 }, onQuick = { journalStart=it;tab=1 }, onSample = if(book.isPristine()) { { applyCommand(JournalCommand.LoadSample()) } } else null)
-                                    InfoCard(R.string.budget, R.string.budget_empty)
-                                    OutlinedButton(onClick = { tab = 2 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.goals)) }
+                                0 -> if(budgetOpen) {
+                                    TextButton(onClick={budgetOpen=false}){Text(stringResource(R.string.home))}
+                                    BudgetPlanner(book,planning,persistent,::applyPlan)
+                                }else{
+                                    OutlinedCard(onClick={budgetOpen=true},modifier=Modifier.fillMaxWidth().testTag("home-budget")) {
+                                        Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(stringResource(R.string.budget),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                                                Text(stringResource(R.string.budget_count,planning.budgets.size),style=MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text("›",style=MaterialTheme.typography.headlineMedium)
+                                        }
+                                    }
+                                    PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},onSample=if(book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
+                                    OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                 }
                                 1 -> DemoJournal(book,initialKind=journalStart,persistent=persistent,update=::applyCommand)
-                                2 -> InfoCard(R.string.goals, R.string.goals_empty)
+                                2 -> GoalPlanner(planning,persistent,::applyPlan)
                                 3 -> PocketDashboard(book,onJournal={journalStart=null;tab=1},onQuick={journalStart=it;tab=1},analyticsOnly=true)
                                 4 -> {
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)
