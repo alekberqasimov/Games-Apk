@@ -91,7 +91,12 @@ internal class EncryptedLedgerStore private constructor(
     }
     fun put(entry:Entry,input:Map<String,String> = emptyMap()) = putInternal(entry,input,false)
 
-    private fun putInternal(entry:Entry,input:Map<String,String>,linked:Boolean) = tx {
+    private fun putInternal(entry:Entry,input:Map<String,String>,linked:Boolean,scheduled:Boolean=false) = tx {
+        if(scheduled) {
+            require(!linked && entry.id.startsWith("scheduled:") && db.dao().entries().none{it.id==entry.id})
+        } else {
+            require(!entry.id.startsWith("scheduled:") && db.scheduleDao().resolutions().none{it.entryId==entry.id})
+        }
         val reserves=db.goalLinkDao().wallets().map{it.accountId}.toSet()
         if(!linked) {
             require(entry.accountId !in reserves && entry.destinationId !in reserves)
@@ -135,6 +140,7 @@ internal class EncryptedLedgerStore private constructor(
     fun delete(id:String) = tx {
         val dao=db.dao()
         require(db.goalLinkDao().transfers().none{it.entryId==id})
+        require(db.scheduleDao().resolutions().none{it.entryId==id})
         val prior=requireNotNull(dao.entries().firstOrNull{it.id==id})
         require(dao.auditCount()<2000)
         val beforeFields=fieldSnapshot(dao.values(id).associate{it.fieldId to it.value},readFields())
@@ -150,6 +156,7 @@ internal class EncryptedLedgerStore private constructor(
             check(dao.categories().isEmpty() && dao.entries().isEmpty() && dao.fields().isEmpty() && dao.auditCount()==0)
             check(db.plannerDao().budgets().isEmpty() && db.plannerDao().goals().isEmpty() && db.plannerDao().movements().isEmpty())
             check(db.goalLinkDao().wallets().isEmpty() && db.goalLinkDao().transfers().isEmpty())
+            check(db.scheduleDao().payments().isEmpty() && db.scheduleDao().resolutions().isEmpty())
             val defaults=DemoBook()
             defaults.accounts.forEach{dao.insertAccount(StoredAccount(it.id,it.currency,it.openingMinor))}
             defaults.categories.forEach{dao.insertCategory(StoredCategory(it.id,it.kind.name,it.parentId,it.archived))}
@@ -337,6 +344,63 @@ internal class EncryptedLedgerStore private constructor(
         actual.planner
     }
 
+    private fun readCalendar():CalendarSnapshot {
+        val dao=db.scheduleDao()
+        return CalendarSnapshot(readFinance(),dao.payments().map{it.domain()},dao.resolutions().map{it.domain()})
+    }
+
+    fun loadCalendar():CalendarSnapshot=tx {
+        loadJournal()
+        readCalendar()
+    }
+
+    /** Manual confirmation only. Entry, custom fields, audit and occurrence decision share one transaction. */
+    fun executeCalendar(expected:CalendarSnapshot,command:CalendarCommand,now:Instant=Instant.now()):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        val dao=db.scheduleDao()
+        fun record(id:String,date:LocalDate,decision:ScheduleDecision,entryId:String?) {
+            dao.insertResolution(StoredResolution.from(ScheduleResolution(id,date,decision,entryId,now.toEpochMilli())))
+        }
+        when(command) {
+            is CalendarCommand.Add -> {
+                current.validateNew(command.payment)
+                dao.insertPayment(StoredPayment.from(command.payment))
+            }
+            is CalendarCommand.Enable -> check(dao.enable(command.id,command.enabled)==1)
+            is CalendarCommand.Post -> {
+                val review=current.target(command.id,command.date,now)
+                val occurrence=review.occurrence
+                require(occurrence.due<=now)
+                require(occurrence.state==OccurrenceState.DUE ||
+                    (occurrence.state==OccurrenceState.CONFLICT && review.possibleMatches.isNotEmpty() && command.confirmSeparate))
+                require(current.finance.journal.entries.none{it.id==occurrence.entry.id})
+                putInternal(occurrence.entry,command.values,false,scheduled=true)
+                record(command.id,command.date,ScheduleDecision.POSTED,occurrence.entry.id)
+            }
+            is CalendarCommand.Match -> {
+                val review=current.target(command.id,command.date,now)
+                require(review.occurrence.due<=now && review.occurrence.state==OccurrenceState.CONFLICT)
+                require(review.possibleMatches.any{it.id==command.entryId})
+                record(command.id,command.date,ScheduleDecision.MATCHED,command.entryId)
+            }
+            is CalendarCommand.Skip -> {
+                val review=current.target(command.id,command.date,now)
+                require(current.finance.journal.entries.none{it.id==review.occurrence.entry.id})
+                record(command.id,command.date,ScheduleDecision.SKIPPED,null)
+            }
+        }
+        val actual=readCalendar()
+        if(command !is CalendarCommand.Post) check(actual.finance==current.finance)
+        else {
+            check(actual.finance.journal.entries.size==current.finance.journal.entries.size+1)
+            check(actual.finance.journal.audit.size==current.finance.journal.audit.size+1)
+            check(actual.finance.planner==current.finance.planner && actual.finance.walletLinks==current.finance.walletLinks &&
+                actual.finance.transferLinks==current.finance.transferLinks)
+        }
+        actual
+    }
+
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
     fun entries():List<Entry> = tx { db.dao().entries().map{it.domain()} }
     fun audit():List<StoredAudit> = tx { db.dao().audit() }
@@ -360,7 +424,7 @@ internal class EncryptedLedgerStore private constructor(
             try {
                 val database=Room.databaseBuilder(context.applicationContext,StorageDatabase::class.java,LedgerKeyVault.DB_NAME)
                     .openHelperFactory(PreservingCipherFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5)
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .build()
                 opened=database

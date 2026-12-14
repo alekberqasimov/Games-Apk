@@ -1,0 +1,103 @@
+package com.finpocket.budget.domain
+
+import java.time.Instant
+import java.time.LocalDate
+
+internal enum class ScheduleDecision { POSTED, MATCHED, SKIPPED }
+
+/** Durable, append-only user decision. SKIPPED is a tombstone, not a ledger entry. */
+internal data class ScheduleResolution(
+    val paymentId:String, val date:LocalDate, val decision:ScheduleDecision,
+    val entryId:String?, val atMillis:Long
+) {
+    init {
+        require(date.year in 1900..2100 && atMillis>=0)
+        require((decision==ScheduleDecision.SKIPPED)==(entryId==null))
+    }
+}
+
+internal data class CalendarReview(val occurrence:PaymentOccurrence,val possibleMatches:List<Entry>)
+
+internal sealed interface CalendarCommand {
+    data class Add(val payment:ScheduledPayment):CalendarCommand
+    data class Enable(val id:String,val enabled:Boolean):CalendarCommand
+    data class Post(val id:String,val date:LocalDate,val values:Map<String,String> = emptyMap(),
+                    val confirmSeparate:Boolean=false):CalendarCommand
+    data class Match(val id:String,val date:LocalDate,val entryId:String):CalendarCommand
+    data class Skip(val id:String,val date:LocalDate):CalendarCommand
+}
+
+/** All dates/amounts are explicit. No automatic posting or external bank actions. */
+internal data class CalendarSnapshot(
+    val finance:FinanceSnapshot,val payments:List<ScheduledPayment> = emptyList(),
+    val resolutions:List<ScheduleResolution> = emptyList()
+) {
+    private val journal get()=finance.journal
+    private val linkedIds get()=resolutions.mapNotNull{it.entryId}.toSet()
+    init {
+        require(payments.size<=100 && payments.map{it.id}.toSet().size==payments.size)
+        require(resolutions.size<=2000 && resolutions.map{it.paymentId to it.date}.toSet().size==resolutions.size)
+        require(resolutions.mapNotNull{it.entryId}.size==linkedIds.size)
+        val entries=finance.journal.entries.associateBy{it.id}
+        val byPayment=payments.associateBy{it.id}
+        payments.forEach{p->
+            require(finance.journal.accounts.any{it.id==p.accountId && it.currency==p.amount.currency})
+            require(p.accountId !in finance.reserveIds)
+            require(finance.journal.categories.any{it.id==p.categoryId && it.kind==p.kind})
+        }
+        resolutions.forEach{r->
+            val p=requireNotNull(byPayment[r.paymentId])
+            val target=CalendarMath.occurrences(p.copy(enabled=true),DateWindow(r.date,r.date.plusDays(1)),
+                Instant.EPOCH,journal.accounts,journal.categories,emptyList(),finance.reserveIds).single().entry
+            when(r.decision) {
+                ScheduleDecision.SKIPPED -> require(target.id !in entries)
+                ScheduleDecision.POSTED -> require(r.entryId==target.id && entries[r.entryId]==target)
+                ScheduleDecision.MATCHED -> {
+                    val entry=requireNotNull(entries[r.entryId])
+                    require(!entry.id.startsWith("scheduled:") && entry.copy(id=target.id)==target)
+                }
+            }
+        }
+    }
+
+    fun validateNew(payment:ScheduledPayment) {
+        require(payments.size<100 && payments.none{it.id==payment.id} && payment.enabled)
+        require(journal.accounts.any{it.id==payment.accountId && it.currency==payment.amount.currency})
+        require(payment.accountId !in finance.reserveIds)
+        require(journal.categories.any{it.id==payment.categoryId && it.kind==payment.kind && !it.archived})
+    }
+
+    fun review(window:DateWindow,now:Instant):List<CalendarReview> {
+        val resolved=resolutions.associateBy{it.paymentId to it.date}
+        val matches=journal.entries.filter{it.id !in linkedIds && !it.id.startsWith("scheduled:")}
+        val out=mutableListOf<CalendarReview>()
+        payments.forEach{payment->
+            CalendarMath.occurrences(payment,window,now,journal.accounts,journal.categories,journal.entries,finance.reserveIds).forEach{occ->
+                require(out.size<4000) { "Choose a shorter calendar window" }
+                val decision=resolved[payment.id to occ.date]
+                val candidates=if(decision==null && occ.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING))
+                    matches.filter{it.copy(id=occ.entry.id)==occ.entry} else emptyList()
+                val state=when {
+                    decision?.decision==ScheduleDecision.SKIPPED->OccurrenceState.REMOVED
+                    decision!=null->OccurrenceState.POSTED
+                    occ.state==OccurrenceState.POSTED->OccurrenceState.CONFLICT // orphan ID, never trust without durable link
+                    candidates.isNotEmpty()->OccurrenceState.CONFLICT
+                    else->occ.state
+                }
+                out+=CalendarReview(occ.copy(state=state),candidates)
+            }
+        }
+        return out.sortedWith(compareBy({it.occurrence.due},{it.occurrence.paymentId}))
+    }
+
+    fun target(id:String,date:LocalDate,now:Instant):CalendarReview {
+        require(date.year in 1900..2100 && resolutions.size<2000 && resolutions.none{it.paymentId==id && it.date==date})
+        return review(DateWindow(date,date.plusDays(1)),now).single{it.occurrence.paymentId==id}
+    }
+
+    fun report(currency:String,window:DateWindow,period:AnalyticsPeriod):AnalyticsReport =
+        AnalyticsMath.report(journal.accounts,journal.categories,journal.entries,currency,window,period)
+
+    fun forecast(currency:String,window:DateWindow,now:Instant):Forecast =
+        CalendarMath.forecast(currency,window,journal.accounts,journal.categories,journal.entries,review(window,now).map{it.occurrence})
+}
