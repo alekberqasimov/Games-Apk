@@ -1,0 +1,1 @@
+Temporary test signature; future CI runs may require uninstalling this test app. Set repository signing secrets for compatible updates.
