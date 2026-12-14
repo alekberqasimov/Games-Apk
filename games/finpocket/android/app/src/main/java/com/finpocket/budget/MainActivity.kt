@@ -19,6 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,11 +53,13 @@ class MainActivity : ComponentActivity() {
         config.setLocale(Locale.forLanguageTag(language))
         super.attachBaseContext(newBase.createConfigurationContext(config))
     }
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
+        val acceptanceSemantics=if(BuildConfig.APPLICATION_ID.endsWith(".uat")) Modifier.semantics { testTagsAsResourceId=true } else Modifier
         check(!endUser || persistent)
         if(endUser && android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false)
         setContent {
@@ -101,7 +106,7 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = scheme, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp))) {
                 if (!onboarded) {
-                    Scaffold { padding ->
+                    Scaffold(modifier=acceptanceSemantics) { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(24.dp)) { Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(painterResource(R.drawable.nav_wallet),contentDescription=null,tint=MaterialTheme.colorScheme.onPrimary,modifier=Modifier.size(42.dp))
@@ -111,11 +116,11 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.choose_language))
                             LanguageButtons(::selectLanguage)
                             Text(stringResource(if(endUser)R.string.rc_onboarding_notice else R.string.preview_notice))
-                            Button(onClick = { prefs.edit().putBoolean("onboarded", true).apply(); onboarded = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
+                            Button(onClick = { prefs.edit().putBoolean("onboarded", true).apply(); onboarded = true }, modifier = Modifier.fillMaxWidth().testTag("rc-start")) { Text(stringResource(R.string.start)) }
                         }
                     }
                 } else if(currentCalendar==null || currentFinance==null) {
-                    Scaffold { padding ->
+                    Scaffold(modifier=acceptanceSemantics) { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                             Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineMedium)
                             if(!endUser) Text(stringResource(R.string.persistent_notice))
@@ -134,6 +139,7 @@ class MainActivity : ComponentActivity() {
                     val tabs = listOf(R.string.home, R.string.journal, R.string.goals, R.string.analytics, R.string.settings)
                     val symbols = listOf(R.drawable.nav_home, R.drawable.nav_journal, R.drawable.nav_goals, R.drawable.nav_analytics, R.drawable.nav_settings)
                     Scaffold(
+                        modifier=acceptanceSemantics,
                         bottomBar = {
                             NavigationBar(containerColor=MaterialTheme.colorScheme.surface, tonalElevation=0.dp) {
                                 tabs.forEachIndexed { index, title ->

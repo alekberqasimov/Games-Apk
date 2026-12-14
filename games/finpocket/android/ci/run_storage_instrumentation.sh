@@ -85,6 +85,9 @@ for attempt in 1 2 3; do
     ATTEMPT_LOG="$RUNNER_TEMP/finpocket-instrumentation-attempt-$attempt.log"
     if gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$ATTEMPT_LOG"; then
         cp "$ATTEMPT_LOG" "$LOG"
+        if [ "${FINPOCKET_RC_SMOKE:-0}" = 1 ]; then
+            bash ci/run_end_user_smoke.sh 2>&1 | tee "$RUNNER_TEMP/finpocket-rc-smoke.log"
+        fi
         exit 0
     fi
     cp "$ATTEMPT_LOG" "$LOG"

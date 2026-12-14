@@ -1,0 +1,70 @@
+"""Exercise installed closed-test R8 APK through Android accessibility on disposable emulator."""
+import os
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "com.finpocket.budget.uat"
+ADB = [os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb"), "-s", os.environ["ANDROID_SERIAL"]]
+def adb(*args):
+    return subprocess.check_output(ADB + list(args), text=True, timeout=40)
+def shell(*args):
+    return adb("shell", *args)
+def tree():
+    try:
+        shell("uiautomator", "dump", "/sdcard/finpocket-rc-ui.xml")
+        return ET.fromstring(shell("cat", "/sdcard/finpocket-rc-ui.xml"))
+    except (subprocess.SubprocessError, ET.ParseError):
+        return ET.Element("empty")
+def find(root, tag=None, text=None):
+    for n in root.iter("node"):
+        rid = n.get("resource-id", "")
+        if tag is not None and (rid == tag or rid.endswith(":id/" + tag)):
+            return n
+        if text is not None and n.get("text") == text:
+            return n
+    return None
+def swipe():
+    sizes = re.findall(r"(\d+)x(\d+)", shell("wm", "size"))
+    w, h = map(int, sizes[-1])
+    shell("input", "swipe", str(w//2), str(h*7//10), str(w//2), str(h*3//10), "350")
+def wait(tag=None, text=None, scroll=False):
+    for i in range(12):
+        node = find(tree(), tag, text)
+        if node is not None:
+            b = [int(x) for x in re.findall(r"\d+", node.get("bounds", ""))]
+            if len(b) == 4 and b[2] > b[0] and b[3] > b[1]:
+                return node, b
+        if scroll and i % 2 == 1:
+            swipe()
+        time.sleep(.5)
+    raise AssertionError(f"Element not found: tag={tag}, text={text}")
+def tap(tag=None, text=None, scroll=False):
+    _, (x1,y1,x2,y2) = wait(tag, text, scroll)
+    shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+def launch():
+    shell("am", "start", "-W", "-n", PKG + "/com.finpocket.budget.MainActivity")
+def check_home():
+    wait(tag="journal-ready")
+    root = tree()
+    assert find(root, tag="sample-load") is None
+    assert not any(n.get("text") in {"PREVIEW","ТЕСТ","SINAQ"} for n in root.iter("node"))
+launch()
+tap(tag="lang-en", scroll=True)
+tap(tag="rc-start", scroll=True)
+check_home()
+tap(tag="home-budget", scroll=True)
+tap(tag="budget-amount", scroll=True)
+shell("input", "text", "123")
+shell("input", "keyevent", "4")
+tap(tag="budget-save", scroll=True)
+node, _ = wait(tag="budget-usage", scroll=True)
+assert "123.00 AZN" in node.get("text", ""), node.attrib
+shell("am", "force-stop", PKG)
+launch()
+check_home()
+tap(tag="home-budget", scroll=True)
+node, _ = wait(tag="budget-usage", scroll=True)
+assert "123.00 AZN" in node.get("text", ""), node.attrib
+print("PASS: 123.00 AZN budget survives actual process stop and relaunch")
