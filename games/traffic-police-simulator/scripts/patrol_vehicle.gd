@@ -37,9 +37,11 @@ func road_clear(pos: Vector3, angle: float) -> bool:
 	return true
 
 func overlaps(pos: Vector3, angle: float, other: Node3D) -> bool:
+	var delta:=Vector2(other.position.x-pos.x,other.position.z-pos.z)
+	if delta.length_squared()>=36.0:
+		return false
 	var own:=axes(angle)
 	var theirs:=axes(other.rotation.y)
-	var delta:=Vector2(other.position.x-pos.x,other.position.z-pos.z)
 	var all_axes: Array[Vector2]=[own[0],own[1],theirs[0],theirs[1]]
 	for axis in all_axes:
 		var a:=absf(axis.dot(own[0]))*HALF_WIDTH+absf(axis.dot(own[1]))*HALF_LENGTH

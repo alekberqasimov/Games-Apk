@@ -384,3 +384,64 @@ func batch_static(root: Node3D) -> void:
 			node.queue_free()
 		batch_original+=group.size()
 		batch_renderers+=1
+
+func optimize_civilian(root: Node3D) -> void:
+	# Batch repeating, immutable parts of each moving vehicle. Keep lamp meshes and
+	# labels separate so weather, registration and close inspection still work.
+	var groups: Dictionary={}
+	var geometry_count:=0
+	for child in root.get_children():
+		if child is Label3D:
+			child.visibility_range_end=24.0
+			child.visibility_range_end_margin=4.0
+		if not child is MeshInstance3D:
+			continue
+		var part:=child as MeshInstance3D
+		geometry_count+=1
+		if part.has_meta("weather_lamp") or part.mesh==null or part.material_override==null:
+			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		var extent:=part.mesh.get_aabb().size*part.scale.abs()
+		var detail:=maxf(extent.x,maxf(extent.y,extent.z))<=0.57
+		var shadow:=maxf(extent.x,maxf(extent.y,extent.z))>1.8
+		if detail:
+			part.set_meta("civilian_detail",true)
+			part.visibility_range_end=40.0
+			part.visibility_range_end_margin=5.0
+		if not shadow:
+			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var key:=str(part.mesh.get_instance_id())+":"+str(part.material_override.get_instance_id())+":"+str(int(detail))+":"+str(int(shadow))
+		if not groups.has(key):
+			groups[key]=[]
+		groups[key].append(part)
+	var count:=geometry_count
+	for group in groups.values():
+		if group.size()<2:
+			continue
+		var first: MeshInstance3D=group[0]
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=first.mesh
+		mm.instance_count=group.size()
+		var merged:=MultiMeshInstance3D.new()
+		merged.multimesh=mm
+		merged.material_override=first.material_override
+		merged.cast_shadow=first.cast_shadow
+		if first.has_meta("civilian_detail"):
+			merged.set_meta("civilian_detail",true)
+			merged.visibility_range_end=40.0
+			merged.visibility_range_end_margin=5.0
+		root.add_child(merged)
+		for i in range(group.size()):
+			var part: MeshInstance3D=group[i]
+			mm.set_instance_transform(i,part.transform)
+			root.remove_child(part)
+			part.queue_free()
+		count-=group.size()-1
+	root.set_meta("original_geometry_count",geometry_count)
+	root.set_meta("optimized_geometry_count",count)
+
+func set_civilian_range(root: Node3D,distance: float) -> void:
+	for child in root.get_children():
+		if child is GeometryInstance3D and child.has_meta("civilian_detail"):
+			child.visibility_range_end=distance

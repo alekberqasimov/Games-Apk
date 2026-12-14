@@ -1,9 +1,8 @@
 # Roadmap
-- 0.1–0.10.1 verified published native builds; v0.4.0 owner-tested.
-- 0.11.0 verified artifact, source merged.
-- 0.12.0 verified artifact, expanded city source merged.
-- 0.13.0 intelligent traffic, road contrast and quality fixes; candidate.
-- 0.13.x device acceptance, additional offenses, density and performance profiling.
+- 0.12.0 expanded city verified artifact and merged source.
+- 0.13.0 intelligent traffic and road contrast verified artifact and merged source.
+- 0.13.1 performance/stability candidate, prioritizes owner report.
+- 0.13.x phone acceptance and targeted tuning before expanding simulation.
 - 0.14.0 police operations.
 - 0.15.0 living city and service vehicles.
 - 0.16.0 career economy.
