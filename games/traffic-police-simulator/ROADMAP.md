@@ -1,6 +1,11 @@
 # Roadmap
 - 0.1–0.10.1 verified published native builds; v0.4.0 owner-tested.
-- 0.11.0 verified artifact delivered; source merged; publication failed due concurrent main changes.
-- 0.12.0 expanded city, four outer districts, two four-lane avenues, map and route tests; candidate.
-- 0.12.x map navigation, ordinary AI lane-change and mobile optimization.
+- 0.11.0 verified artifact, source merged.
+- 0.12.0 verified artifact, expanded city source merged.
+- 0.13.0 intelligent traffic, road contrast and quality fixes; candidate.
+- 0.13.x device acceptance, additional offenses, density and performance profiling.
+- 0.14.0 police operations.
+- 0.15.0 living city and service vehicles.
+- 0.16.0 career economy.
+- 0.17.0 realistic experience.
 - 1.0.0 validated release.

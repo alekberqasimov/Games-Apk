@@ -6,6 +6,9 @@ var tile_cache: Dictionary = {}
 var batch_original := 0
 var batch_renderers := 0
 var road_mat: StandardMaterial3D
+var paint_materials: Dictionary={}
+const ASPHALT_DRY := Color("#626a70")
+const ASPHALT_WET := Color("#454e56")
 var stone_mat: StandardMaterial3D
 var grass_mat: StandardMaterial3D
 var wall_mats: Array[StandardMaterial3D] = []
@@ -69,7 +72,9 @@ func tiled(kind: String, tint: Color, scale_value: float) -> StandardMaterial3D:
 	return m
 
 func prepare() -> void:
-	road_mat=tiled("asphalt",Color("#697279"),0.65)
+	road_mat=tiled("asphalt",ASPHALT_DRY,0.65)
+	road_mat.specular_mode=BaseMaterial3D.SPECULAR_DISABLED
+	road_mat.metallic_specular=0.0
 	stone_mat=tiled("paving",Color("#c7b9a4"),0.75)
 	grass_mat=tiled("grass",Color("#82936c"),0.55)
 	for color in [Color("#dcc8ac"),Color("#c5b29b"),Color("#c9cecb"),Color("#b9a69a"),Color("#d2d0bd")]:
@@ -94,6 +99,35 @@ func cube(parent: Node3D, pos: Vector3, size: Vector3, m: Material) -> MeshInsta
 		shape.size=size
 		mesh_cache[key]=shape
 	return mesh_node(parent,shape,pos,m)
+
+func road_paint(color: Color) -> StandardMaterial3D:
+	var key:=color.to_html()
+	if not paint_materials.has(key):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=color
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.roughness=1.0
+		m.specular_mode=BaseMaterial3D.SPECULAR_DISABLED
+		paint_materials[key]={"material":m,"base":color}
+	return paint_materials[key]["material"]
+
+func road_mark(root: Node3D,pos: Vector3,dims: Vector3,color: Color) -> MeshInstance3D:
+	# Raise paint above overlapping asphalt and avoid shadow/depth interference.
+	var corrected:=pos
+	corrected.y=maxf(0.118,pos.y)
+	var width:=dims
+	width.y=maxf(0.022,dims.y)
+	var node:=cube(root,corrected,width,road_paint(color))
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+func update_road_surface(daylight: float,wetness: float) -> void:
+	road_mat.albedo_color=ASPHALT_DRY.lerp(ASPHALT_WET,wetness)
+	road_mat.roughness=lerpf(0.96,0.78,wetness)
+	for record in paint_materials.values():
+		var base: Color=record["base"]
+		var m: StandardMaterial3D=record["material"]
+		m.albedo_color=base.lerp(Color("#aeb7bf") if base.r-base.b<0.1 else Color("#9c906f"),(1.0-daylight)*0.52)
 
 func oval(parent: Node3D, pos: Vector3, size: Vector3, m: Material) -> MeshInstance3D:
 	var key: String="sphere:%.3f:%.3f:%.3f"%[size.x,size.y,size.z]
@@ -305,10 +339,10 @@ func street_details(root: Node3D) -> void:
 				if axis==1:
 					pos=Vector3(i,0.075,side*6.7)
 				var size:=Vector3(0.11,0.02,9.0) if axis==0 else Vector3(9.0,0.02,0.11)
-				cube(root,pos,size,white)
+				road_mark(root,pos,size,Color("#e4e6e0"))
 				pos.x=-pos.x
 				pos.z=-pos.z
-				cube(root,pos,size,white)
+				road_mark(root,pos,size,Color("#e4e6e0"))
 
 # Batch stationary direct-child boxes in local 40 m cells. Keep moving
 # traffic and signal nodes separate. Retain material IDs and transforms.
@@ -338,6 +372,7 @@ func batch_static(root: Node3D) -> void:
 		combined.multimesh=mm
 		var first: MeshInstance3D=group[0]
 		combined.material_override=first.material_override
+		combined.cast_shadow=first.cast_shadow
 		combined.name="StaticCityBatch"
 		root.add_child(combined)
 		for i in range(group.size()):

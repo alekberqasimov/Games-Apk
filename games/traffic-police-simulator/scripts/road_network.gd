@@ -18,6 +18,7 @@ var edges: Array[Dictionary]=[]
 var outgoing: Dictionary={}
 var connectors: Dictionary={}
 var owners: Dictionary={}
+var parallel_lanes: Dictionary={}
 
 static func road_distance(v: float) -> float:
 	return absf(v-clampf(roundf(v/GRID),-2.0,2.0)*GRID)
@@ -70,6 +71,7 @@ func prepare() -> void:
 	outgoing.clear()
 	connectors.clear()
 	owners.clear()
+	parallel_lanes.clear()
 	# Preserve core node/edge indexes for saved assumptions and regression fixtures.
 	for z in range(-1,2):
 		for x in range(-1,2):
@@ -98,6 +100,9 @@ func prepare() -> void:
 		var e: Dictionary=edges[i]
 		if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z):
 			add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
+			var twin:=edges.size()-1
+			parallel_lanes[i]=twin
+			parallel_lanes[twin]=i
 	for e in edges:
 		for next_id in outgoing[e["to"]]:
 			var next: Dictionary=edges[int(next_id)]
@@ -105,6 +110,12 @@ func prepare() -> void:
 				continue
 			var key:=connector_key(int(e["id"]),int(next_id))
 			connectors[key]=make_connector(e,next)
+
+func parallel(edge_id: int) -> int:
+	return int(parallel_lanes.get(edge_id,-1))
+
+static func occupies(c: Dictionary,edge_id: int) -> bool:
+	return c["state"]!="impounded" and not bool(c["turning"]) and (int(c["edge"])==edge_id or int(c.get("change_to",-1))==edge_id)
 
 func connector_key(incoming: int, outgoing_id: int) -> int:
 	return incoming*1000+outgoing_id
@@ -183,7 +194,9 @@ func validate() -> int:
 	for e in edges:
 		if int(e["lane"])==1:
 			extra_lanes+=1
-	assert(extra_lanes==16)
+	assert(extra_lanes==16 and parallel_lanes.size()==32)
+	for id in parallel_lanes:
+		assert(parallel(parallel(int(id)))==int(id))
 	var checks:=2
 	for e in edges:
 		var options:=choices(int(e["id"]))

@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.12.0 candidate
+## 0.13.0 candidate
+Fixed white asphalt overwrite, glare and road paint depth/contrast. Three quality-profile comparison captures and wet High. Guarded mid-block NPC lane change, dual-lane occupancy, dynamic spacing, rush-hour speed, signal material caching. Existing enforcement preserved.
+
+## 0.12.0 verified artifact
 Expanded 5x5 connected city, 96 directed lanes including 16 additional lanes on two four-lane avenues, four distinct districts, 48 civilian vehicles, 34 pedestrians, shared bounds/minimap/connector geometry, native geometry and long-route tests, publication rebase retry.
 
 ## 0.11.0 verified artifact delivered
