@@ -19,3 +19,9 @@
 - CI build, unit tests, lint, v2 signature, CRC and ZIP parity passed; published artifacts at builds/v0.1.0.
 - Independent local download verified SHA-256 and Git blob hashes against publication commit c31e2214e3e2762d0a2deb57737f37d38228e1e1.
 - Owner phone UAT pending; test-only debug signature, no financial data or live ads.
+
+## FP-SEC-002 / FP-002A — 2026-12-14
+- Recorded owner-reported installation warning; UAT blocked pending diagnosis.
+- Enabled R8 release build configuration; changed default CI to compile/test/lint and validate unsigned release APK/AAB only, no publication.
+- Added pure Kotlin ledger domain and unit tests for per-currency accounting, transfers, validation and duplicate prevention. No storage or journal UI yet.
+- No new signed release; signing and actual Play testing pending.

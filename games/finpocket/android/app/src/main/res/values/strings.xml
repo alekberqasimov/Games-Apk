@@ -22,7 +22,7 @@
     <string name="dark_theme">Dark</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_preview">This preview saves only appearance preferences. No ads or notification access.</string>
-    <string name="version">Test candidate 0.1.0</string>
+    <string name="version">Test candidate 0.2.0</string>
     <string name="lang_az">Azərbaycanca</string>
     <string name="lang_en">English</string>
     <string name="lang_ru">Русский</string>

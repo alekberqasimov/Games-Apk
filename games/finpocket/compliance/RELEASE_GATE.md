@@ -9,3 +9,5 @@
 8. Record each gate PASS/FAIL/NOT RUN with evidence, time and build SHA. Any unresolved high-risk or failed gate blocks production. Google review is external; no approval guarantee.
 
 9. Mandatory security gate: map applicable MASVS/MASTG controls; review SEC-01..20, complete security test matrix, dependency and secret scans, independent penetration review for sensitive production functionality, and record residual risks. Block on critical/high exploitable findings, data leakage, unsafe permissions or failed signature. No absolute security claim.
+
+10. Distribution warning gate (FP-SEC-002): classify and resolve reported Play Protect/developer-verification warning before further direct public distribution; never bypass safeguards. Test-only CI output is not an approved release. Confirm owner-controlled signature and package, actual Google Play internal install and no unresolved harmful-app verdict; internal testing does not equal production approval.

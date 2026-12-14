@@ -1,0 +1,83 @@
+package com.finpocket.budget.domain
+
+import java.time.LocalDate
+import java.util.Currency
+
+enum class EntryKind { INCOME, EXPENSE, TRANSFER }
+data class Account(val id: String, val currency: String, val openingMinor: Long = 0) {
+    init {
+        require(id.isNotBlank() && id.length <= 128)
+        require(Currency.getInstance(currency).defaultFractionDigits >= 0)
+    }
+}
+data class Category(val id: String, val kind: EntryKind, val parentId: String? = null, val archived: Boolean = false) {
+    init { require(id.isNotBlank() && id.length <= 128); require(kind != EntryKind.TRANSFER); require(parentId != id) }
+}
+data class Entry(val id: String, val kind: EntryKind, val accountId: String, val amount: Money,
+                 val date: LocalDate, val categoryId: String? = null, val destinationId: String? = null) {
+    init { require(id.isNotBlank() && id.length <= 128); require(amount.minor > 0) }
+}
+data class PeriodTotals(val income: Money, val expenses: Money) {
+    val net: Money get() = income - expenses
+}
+
+/** Pure calculations only. Never persists real transactions. Cross-currency transfers are not yet supported. */
+class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<Entry>) {
+    private val accountById = accounts.associateBy { it.id }
+    private val categoryById = categories.associateBy { it.id }
+    private val records = entries.toList()
+    init {
+        require(accountById.size == accounts.size)
+        require(categoryById.size == categories.size)
+        require(records.map { it.id }.toSet().size == records.size)
+        categories.forEach { c ->
+            val seen = mutableSetOf(c.id)
+            var parent = c.parentId
+            while (parent != null) {
+                require(seen.add(parent))
+                val p = requireNotNull(categoryById[parent])
+                require(p.kind == c.kind)
+                parent = p.parentId
+            }
+        }
+        records.forEach { e ->
+            val a = requireNotNull(accountById[e.accountId])
+            require(e.amount.currency == a.currency)
+            when (e.kind) {
+                EntryKind.TRANSFER -> {
+                    require(e.categoryId == null && e.destinationId != e.accountId)
+                    val target = requireNotNull(accountById[e.destinationId])
+                    require(target.currency == a.currency)
+                }
+                else -> {
+                    require(e.destinationId == null)
+                    require(requireNotNull(categoryById[e.categoryId]).kind == e.kind)
+                    // Archived categories remain valid for historical records.
+                }
+            }
+        }
+    }
+    fun balance(accountId: String): Money {
+        val a = requireNotNull(accountById[accountId])
+        var value = Money(a.openingMinor, a.currency)
+        records.forEach { e ->
+            if (e.accountId == accountId) value = if (e.kind == EntryKind.INCOME) value + e.amount else value - e.amount
+            if (e.kind == EntryKind.TRANSFER && e.destinationId == accountId) value += e.amount
+        }
+        return value
+    }
+    fun totals(currency: String, start: LocalDate, endExclusive: LocalDate): PeriodTotals {
+        require(start < endExclusive)
+        require(Currency.getInstance(currency).defaultFractionDigits >= 0)
+        var income = Money(0, currency)
+        var expenses = Money(0, currency)
+        records.filter { it.amount.currency == currency && it.date >= start && it.date < endExclusive }.forEach {
+            when (it.kind) {
+                EntryKind.INCOME -> income += it.amount
+                EntryKind.EXPENSE -> expenses += it.amount
+                EntryKind.TRANSFER -> Unit
+            }
+        }
+        return PeriodTotals(income, expenses)
+    }
+}
