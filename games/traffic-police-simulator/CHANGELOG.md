@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.10.1 candidate
+## 0.11.0 candidate
+Five-second dispatch service and guarded siren priority; accelerated day/night, weather selection and persistence, rain/fog, headlight control, street lighting, wet-road arcade handling, conservative navigation/traffic speeds, native tests and three rendered previews.
+
+## 0.10.1 verified published
 Walkable station, interaction zones, uniform vest and rank marks, physical routed backup/tow, arrival-gated virtual transfer, regressions and previews.
 
 ## 0.10.0 verified published

@@ -1,3 +1,7 @@
 # Traffic Police Simulator — Godot 4.4.1
 
-v0.10.1 Station Operations candidate. Previous verified [v0.10.0 APK](builds/v0.10.0/Traffic_Police_Simulator_v0.10.0.apk) retained. Walk near the station marker and enter. Use the joystick to visit the office (career), dispatcher room (call history) or locker room (reflective vest). Exit at the entrance. Shoulder stripes reflect fictional career tier. During pursuits, request backup; a visible unit follows road routes while radio support remains. A correct collision/breakdown report calls a compact tow truck; actual nearby arrival and a short virtual transfer complete the job, or time out. Vehicles follow shared traffic guards and are not targets for citations. No physical winch or towing coupling, no full dispatch command simulation. CI and phone acceptance pending.
+v0.11.0 climate candidate. Previous verified [v0.10.1 APK](builds/v0.10.1/Traffic_Police_Simulator_v0.10.1.apk) retained. All earlier enforcement, driving controls, autopilot, career, garage, interior and response systems remain.
+
+Weather now cycles between clear, rain and fog. A full day takes 20 minutes. Use Погода to override automatic weather for testing; Фары while driving toggles auto/on/off. Wet road increases arcade stopping distance and reduces acceleration/turning response. NPC and navigation travel conservatively in adverse weather. Day/night lighting, street lamps, headlamp beam, rain streaks and fog render using mobile-compatible effects. All fictional, no actual forecast. CI and phone acceptance pending; temporary signing can require reinstall.
+
+Emergency siren autopilot supports guarded yielding-car pass and red-signal priority. Correct reports finish after five seconds regardless of physical tow delay.

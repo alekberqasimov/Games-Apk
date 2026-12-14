@@ -22,11 +22,25 @@ var indoors:=false
 var interior_pos:=Vector2.ZERO
 var response_visible:=false
 var response_pos:=Vector2.ZERO
+var rain_strength := 0.0
+var rain_phase := 0.0
+var rain_count := 48
 
 func map_point(world: Vector2) -> Vector2:
 	return map_rect.get_center()+world/200.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
 
+func _process(dt: float) -> void:
+	if rain_strength>0.0 and not indoors:
+		rain_phase=fposmod(rain_phase+dt*680.0,20000.0)
+		queue_redraw()
+
 func _draw() -> void:
+	if rain_strength>0.0 and not indoors:
+		var tint:=Color(0.74,0.85,0.93,rain_strength*0.32)
+		for i in range(rain_count):
+			var x:=fposmod(float(i*137)-rain_phase*0.16,maxf(1.0,size.x))
+			var y:=fposmod(float(i*263)+rain_phase,maxf(1.0,size.y))
+			draw_line(Vector2(x,y),Vector2(x-6.0,y+24.0+float(i%4)*5.0),tint,1.25,true)
 	if not driving or drive_mode==0:
 		draw_circle(joy_center,joy_radius+7.0,Color("#0d22364d"))
 		draw_circle(joy_center,joy_radius,Color("#d9e9f249"),false,2.0,true)

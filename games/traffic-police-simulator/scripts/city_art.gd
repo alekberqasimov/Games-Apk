@@ -221,7 +221,9 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 			hub.rotation.z=PI*0.5
 		var head:=cube(root,Vector3(side*0.61,0.79+tall*0.5,-2.04),Vector3(0.35,0.095,0.14),material(Color("#f9e7bf"),0.22,0.05,0.5))
 		head.rotation.y=side*0.23
-		cube(root,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
+		head.set_meta("weather_lamp","head")
+		var tail:=cube(root,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
+		tail.set_meta("weather_lamp","tail")
 		cube(root,Vector3(side*0.91,0.74+tall*0.5,0.18),Vector3(0.014,0.36,0.028),trim)
 		for z in [-0.21,0.98]:
 			cube(root,Vector3(side*0.918,0.88+tall*0.5,z),Vector3(0.035,0.045,0.17),chrome)
