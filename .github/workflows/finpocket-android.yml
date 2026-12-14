@@ -141,6 +141,7 @@ jobs:
             ${{ runner.temp }}/finpocket-emulator-device.log
             ${{ runner.temp }}/finpocket-runtime-errors.log
             ${{ runner.temp }}/finpocket-rc-smoke.log
+            ${{ runner.temp }}/finpocket-sdk-install*.log
             games/finpocket/android/app/build/reports/lint-results-userAcceptance.xml
           if-no-files-found: ignore
           retention-days: 14

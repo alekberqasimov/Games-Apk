@@ -6,7 +6,22 @@ test -c /dev/kvm
 sudo chown "$(id -u):$(id -g)" /dev/kvm
 SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
 IMAGE="system-images;android-35;google_apis;x86_64"
-"$SDK/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "$IMAGE"
+# Retry only a failed official SDK archive download before the emulator starts.
+# Keep the failure gate; never execute tests using a partially installed image.
+SDK_LOG="$RUNNER_TEMP/finpocket-sdk-install.log"
+for attempt in 1 2 3; do
+    if "$SDK/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "$IMAGE" 2>&1 | tee "$SDK_LOG"; then
+        break
+    fi
+    if [ "$attempt" -eq 3 ] || ! grep -Eiq 'Error on ZipFile|unknown archive|Connection reset|Read timed out|HTTP (429|502|503|504)|status code (429|502|503|504)|unexpected end of (file|stream)' "$SDK_LOG"; then
+        echo "SDK installation failed; refusing to start instrumentation."
+        exit 1
+    fi
+    cp "$SDK_LOG" "$RUNNER_TEMP/finpocket-sdk-install-attempt-$attempt.log"
+    sleep "$((attempt * 30))"
+done
+test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img"
+test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/package.xml"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 ADB="$ANDROID_HOME/platform-tools/adb"
 EMU="$ANDROID_HOME/emulator/emulator"
