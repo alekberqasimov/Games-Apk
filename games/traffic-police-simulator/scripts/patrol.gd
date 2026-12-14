@@ -298,7 +298,6 @@ func build_world() -> void:
 	world.background_mode=Environment.BG_SKY
 	world.sky=sky
 	world.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	world.reflected_light_source=Environment.REFLECTED_SOURCE_DISABLED
 	world.ambient_light_color=Color("#c9dbe8")
 	world.ambient_light_energy=0.83
 	env.environment = world
