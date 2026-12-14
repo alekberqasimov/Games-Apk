@@ -1,1 +1,29 @@
-<resources><string name="app_name">FinPocket</string><string name="foundation_status">İnkişaf mərhələsi — buraxılış deyil</string></resources>
+<resources>
+    <string name="app_name">FinPocket</string>
+    <string name="welcome">Maliyyəniz, planınız</string>
+    <string name="choose_language">Dili seçin</string>
+    <string name="preview_notice">Sınaq versiyası. Real maliyyə məlumatlarını daxil etməyin.</string>
+    <string name="start">Başla</string>
+    <string name="home">Ana səhifə</string>
+    <string name="journal">Jurnal</string>
+    <string name="goals">Məqsədlər</string>
+    <string name="analytics">Analitika</string>
+    <string name="settings">Ayarlar</string>
+    <string name="balance">Mövcud balans</string>
+    <string name="no_balance">Hələ hesab yoxdur</string>
+    <string name="budget">Büdcə</string>
+    <string name="budget_empty">Büdcə alətləri növbəti sınaq versiyasında əlavə olunacaq.</string>
+    <string name="journal_empty">Əməliyyatların daxil edilməsi hələ aktiv deyil.</string>
+    <string name="goals_empty">Yığım məqsədləri hələ aktiv deyil.</string>
+    <string name="analytics_empty">Analitika maliyyə jurnalı hazır olduqda görünəcək.</string>
+    <string name="theme">Görünüş</string>
+    <string name="system_theme">Sistem</string>
+    <string name="light_theme">İşıqlı</string>
+    <string name="dark_theme">Qaranlıq</string>
+    <string name="privacy">Məxfilik</string>
+    <string name="privacy_preview">Bu versiya yalnız görünüş ayarlarını saxlayır. Reklam və bildirişlərə giriş yoxdur.</string>
+    <string name="version">Sınaq namizədi 0.1.0</string>
+    <string name="lang_az">Azərbaycanca</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ru">Русский</string>
+</resources>

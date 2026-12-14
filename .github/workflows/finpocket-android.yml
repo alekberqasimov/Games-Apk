@@ -1,0 +1,99 @@
+name: FinPocket Android test candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'games/finpocket/android/**'
+      - '.github/workflows/finpocket-android.yml'
+permissions:
+  contents: read
+concurrency:
+  group: finpocket-android
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verified build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          SDK="$ANDROID_HOME"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+      - name: Compile, test and lint
+        working-directory: games/finpocket/android
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify test APK and archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp games/finpocket/android/app/build/outputs/apk/debug/app-debug.apk dist/FinPocket_v0.1.0_test.apk
+          cd dist
+          APK=FinPocket_v0.1.0_test.apk
+          ZIP=FinPocket_v0.1.0_test.zip
+          unzip -t "$APK" > crc.txt
+          unzip -Z1 "$APK" > entries.txt
+          grep -Fx AndroidManifest.xml entries.txt
+          grep -Fx classes.dex entries.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" | tee signature.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > manifest.txt
+          grep -F "package: name='com.finpocket.budget.test' versionCode='2' versionName='0.1.0'" manifest.txt
+          grep -F "targetSdkVersion:'36'" manifest.txt
+          if grep -E "uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" manifest.txt; then exit 1; fi
+          zip -q "$ZIP" "$APK"
+          unzip -t "$ZIP"
+          unzip -p "$ZIP" "$APK" | cmp - "$APK"
+          sha256sum "$APK" "$ZIP" > SHA256SUMS.txt
+          printf 'Test-only debug signature; no financial data. Future test build may require uninstall. Not Play production.\n' > SIGNING.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FinPocket-v0.1.0-test
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: FinPocket-v0.1.0-test
+          path: dist
+      - name: Publish verified test files without replacing any release
+        shell: bash
+        run: |
+          set -euo pipefail
+          T=games/finpocket/builds/v0.1.0
+          test ! -e "$T/FinPocket_v0.1.0_test.apk"
+          (cd dist && sha256sum -c SHA256SUMS.txt && unzip -p FinPocket_v0.1.0_test.zip FinPocket_v0.1.0_test.apk | cmp - FinPocket_v0.1.0_test.apk)
+          mkdir -p "$T"
+          cp dist/* "$T/"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f "$T/"
+          git commit -m 'Publish verified FinPocket 0.1.0 test artifacts'
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in FinPocket_v0.1.0_test.apk FinPocket_v0.1.0_test.zip; do
+            git show "origin/main:$T/$FILE" | cmp - "$T/$FILE"
+          done

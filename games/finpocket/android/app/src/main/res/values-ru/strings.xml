@@ -1,1 +1,29 @@
-<resources><string name="app_name">FinPocket</string><string name="foundation_status">Основа разработки — не релиз</string></resources>
+<resources>
+    <string name="app_name">FinPocket</string>
+    <string name="welcome">Ваши финансы, ваш план</string>
+    <string name="choose_language">Выберите язык</string>
+    <string name="preview_notice">Тестовая версия. Не вводите реальные финансовые данные.</string>
+    <string name="start">Начать</string>
+    <string name="home">Главная</string>
+    <string name="journal">Журнал</string>
+    <string name="goals">Цели</string>
+    <string name="analytics">Аналитика</string>
+    <string name="settings">Настройки</string>
+    <string name="balance">Доступный баланс</string>
+    <string name="no_balance">Счетов пока нет</string>
+    <string name="budget">Бюджет</string>
+    <string name="budget_empty">Бюджет появится в следующей тестовой версии.</string>
+    <string name="journal_empty">Добавление операций пока недоступно.</string>
+    <string name="goals_empty">Копилки пока недоступны.</string>
+    <string name="analytics_empty">Аналитика появится после реализации журнала.</string>
+    <string name="theme">Оформление</string>
+    <string name="system_theme">Системная</string>
+    <string name="light_theme">Светлая</string>
+    <string name="dark_theme">Тёмная</string>
+    <string name="privacy">Конфиденциальность</string>
+    <string name="privacy_preview">Эта версия хранит только настройки оформления. Нет рекламы и доступа к уведомлениям.</string>
+    <string name="version">Тестовый кандидат 0.1.0</string>
+    <string name="lang_az">Azərbaycanca</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ru">Русский</string>
+</resources>

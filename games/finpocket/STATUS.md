@@ -1,6 +1,4 @@
-# Checkpoint — FP-000
+# Checkpoint — FP-001A
 Date: 2026-12-14
-Stage: foundation / requirements baseline approved. Implementation: initial Kotlin domain calculation source and Android build scaffold only; not compiled or device-tested. No APK/AAB/ZIP delivered. No AdMob SDK or notification listener activated. No production policy approval. No live Play access.
-Environment blocker: local Android SDK and Gradle unavailable. Next: FP-001 configure reproducible Android build (JDK17, SDK36, pinned toolchain), verify dependencies and build; implement localized Compose navigation and onboarding. Then Room ledger and custom fields. Run tests; capture actual build and signer checks; never label source as APK. See ROADMAP and compliance gates.
-
-FP-SEC-001: Security requirements and test matrix added; Android manifest cleartext explicitly denied. No security tests, dependency scans, encryption or signing verified yet. FP-001 remains next.
+FP-000 and FP-SEC-001 committed. FP-001A: implemented Compose preview navigation, first-run language choice, persistent language/theme preferences, AZ/EN/RU translations, debug package separation and separate CI build definition. No financial record storage, AdMob, capture or network permission. All UI data explicitly empty or prototype status; do not enter real financial data.
+Local environment: Java 21 and Kotlin CLI present; Android SDK, Gradle, apksigner absent; DNS resolution for official tool downloads failed. CI configured but not yet confirmed. Build, Android Lint, unit tests and device UAT NOT RUN at this checkpoint. No verified APK/ZIP delivered. Next: inspect GitHub Actions run for this commit, resolve failures, verify artifacts and send actual APK/ZIP; owner tests navigation and locale persistence. Only then continue FP-002 encrypted ledger. Production security and Play gates remain open.

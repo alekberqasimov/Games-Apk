@@ -1,2 +1,2 @@
-# Android scaffold
-Uncompiled foundation; JDK17, Android SDK 36 and Gradle compatible with pinned AGP needed. Source skeleton intentionally does not request notification access or initialize ads. FP-001 must validate dependencies, add reproducible wrapper/CI and run assembleDebug/test. Package candidate com.finpocket.budget. Do not publish scaffold.
+# FinPocket Android candidate 0.1.0
+Native Kotlin / Compose. JDK17, API36, AGP8.13.2, Gradle8.13. CI downloads official Gradle distribution and checks SHA-256 against https://gradle.org/release-checksums/ before execution; wrapper JAR/scripts are not yet committed. Test app ID com.finpocket.budget.test, versionCode 2. Debug key is temporary per runner; uninstall may be needed for next test, no real data allowed. No network, ads or capture. Local compile unavailable; see STATUS and CI. Run official Gradle 8.13 with :app:testDebugUnitTest :app:lintDebug :app:assembleDebug. Do not treat source as verified release.
