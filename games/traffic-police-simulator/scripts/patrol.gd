@@ -3444,7 +3444,9 @@ func spawn_response(role: String,target_index: int) -> bool:
 			var pose:=roads.edge_pose(eid,progress)
 			var pos: Vector3=pose["position"]
 			var d:=pos.distance_to(target_body.position)
-			if d<14.0 or pos.distance_to(officer.position)<13.0 or pos.distance_to(patrol_car.position)<12.0:
+			# Spawn beyond the arrival radius; a visible unit must actually approach the scene.
+			var min_distance: float=24.0 if role=="backup" else 14.0
+			if d<min_distance or pos.distance_to(officer.position)<13.0 or pos.distance_to(patrol_car.position)<12.0:
 				continue
 			var safe:=true
 			for c in cars:
