@@ -36,17 +36,39 @@ func road_clear(pos: Vector3, angle: float) -> bool:
 				return false
 	return true
 
-func overlaps(pos: Vector3, angle: float, other: Node3D) -> bool:
+func overlap_depth(pos: Vector3, angle: float, other: Node3D) -> float:
 	var delta:=Vector2(other.position.x-pos.x,other.position.z-pos.z)
 	if delta.length_squared()>=36.0:
-		return false
+		return 0.0
 	var own:=axes(angle)
 	var theirs:=axes(other.rotation.y)
 	var all_axes: Array[Vector2]=[own[0],own[1],theirs[0],theirs[1]]
+	var depth:=INF
 	for axis in all_axes:
 		var a:=absf(axis.dot(own[0]))*HALF_WIDTH+absf(axis.dot(own[1]))*HALF_LENGTH
 		var b:=absf(axis.dot(theirs[0]))*1.10+absf(axis.dot(theirs[1]))*2.25
-		if absf(delta.dot(axis))>=a+b+0.08:
+		var penetration:=a+b+0.08-absf(delta.dot(axis))
+		if penetration<=0.0:
+			return 0.0
+		depth=minf(depth,penetration)
+	return depth
+
+func overlaps(pos: Vector3, angle: float, other: Node3D) -> bool:
+	return overlap_depth(pos,angle,other)>0.0
+
+func move_clear(pos: Vector3,angle: float,obstacles: Array[Node3D],pedestrians: Array[Node3D],recover: bool) -> bool:
+	if not road_clear(pos,angle):
+		return false
+	for other in obstacles:
+		if not is_instance_valid(other) or other==self:
+			continue
+		var depth:=overlap_depth(pos,angle,other)
+		if depth>0.0:
+			# Only reverse out of an existing overlap; never enter a new one.
+			if not recover or depth>=overlap_depth(position,rotation.y,other)-0.00001:
+				return false
+	for person in pedestrians:
+		if is_instance_valid(person) and pos.distance_squared_to(person.position)<10.0 and footprint_hits_point(pos,angle,person.position):
 			return false
 	return true
 
@@ -76,17 +98,15 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit*lerpf(0.78,1.0,traction))*sub,-PI,PI)
 		var forward:=Vector3(-sin(angle),0,-cos(angle))
 		var pos:=position+forward*speed*sub
-		var clear:=road_clear(pos,angle)
-		if clear:
-			for other in obstacles:
-				if is_instance_valid(other) and overlaps(pos,angle,other):
-					clear=false
-					break
-		if clear:
-			for person in pedestrians:
-				if is_instance_valid(person) and pos.distance_squared_to(person.position)<10.0 and footprint_hits_point(pos,angle,person.position):
-					clear=false
-					break
+		var recover:=throttle<-0.06 and speed<0.0 and not brake
+		var clear:=move_clear(pos,angle,obstacles,pedestrians,recover)
+		if not clear and recover and absf(steering)>0.01:
+			# A blocked turning arc may still have a clear straight retreat.
+			var straight:=position+Vector3(-sin(rotation.y),0,-cos(rotation.y))*speed*sub
+			if move_clear(straight,rotation.y,obstacles,pedestrians,true):
+				pos=straight
+				angle=rotation.y
+				clear=true
 		if not clear:
 			speed=0.0
 			collided=true

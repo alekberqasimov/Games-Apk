@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.2 candidate
+Reverse contact recovery, beacon priority expansion and redesigned field tablet with evidence filtering and selectable confirmed charges. Owner confirmed v0.13.1 stable. Native CI and phone acceptance pending.
+
 ## 0.13.1 candidate
 Performance/stability: live lane/cell broad phase, exact collision fallback, pedestrian prefilter, route caching, immutable vehicle-part batching, distant detail LOD, lighter shadows/sky and Android rendering scale. Preserve road contrast, 48 cars, and full prior gameplay. Measured native work-count gates and diagnostics.
 
