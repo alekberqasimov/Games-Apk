@@ -39,6 +39,18 @@ android {
         buildConfigField("boolean","PERSISTENT_PREVIEW","true")
         buildConfigField("boolean","END_USER_UI","true")
     }
+    // Owner-approved one-off development APK, separate from the owner-signed UAT.
+    buildTypes.create("quickTest") {
+        initWith(buildTypes.getByName("debug"))
+        applicationIdSuffix = ".devtest"
+        versionNameSuffix = "-devtest"
+        isDebuggable = true
+        signingConfig = signingConfigs.getByName("debug")
+        matchingFallbacks += listOf("debug")
+        buildConfigField("boolean","PERSISTENT_PREVIEW","true")
+        buildConfigField("boolean","END_USER_UI","true")
+    }
+    sourceSets.getByName("quickTest").res.srcDir("src/endUser/res")
     sourceSets.getByName("release").res.srcDir("src/endUser/res")
     sourceSets.getByName("userAcceptance").res.srcDir("src/endUser/res")
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
