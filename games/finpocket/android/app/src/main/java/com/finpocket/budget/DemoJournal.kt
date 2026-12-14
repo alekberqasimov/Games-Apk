@@ -17,19 +17,19 @@ import java.time.YearMonth
 import java.util.Currency
 import java.util.UUID
 
-@Composable private fun DemoBook.accountLabel(id: String): String = accountNames[id] ?: when(id) {
+@Composable internal fun DemoBook.accountLabel(id: String): String = accountNames[id] ?: when(id) {
     "cash" -> stringResource(R.string.demo_cash)
     "card" -> stringResource(R.string.demo_card)
     "usd" -> stringResource(R.string.demo_usd)
     else -> id
 }
-@Composable private fun DemoBook.categoryLabel(id: String): String = categoryNames[id] ?: when(id) {
+@Composable internal fun DemoBook.categoryLabel(id: String): String = categoryNames[id] ?: when(id) {
     "salary" -> stringResource(R.string.demo_salary)
     "food" -> stringResource(R.string.demo_food)
     "other" -> stringResource(R.string.demo_other)
     else -> id
 }
-@Composable private fun kindLabel(kind: EntryKind): String = stringResource(when(kind) {
+@Composable internal fun kindLabel(kind: EntryKind): String = stringResource(when(kind) {
     EntryKind.INCOME -> R.string.demo_income
     EntryKind.EXPENSE -> R.string.demo_expense
     EntryKind.TRANSFER -> R.string.demo_transfer
@@ -47,7 +47,7 @@ import java.util.UUID
     AuditAction.DELETE -> R.string.audit_delete
 })
 private fun decimal(m: Money): String = BigDecimal.valueOf(m.minor, Currency.getInstance(m.currency).defaultFractionDigits).toPlainString()
-private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
+internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
 
 @Composable internal fun DemoOverview(book: DemoBook, openJournal: () -> Unit) {
     val period = YearMonth.now()
@@ -69,9 +69,10 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable internal fun DemoJournal(book: DemoBook, update: (DemoBook) -> Unit) {
+@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, update: (DemoBook) -> Unit) {
     var section by remember { mutableIntStateOf(0) }
-    var editor by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf(initialKind != null) }
+    var draftKind by remember { mutableStateOf(initialKind ?: EntryKind.EXPENSE) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var error by remember { mutableStateOf(false) }
     fun change(block: () -> DemoBook) {
@@ -86,9 +87,9 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     if (error) Text(stringResource(R.string.demo_invalid), color = MaterialTheme.colorScheme.error)
     when(section) {
         0 -> {
-            Button(onClick = { editing = null; editor = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_add_entry)) }
+            Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE; editor = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_add_entry)) }
             if(editor) key(editing?.id ?: "new") {
-                EntryEditor(book,editing,onCancel={editor=false},onSave={ e, fields ->
+                EntryEditor(book,editing,draftKind,onCancel={editor=false},onSave={ e, fields ->
                     change { book.putEntry(e,fields).also { editor=false } }
                 })
             }
@@ -211,8 +212,8 @@ private fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable private fun EntryEditor(book: DemoBook, editing: Entry?, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
-    var kind by remember { mutableStateOf(editing?.kind ?: EntryKind.EXPENSE) }
+@Composable private fun EntryEditor(book: DemoBook, editing: Entry?, defaultKind: EntryKind, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
+    var kind by remember { mutableStateOf(editing?.kind ?: defaultKind) }
     var account by remember { mutableStateOf(editing?.accountId ?: book.accounts.first().id) }
     var category by remember { mutableStateOf(editing?.categoryId.orEmpty()) }
     var dest by remember { mutableStateOf(editing?.destinationId.orEmpty()) }

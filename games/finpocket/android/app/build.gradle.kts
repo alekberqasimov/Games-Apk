@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.finpocket.budget"
     compileSdk = 36
-    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 5; versionName = "0.2.2" }
+    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 6; versionName = "0.2.3" }
     buildTypes {
         debug { applicationIdSuffix = ".test" }
         release {

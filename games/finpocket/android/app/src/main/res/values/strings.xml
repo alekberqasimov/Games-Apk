@@ -22,7 +22,7 @@
     <string name="dark_theme">Dark</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_preview">This preview stores appearance preferences only. Test entries stay in memory. No ads or notification access.</string>
-    <string name="version">Test candidate 0.2.2</string>
+    <string name="version">Test candidate 0.2.3</string>
     <string name="lang_az">Azərbaycanca</string>
     <string name="lang_en">English</string>
     <string name="lang_ru">Русский</string>
@@ -76,4 +76,10 @@
     <string name="audit_before">Before: %1$s</string>
     <string name="audit_after">After: %1$s</string>
     <string name="audit_fields_changed">Custom field values changed</string>
+    <string name="preview_badge">PREVIEW</string>
+    <string name="dashboard_count">Transactions</string>
+    <string name="dashboard_net">Net for month</string>
+    <string name="dashboard_recent">Recent activity</string>
+    <string name="dashboard_all">All</string>
+    <string name="dashboard_sample">Load sample data</string>
 </resources>

@@ -1,4 +1,4 @@
-name: FinPocket 0.2.2 synthetic phone preview
+name: FinPocket 0.2.3 synthetic phone preview
 on:
   workflow_dispatch:
   push:
@@ -61,12 +61,12 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist
           "$TOOLS/aapt" dump badging "$INPUT" > dist/manifest.txt
-          grep -F "package: name='com.finpocket.budget.test' versionCode='5' versionName='0.2.2'" dist/manifest.txt
+          grep -F "package: name='com.finpocket.budget.test' versionCode='6' versionName='0.2.3'" dist/manifest.txt
           grep -F "targetSdkVersion:'36'" dist/manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" dist/manifest.txt; then exit 1; fi
           "$TOOLS/zipalign" -P 16 -f 4 "$INPUT" "$RUNNER_TEMP/aligned.apk"
-          APK=FinPocket_v0.2.2_preview.apk
-          ZIP=FinPocket_v0.2.2_preview.zip
+          APK=FinPocket_v0.2.3_preview.apk
+          ZIP=FinPocket_v0.2.3_preview.zip
           "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias finpocket-preview --ks-pass env:TEST_PASSWORD --key-pass env:TEST_PASSWORD --out "dist/$APK" "$RUNNER_TEMP/aligned.apk"
           unset TEST_PASSWORD
           cd dist
@@ -88,7 +88,7 @@ jobs:
           printf 'Synthetic test only. Temporary signer. Not Play verified. Do not bypass protection or enter real data.\n' > SIGNING.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-v0.2.2-preview
+          name: FinPocket-v0.2.3-preview
           path: dist/
           if-no-files-found: error
           retention-days: 14
