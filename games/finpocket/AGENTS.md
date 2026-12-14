@@ -10,3 +10,5 @@ FP-SEC-002: owner reported installation safety/license warning. Do not bypass An
 Owner delivery preference D15: each verified, installable test APK is delivered in chat with a direct immutable GitHub raw URL to the exact published APK (and ZIP); source or Actions status links must be labeled as such. Never provide a link to a nonexistent or unsigned APK. FP-SEC-002 remains in effect.
 
 FP-SIGN-001: prefer owner-managed persistent test key and manual phone-test workflow with warning triage and protected environment approval. No debug fallback, no unverified install link. See security/PHONE_TEST_SETUP.md.
+
+FP-SIGN-002: owner-requested one-off synthetic development test may be attached in chat from a verified CI artifact after compile/test/lint/signature/hash checks, with temporary signer and prior warning clearly disclosed. No public production release or Play Protect bypass; durable owner test signing remains required for subsequent data-bearing builds.

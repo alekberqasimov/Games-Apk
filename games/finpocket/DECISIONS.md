@@ -23,3 +23,5 @@ D14: Owner approved continuing development/testing while installation warning an
 D15: Owner requests direct GitHub APK download links in the current chat whenever a test release is needed. Use verified, versioned, commit-pinned artifacts, include ZIP and checksums; do not misrepresent build links as downloads. Continue the existing roadmap and retain security gates.
 
 D16: After CI-R1 success, split FP-002C into A (typed fields, in-memory audit, account management) and B (encrypted Room integration and device validation) to avoid enabling persistent sensitive data before dependency/security verification. Existing direct APK delivery gate remains unchanged.
+
+D17: Owner explicitly requests fast phone testing with a downloadable APK like 0.1.0 before further changes. Allow a one-off synthetic development artifact with a temporary non-debuggable test signing certificate, isolated test package, CI verification and explicit warning disclosure. No production/public release, no security bypass, no sensitive data. This does not close FP-SEC-002 or replace persistent signing. Do not instruct installation if Play Protect blocks as harmful.

@@ -1,0 +1,104 @@
+name: FinPocket 0.2.2 synthetic phone preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/finpocket-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: finpocket-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verified Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: finpocket-gradle-8.13-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
+          restore-keys: |
+            finpocket-gradle-8.13-${{ runner.os }}-
+      - name: Compile and test isolated preview
+        working-directory: games/finpocket/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintPhoneTest :app:assemblePhoneTest 2>&1 | tee "$RUNNER_TEMP/preview.log"; then exit 0; fi
+            if ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/preview.log" || [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep "$((attempt * 90))"
+          done
+          exit 1
+      - name: Sign one-off test APK and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/finpocket-preview.jks"
+          trap 'rm -f "$KS"' EXIT
+          export TEST_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KS" -alias finpocket-preview -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=FinPocket Synthetic Test, O=Development' -storepass:env TEST_PASSWORD -keypass:env TEST_PASSWORD
+          mapfile -t candidates < <(find games/finpocket/android/app/build/outputs/apk/phoneTest -name '*-unsigned.apk' -type f)
+          test "${#candidates[@]}" -eq 1
+          INPUT="${candidates[0]}"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p dist
+          "$TOOLS/aapt" dump badging "$INPUT" > dist/manifest.txt
+          grep -F "package: name='com.finpocket.budget.test' versionCode='5' versionName='0.2.2'" dist/manifest.txt
+          grep -F "targetSdkVersion:'36'" dist/manifest.txt
+          if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" dist/manifest.txt; then exit 1; fi
+          "$TOOLS/zipalign" -P 16 -f 4 "$INPUT" "$RUNNER_TEMP/aligned.apk"
+          APK=FinPocket_v0.2.2_preview.apk
+          ZIP=FinPocket_v0.2.2_preview.zip
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias finpocket-preview --ks-pass env:TEST_PASSWORD --key-pass env:TEST_PASSWORD --out "dist/$APK" "$RUNNER_TEMP/aligned.apk"
+          unset TEST_PASSWORD
+          cd dist
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee signature.txt
+          grep -Fx 'Number of signers: 1' signature.txt
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' signature.txt
+          "$TOOLS/zipalign" -c -P 16 -v 4 "$APK" > alignment.txt
+          "$TOOLS/aapt" dump badging "$APK" > signed-manifest.txt
+          cmp manifest.txt signed-manifest.txt
+          unzip -t "$APK" > crc.txt
+          unzip -Z1 "$APK" > entries.txt
+          grep -Fx AndroidManifest.xml entries.txt
+          grep -Fx classes.dex entries.txt
+          zip -q "$ZIP" "$APK"
+          unzip -t "$ZIP"
+          unzip -p "$ZIP" "$APK" | cmp - "$APK"
+          sha256sum "$APK" "$ZIP" > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
+          printf 'Synthetic test only. Temporary signer. Not Play verified. Do not bypass protection or enter real data.\n' > SIGNING.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FinPocket-v0.2.2-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FinPocket-preview-diagnostics
+          path: |
+            ${{ runner.temp }}/preview.log
+            games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7

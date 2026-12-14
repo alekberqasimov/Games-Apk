@@ -48,3 +48,7 @@
 ## FP-SIGN-001 — 2026-12-14
 - Added manual protected non-debuggable phone-test build/signing path with pinned certificate fingerprint and verified versioned publication; no debug fallback.
 - Added owner setup instructions. Installation warning triage, signing environment configuration and CI execution still pending; no APK delivered.
+
+## FP-SIGN-002 — 2026-12-14
+- Confirmed corrected 0.2.2 unsigned validation succeeded in run 49262511320.
+- Added one-off synthetic phone-test artifact workflow with ephemeral test signing, verified non-debuggable package, APK/ZIP parity and checksums. No production release; new test artifact pending.
