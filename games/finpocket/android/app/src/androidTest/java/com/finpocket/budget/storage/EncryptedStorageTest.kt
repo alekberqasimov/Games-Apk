@@ -46,6 +46,24 @@ class EncryptedStorageTest {
             assertEquals("DELETE",store.audit().last().action)
         }
     }
+    @Test fun failedSeedRollsBackAccountAndPreservesExistingData() {
+        val date=LocalDate.of(2026,12,14)
+        EncryptedLedgerStore.open(context).use { store ->
+            store.seed(Account("wallet","AZN"),Category("salary",EntryKind.INCOME))
+            store.put(Entry("original",EntryKind.INCOME,"wallet",Money(25000,"AZN"),date,"salary"))
+            // The account insert occurs before the duplicate category insert.
+            assertTrue(runCatching {
+                store.seed(Account("rollback","AZN"),Category("salary",EntryKind.INCOME))
+            }.isFailure)
+            assertTrue(runCatching { store.balance("rollback") }.isFailure)
+            assertEquals(25000L,store.balance("wallet").minor)
+            assertEquals(1,store.audit().size)
+        }
+        EncryptedLedgerStore.open(context).use { store ->
+            assertTrue(runCatching { store.balance("rollback") }.isFailure)
+            assertEquals(25000L,store.balance("wallet").minor)
+        }
+    }
     @Test fun repeatedCloseDoesNotReleaseNewStore() {
         val first=EncryptedLedgerStore.open(context)
         first.close()

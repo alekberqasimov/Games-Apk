@@ -76,3 +76,7 @@
 ## D20 — requirements traceability checkpoint
 - Mapped FR-001..024 and NFR-001..019 to actual scope, roadmap and acceptance gates; added detailed storage/budget/goals/calendar sequence and owner reporting rule.
 - R1 validation still running at inspection. Documentation/reporting update only; no new APK or functionality claim.
+
+## FP-002C-B1-R2 / 0.2.4
+- Verified R1 source compile, 22 unit tests, lint (0 errors, 19 warnings, 1 hint), unsigned APK/AAB and zipalign; emulator stopped before tests because adb was not on PATH.
+- Fixed emulator SDK tool path and added 64-bit ELF LOAD alignment gate for APK and AAB with five self-tests; added rollback regression for storage mutation. R2 CI not yet verified; no installable APK.

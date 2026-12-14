@@ -79,6 +79,8 @@ jobs:
           unzip -Z1 "$APK" > validation/entries.txt
           grep -Fx classes.dex validation/entries.txt
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK" > validation/zipalign.txt
+          python3 games/finpocket/android/ci/test_native_alignment.py
+          python3 games/finpocket/android/ci/verify_native_alignment.py "$APK" "$AAB" > validation/elf-16kb.txt
           sha256sum "$APK" "$AAB" > validation/UNSIGNED_SHA256.txt
           printf 'Unsigned validation only. Do not distribute or install. Owner signing and Play verification pending.\n' > validation/STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -97,20 +99,26 @@ jobs:
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           IMAGE="system-images;android-35;google_apis;x86_64"
           "$SDK/sdkmanager" "platform-tools" "emulator" "$IMAGE"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          test -x "$ADB"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          "$ADB" version
+          "$ADB" start-server
           echo no | "$SDK/avdmanager" create avd -n finpocket_ci -k "$IMAGE" --force
           "$ANDROID_HOME/emulator/emulator" -avd finpocket_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/finpocket-emulator.log" 2>&1 &
           EMU_PID=$!
-          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$EMU_PID" 2>/dev/null || true' EXIT
-          timeout 300 adb wait-for-device
+          trap '"$ADB" emu kill >/dev/null 2>&1 || true; kill "$EMU_PID" 2>/dev/null || true' EXIT
+          timeout 300 "$ADB" wait-for-device
           for i in $(seq 1 90); do
-            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            if [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
             sleep 5
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-          adb shell input keyevent 82
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          test "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          "$ADB" shell input keyevent 82
+          "$ADB" shell settings put global window_animation_scale 0
+          "$ADB" shell settings put global transition_animation_scale 0
+          "$ADB" shell settings put global animator_duration_scale 0
           gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/finpocket-instrumentation.log"
       - name: Upload build diagnostics
         if: always()
