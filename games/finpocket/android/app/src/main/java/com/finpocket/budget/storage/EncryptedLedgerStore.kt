@@ -645,7 +645,7 @@ internal class EncryptedLedgerStore private constructor(
                     check(cursor.moveToFirst() && !cursor.getString(0).isNullOrBlank()) { "Encrypted engine unavailable" }
                 }
                 active=true
-                return EncryptedLedgerStore(database,passphrase,com.finpocket.budget.BuildConfig.DEBUG && !com.finpocket.budget.BuildConfig.END_USER_UI && context.packageName=="com.finpocket.budget.test")
+                return EncryptedLedgerStore(database,passphrase,com.finpocket.budget.BuildConfig.DEBUG && context.packageName in setOf("com.finpocket.budget.test","com.finpocket.budget.devtest"))
             } catch(e:Exception) {
                 try { opened?.close() } finally { passphrase.fill(0) }
                 throw e

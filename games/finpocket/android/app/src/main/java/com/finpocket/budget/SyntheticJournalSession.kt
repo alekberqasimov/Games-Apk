@@ -276,6 +276,39 @@ internal object SyntheticJournalSession {
         }
     }
 
+    /** Explicit fictional-data lab, serialized with all finance operations.
+     * No Android notification access or real capture authority. Never exposed in release/UAT.
+     */
+    fun captureLab(context:Context,command:CaptureLabCommand,onResult:(CaptureLabResult)->Unit){
+        assertUi(context)
+        check(captureLabAvailable(context.packageName))
+        require(!journalWriteInFlight && state is State.Ready)
+        val before=(state as State.Ready).calendar
+        val ticket=epoch.capture()
+        val app=context.applicationContext
+        journalWriteInFlight=true
+        worker.execute{
+            val result=try{
+                check(epoch.isCurrent(ticket))
+                EncryptedLedgerStore.open(app).use{store->
+                    check(epoch.isCurrent(ticket))
+                    val status=executeCaptureLab(store,before,command)
+                    CaptureLabResult(store.loadCalendar(),store.captureFixtureState(),store.captureFixtureRules(),status)
+                }
+            }catch(_:Exception){null}catch(_:LinkageError){null}
+            // Reload on uncertainty; never repeat a command automatically.
+            val reloaded=if(result==null&&epoch.isCurrent(ticket))try{
+                EncryptedLedgerStore.open(app).use{it.loadCalendar()}
+            }catch(_:Exception){null}catch(_:LinkageError){null}else result?.calendar
+            handler.post{
+                val current=epoch.isCurrent(ticket)
+                state=if(!current)State.Idle else if(reloaded!=null)State.Ready(reloaded)else State.Failed
+                journalWriteInFlight=false
+                if(current)onResult(result?:CaptureLabResult(reloaded,null,emptyList(),CaptureLabStatus.ERROR))
+            }
+        }
+    }
+
     /** Only instrumentation uses this to discard the process-local snapshot; DB stays untouched. */
     internal fun forgetSnapshotForInstrumentation(context:Context) {
         assertUi(context)

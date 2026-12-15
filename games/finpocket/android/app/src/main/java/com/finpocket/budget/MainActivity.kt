@@ -281,6 +281,10 @@ class MainActivity : ComponentActivity() {
                                         }else dataTransferSelection.clear()
                                     }
                                     if(persistent){LocalReminderSettings(reminderController);ResetSettings(resetController)}
+                                    if(persistent&&captureLabAvailable(packageName))CaptureLabPanel(currentFinance,SyntheticJournalSession.journalWriteInFlight){command,complete->
+                                        require(deviceLock.state.canAccess)
+                                        SyntheticJournalSession.captureLab(applicationContext,command,complete)
+                                    }
                                     InterfaceModeSettings(layout) { next ->
                                         // This tiny, infrequent preference write must be durable before
                                         // showing the new layout as selected (including abrupt process stop).
