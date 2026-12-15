@@ -42,6 +42,10 @@ internal fun CalendarSnapshot.applyPreview(command:CalendarCommand,now:Instant=I
             require(payments.any{it.id==command.id})
             copy(payments=payments.map{if(it.id==command.id)it.copy(enabled=command.enabled) else it})
         }
+        is CalendarCommand.ReviseSubscription -> {
+            val (old,next)=subscriptionRevision(command,now)
+            copy(payments=(payments.map{if(it.id==old.id)old else it}+next).sortedBy{it.id})
+        }
         is CalendarCommand.Post -> {
             val review=target(command.id,command.date,now)
             val occ=review.occurrence

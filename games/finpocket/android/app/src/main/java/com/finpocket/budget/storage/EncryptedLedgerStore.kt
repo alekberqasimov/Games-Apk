@@ -406,7 +406,7 @@ internal class EncryptedLedgerStore private constructor(
     fun executeCalendar(expected:CalendarSnapshot,command:CalendarCommand,now:Instant=Instant.now()):CalendarSnapshot=tx {
         val current=readCalendar()
         require(current==expected) { "Stale calendar snapshot; reload required" }
-        current.applyPreview(command,now) // Same validation as the isolated memory preview; no write yet.
+        val preview=current.applyPreview(command,now) // Validate before writing.
         val dao=db.scheduleDao()
         fun record(id:String,date:LocalDate,decision:ScheduleDecision,entryId:String?) {
             dao.insertResolution(StoredResolution.from(ScheduleResolution(id,date,decision,entryId,now.toEpochMilli())))
@@ -417,6 +417,11 @@ internal class EncryptedLedgerStore private constructor(
                 dao.insertPayment(StoredPayment.from(command.payment))
             }
             is CalendarCommand.Enable -> check(dao.enable(command.id,command.enabled)==1)
+            is CalendarCommand.ReviseSubscription -> {
+                val (old,next)=current.subscriptionRevision(command,now)
+                check(dao.endAt(old.id,requireNotNull(old.endInclusive).toEpochDay())==1)
+                dao.insertPayment(StoredPayment.from(next))
+            }
             is CalendarCommand.Post -> {
                 val review=current.target(command.id,command.date,now)
                 val occurrence=review.occurrence
@@ -441,7 +446,8 @@ internal class EncryptedLedgerStore private constructor(
         }
         val actual=readCalendar()
         if(command !is CalendarCommand.Post) check(actual.finance==current.finance)
-        else {
+        if(command is CalendarCommand.ReviseSubscription) check(actual==preview)
+        if(command is CalendarCommand.Post) {
             check(actual.finance.journal.entries.size==current.finance.journal.entries.size+1)
             check(actual.finance.journal.audit.size==current.finance.journal.audit.size+1)
             check(actual.finance.planner==current.finance.planner && actual.finance.walletLinks==current.finance.walletLinks &&

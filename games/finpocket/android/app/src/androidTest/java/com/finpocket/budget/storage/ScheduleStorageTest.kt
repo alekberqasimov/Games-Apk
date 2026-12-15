@@ -182,4 +182,21 @@ class ScheduleStorageTest {
             assertEquals(ScheduleDecision.POSTED,separate.resolutions.single().decision)
         }
     }
+    @Test fun futureSubscriptionRevisionPersistsWithoutChangingHistory(){
+        lateinit var saved:CalendarSnapshot
+        EncryptedLedgerStore.open(context).use{store->
+            val ready=store.executeCalendar(store.loadCalendar(),CalendarCommand.Add(schedule()),now)
+            val posted=store.executeCalendar(ready,CalendarCommand.Post("rent",date),now)
+            val command=CalendarCommand.ReviseSubscription("rent","rent-new",date.plusDays(1),Money(2200,"AZN"))
+            saved=store.executeCalendar(posted,command,now)
+            assertEquals(posted.finance,saved.finance)
+            assertEquals(posted.resolutions,saved.resolutions)
+            assertEquals(1500L,saved.forecast("AZN",window,now).actual.expenses.minor)
+            assertEquals(2200L,saved.forecast("AZN",window,now).scheduled.expenses.minor)
+            assertTrue(runCatching{store.executeCalendar(saved,command,now)}.isFailure)
+            assertEquals(saved,store.loadCalendar())
+        }
+        EncryptedLedgerStore.open(context).use{store->assertEquals(saved,store.loadCalendar())}
+    }
+
 }

@@ -408,4 +408,7 @@
     <string name="fp_wallet_check_start">Wallet yoxlamasını başlat</string>
     <string name="fp_wallet_check_stop">Wallet yoxlamasını dayandır</string>
     <string name="fp_wallet_config_error">Mənbə konfiqurasiyası saxlanılmadı.</string>
+    <string name="fp_sub_revise">Gələcək qiyməti dəyiş</string>
+    <string name="fp_sub_revise_notice">Gələcək qüvvəyə minmə tarixini və yeni məbləği seçin. Əvvəlki ödənişlər və qərarlar dəyişmir. Yeni tarix təkrarlanmanın başlanğıcı olur; xarici abunəlik dəyişdirilmir.</string>
+    <string name="fp_sub_effective">Qüvvəyə minmə tarixi (YYYY-MM-DD)</string>
 </resources>

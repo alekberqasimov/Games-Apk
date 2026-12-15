@@ -112,12 +112,12 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist
           "$TOOLS/aapt" dump badging "$INPUT" > dist/manifest.txt
-          grep -F "package: name='com.finpocket.budget.uat' versionCode='30' versionName='0.3.22-rc1'" dist/manifest.txt
+          grep -F "package: name='com.finpocket.budget.uat' versionCode='31' versionName='0.3.23-rc1'" dist/manifest.txt
           grep -F "targetSdkVersion:'36'" dist/manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" dist/manifest.txt; then exit 1; fi
           "$TOOLS/zipalign" -c -P 16 -v 4 "$INPUT" > dist/alignment.txt
-          APK=FinPocket_v0.3.22-rc1_UAT.apk
-          ZIP=FinPocket_v0.3.22-rc1_UAT.zip
+          APK=FinPocket_v0.3.23-rc1_UAT.apk
+          ZIP=FinPocket_v0.3.23-rc1_UAT.zip
           "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "dist/$APK" "$INPUT"
           unset STORE_PASSWORD KEY_PASSWORD
           cd dist
@@ -147,7 +147,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -Fx true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-v0.3.22-rc1-owner-UAT
+          name: FinPocket-v0.3.23-rc1-owner-UAT
           path: dist/
           if-no-files-found: error
           retention-days: 30

@@ -408,4 +408,7 @@
     <string name="fp_wallet_check_start">Начать проверку Wallet</string>
     <string name="fp_wallet_check_stop">Остановить проверку Wallet</string>
     <string name="fp_wallet_config_error">Не удалось сохранить конфигурацию источника.</string>
+    <string name="fp_sub_revise">Изменить будущую стоимость</string>
+    <string name="fp_sub_revise_notice">Выберите будущую дату и новую сумму. Предыдущие платежи и решения сохраняются. Новая дата становится началом нового графика; внешняя подписка не изменяется.</string>
+    <string name="fp_sub_effective">Дата вступления в силу (YYYY-MM-DD)</string>
 </resources>

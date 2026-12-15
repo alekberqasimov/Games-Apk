@@ -212,6 +212,7 @@ import kotlinx.coroutines.delay
 @Composable private fun ScheduleList(snapshot:CalendarSnapshot,anchor:LocalDate,change:(CalendarCommand,()->Unit)->Unit,actionState:ConfirmedFinanceAction,subscriptions:Boolean=false,now:Instant=Instant.now()) {
     val book=snapshot.finance.journal
     var adding by remember { mutableStateOf(false) }
+    var revising by remember { mutableStateOf<String?>(null) }
     val plans=if(subscriptions)snapshot.payments.filter{it.isSubscription()}else snapshot.payments
     Button(onClick={adding=true},enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.fillMaxWidth().testTag("cal-new")) { Text(stringResource(if(subscriptions)R.string.fp_sub_new else R.string.fp_cal_new)) }
     if(adding) ScheduleEditor(snapshot,anchor,{adding=false},{payment->change(CalendarCommand.Add(payment)){adding=false}},subscription=subscriptions)
@@ -228,7 +229,17 @@ import kotlinx.coroutines.delay
                     Text(stringResource(R.string.fp_cal_interval_value,p.interval))
                     p.endInclusive?.let{Text(stringResource(R.string.fp_cal_end_value,it.toString()))}
                     Text(stringResource(if(p.enabled)R.string.fp_cal_active else R.string.fp_cal_paused))
-                    if(subscriptions)Text(stringResource(R.string.fp_sub_next,snapshot.nextSubscriptionDate(p,now)?.toString()?:stringResource(R.string.fp_sub_none)))
+                    if(subscriptions){
+                        Text(stringResource(R.string.fp_sub_next,snapshot.nextSubscriptionDate(p,now)?.toString()?:stringResource(R.string.fp_sub_none)))
+                        val tomorrow=now.atZone(p.zone).toLocalDate().plusDays(1)
+                        val earliest=maxOf(tomorrow,p.start.plusDays(1))
+                        if(p.enabled && earliest<=LAST_FINANCE_DAY && (p.endInclusive==null || earliest<=p.endInclusive)){
+                            OutlinedButton(onClick={revising=p.id},enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.testTag("sub-revise-${p.id}")){
+                                Text(stringResource(R.string.fp_sub_revise))
+                            }
+                        }
+                        if(revising==p.id)SubscriptionRevisionDialog(snapshot,p,now,actionState,{revising=null}){cmd->change(cmd){revising=null}}
+                    }
                     OutlinedButton(onClick={change(CalendarCommand.Enable(p.id,!p.enabled)){}},modifier=Modifier.testTag("cal-enable-${p.id}")){
                         Text(stringResource(if(p.enabled)R.string.goal_pause else R.string.goal_resume))
                     }
@@ -351,4 +362,29 @@ import kotlinx.coroutines.delay
     Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant,MaterialTheme.shapes.small)){
         if(ratio>0f) Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color,MaterialTheme.shapes.small))
     }
+}
+
+@Composable private fun SubscriptionRevisionDialog(snapshot:CalendarSnapshot,payment:ScheduledPayment,now:Instant,
+    actionState:ConfirmedFinanceAction,cancel:()->Unit,save:(CalendarCommand.ReviseSubscription)->Unit){
+    val minimum=maxOf(now.atZone(payment.zone).toLocalDate().plusDays(1),payment.start.plusDays(1))
+    var effective by remember(payment.id){mutableStateOf(maxOf(minimum,snapshot.nextSubscriptionDate(payment,now)?:minimum).toString())}
+    var amount by remember(payment.id){mutableStateOf(java.math.BigDecimal.valueOf(payment.amount.minor,2).toPlainString())}
+    var invalid by remember{mutableStateOf(false)}
+    val newId=remember(payment.id){UUID.randomUUID().toString()}
+    AlertDialog(onDismissRequest={if(!actionState.pending)cancel()},title={Text(stringResource(R.string.fp_sub_revise))},
+        properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=!actionState.pending,dismissOnClickOutside=!actionState.pending),
+        text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(stringResource(R.string.fp_sub_revise_notice))
+            OutlinedTextField(effective,{effective=it.take(10);invalid=false},label={Text(stringResource(R.string.fp_sub_effective))},singleLine=true,modifier=Modifier.testTag("sub-effective"),enabled=!actionState.pending)
+            OutlinedTextField(amount,{amount=it.take(18);invalid=false},label={Text("${stringResource(R.string.demo_amount)} (${payment.amount.currency})")},singleLine=true,modifier=Modifier.testTag("sub-new-amount"),enabled=!actionState.pending)
+            if(invalid)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+            actionState.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+        }},confirmButton={Button(onClick={
+            try{
+                val cmd=CalendarCommand.ReviseSubscription(payment.id,newId,LocalDate.parse(effective),DemoBook.parseAmount(amount,payment.amount.currency))
+                snapshot.subscriptionRevision(cmd,now)
+                invalid=false;save(cmd)
+            }catch(_:IllegalArgumentException){invalid=true}catch(_:ArithmeticException){invalid=true}catch(_:DateTimeException){invalid=true}
+        },enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.testTag("sub-revise-confirm")){Text(stringResource(R.string.fp_cal_confirm))}},
+        dismissButton={TextButton(onClick=cancel,enabled=!actionState.pending){Text(stringResource(R.string.demo_cancel))}})
 }

@@ -408,4 +408,7 @@
     <string name="fp_wallet_check_start">Start Wallet check</string>
     <string name="fp_wallet_check_stop">Stop Wallet check</string>
     <string name="fp_wallet_config_error">Could not save source configuration.</string>
+    <string name="fp_sub_revise">Change future price</string>
+    <string name="fp_sub_revise_notice">Choose a future effective date and new price. Earlier payments and decisions remain unchanged. The new date becomes the recurrence anchor; no external subscription is changed.</string>
+    <string name="fp_sub_effective">Effective date (YYYY-MM-DD)</string>
 </resources>

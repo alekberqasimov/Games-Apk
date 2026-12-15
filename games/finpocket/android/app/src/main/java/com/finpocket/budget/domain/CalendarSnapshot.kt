@@ -21,6 +21,7 @@ internal data class CalendarReview(val occurrence:PaymentOccurrence,val possible
 internal sealed interface CalendarCommand {
     data class Add(val payment:ScheduledPayment):CalendarCommand
     data class Enable(val id:String,val enabled:Boolean):CalendarCommand
+    data class ReviseSubscription(val id:String,val newId:String,val effective:LocalDate,val amount:Money):CalendarCommand
     data class Post(val id:String,val date:LocalDate,val values:Map<String,String> = emptyMap(),
                     val confirmSeparate:Boolean=false):CalendarCommand
     data class Match(val id:String,val date:LocalDate,val entryId:String):CalendarCommand

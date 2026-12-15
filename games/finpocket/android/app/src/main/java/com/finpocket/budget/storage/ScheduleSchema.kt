@@ -43,4 +43,5 @@ internal interface ScheduleDao {
     @Insert fun insertPayment(row:StoredPayment)
     @Insert fun insertResolution(row:StoredResolution)
     @Query("UPDATE scheduled_payments SET enabled=:enabled WHERE id=:id") fun enable(id:String,enabled:Boolean):Int
+    @Query("UPDATE scheduled_payments SET endDay=:endDay WHERE id=:id") fun endAt(id:String,endDay:Long):Int
 }
