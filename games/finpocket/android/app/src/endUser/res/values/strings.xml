@@ -12,6 +12,6 @@
     <string name="budget_count">%1$d budget plans</string>
     <string name="goal_allocation_notice">Standalone goal allocations do not change wallet balances or journal expenses.</string>
     <string name="balance">Total recorded balance</string>
-    <string name="version">Version 0.3.7-rc1</string>
+    <string name="version">Version 0.3.8-rc1</string>
     <string name="fp_cal_schedule_notice">Pause hides future occurrences. Recorded decisions remain in history. Editing and reversal are not available yet.</string>
 </resources>

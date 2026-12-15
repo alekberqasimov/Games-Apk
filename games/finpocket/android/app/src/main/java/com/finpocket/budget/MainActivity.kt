@@ -116,20 +116,20 @@ class MainActivity : ComponentActivity() {
                     complete(JournalWriteOutcome.COMMITTED)
                 }
             }
-            fun applyPlan(command:PlanningCommand) {
+            fun applyPlan(command:PlanningCommand,complete:(JournalWriteOutcome)->Unit) {
                 require(deviceLock.state.canAccess) { "Authentication required" }
-                if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else preview=preview.applyPreview(command)
+                if(persistent) SyntheticJournalSession.submitConfirmed(applicationContext,command,complete)
+                else{preview=preview.applyPreview(command);complete(JournalWriteOutcome.COMMITTED)}
             }
-            fun applyLinkedGoal(command:GoalWalletCommand) {
+            fun applyLinkedGoal(command:GoalWalletCommand,complete:(JournalWriteOutcome)->Unit) {
                 require(deviceLock.state.canAccess) { "Authentication required" }
-                if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else preview=preview.applyPreview(command)
+                if(persistent) SyntheticJournalSession.submitConfirmed(applicationContext,command,complete)
+                else{preview=preview.applyPreview(command);complete(JournalWriteOutcome.COMMITTED)}
             }
-            fun applyCalendar(command:CalendarCommand) {
+            fun applyCalendar(command:CalendarCommand,complete:(JournalWriteOutcome)->Unit) {
                 require(deviceLock.state.canAccess) { "Authentication required" }
-                if(persistent) SyntheticJournalSession.submit(applicationContext,command)
-                else preview=preview.applyPreview(command)
+                if(persistent) SyntheticJournalSession.submitConfirmed(applicationContext,command,complete)
+                else{preview=preview.applyPreview(command);complete(JournalWriteOutcome.COMMITTED)}
             }
             val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
             val scheme=designColors(skin,dark)

@@ -23,25 +23,23 @@ import kotlinx.coroutines.delay
 
 /** Synthetic preview. No operating-system alarms, bank transfers or automatic journal posts. */
 @Composable internal fun FinanceCalendarScreen(snapshot:CalendarSnapshot,mode:Int,onMode:(Int)->Unit,
-    anchor:LocalDate,onAnchor:(LocalDate)->Unit,submit:(CalendarCommand)->Unit) {
+    anchor:LocalDate,onAnchor:(LocalDate)->Unit,submit:(CalendarCommand,(JournalWriteOutcome)->Unit)->Unit) {
     var now by remember { mutableStateOf(Instant.now()) }
-    var error by remember { mutableStateOf(false) }
+    val actionState=remember{ConfirmedFinanceAction()}
     LaunchedEffect(Unit) { while(true) { delay(60_000); now=Instant.now() } }
-    val change:(CalendarCommand)->Unit={cmd->
-        error=false
-        try { submit(cmd) } catch(_:IllegalArgumentException) { error=true }
-        catch(_:ArithmeticException) { error=true } catch(_:DateTimeException) { error=true }
+    val change:(CalendarCommand,()->Unit)->Unit={cmd,done->
+        actionState.run({cmd},submit,done)
     }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
         listOf(R.string.fp_cal_calendar,R.string.fp_cal_analysis,R.string.fp_cal_schedules).forEachIndexed { i,label->
-            FilterChip(selected=mode==i,onClick={error=false;onMode(i)},label={Text(stringResource(label),style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f).testTag(listOf("cal-calendar-tab","cal-analytics-tab","cal-schedules-tab")[i]))
+            FilterChip(selected=mode==i,onClick={actionState.clear();onMode(i)},label={Text(stringResource(label),style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f).testTag(listOf("cal-calendar-tab","cal-analytics-tab","cal-schedules-tab")[i]))
         }
     }
-    if(error) Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("cal-error"))
+    actionState.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("cal-error"))}
     when(mode) {
-        0->CalendarMonth(snapshot,anchor,onAnchor,now,change)
+        0->CalendarMonth(snapshot,anchor,onAnchor,now,change,actionState)
         1->CalendarAnalytics(snapshot,anchor,onAnchor,now)
-        else->ScheduleList(snapshot,anchor,change)
+        else->ScheduleList(snapshot,anchor,change,actionState)
     }
 }
 
@@ -67,7 +65,7 @@ import kotlinx.coroutines.delay
     TextButton(onClick=today,modifier=Modifier.testTag("cal-today")) { Text(stringResource(R.string.fp_cal_today)) }
 }
 
-@Composable private fun CalendarMonth(snapshot:CalendarSnapshot,anchor:LocalDate,onAnchor:(LocalDate)->Unit,now:Instant,change:(CalendarCommand)->Unit) {
+@Composable private fun CalendarMonth(snapshot:CalendarSnapshot,anchor:LocalDate,onAnchor:(LocalDate)->Unit,now:Instant,change:(CalendarCommand,()->Unit)->Unit,actionState:ConfirmedFinanceAction) {
     val month=YearMonth.from(anchor)
     val locale=LocalConfiguration.current.locales[0]
     val window=analyticsWindow(anchor,AnalyticsPeriod.MONTH)
@@ -111,7 +109,7 @@ import kotlinx.coroutines.delay
     selected.forEach{review->
         key(review.occurrence.entry.id) {
             val payment=snapshot.payments.first{it.id==review.occurrence.paymentId}
-            OccurrenceCard(snapshot,payment,review,now,change)
+            OccurrenceCard(snapshot,payment,review,now,change,actionState)
         }
     }
 }
@@ -138,7 +136,7 @@ import kotlinx.coroutines.delay
     AnalyticsPeriod.YEAR->R.string.fp_cal_yearly
 })
 
-@Composable private fun OccurrenceCard(snapshot:CalendarSnapshot,payment:ScheduledPayment,review:CalendarReview,now:Instant,change:(CalendarCommand)->Unit) {
+@Composable private fun OccurrenceCard(snapshot:CalendarSnapshot,payment:ScheduledPayment,review:CalendarReview,now:Instant,change:(CalendarCommand,()->Unit)->Unit,actionState:ConfirmedFinanceAction) {
     val occ=review.occurrence
     val book=snapshot.finance.journal
     var dialog by remember { mutableStateOf("") }
@@ -171,12 +169,13 @@ import kotlinx.coroutines.delay
             if(canSkip) TextButton(onClick={dialog="skip"},modifier=Modifier.testTag("cal-skip-${payment.id}")) {Text(stringResource(R.string.fp_cal_skip))}
         }
     }
-    if(dialog!="") AlertDialog(onDismissRequest={dialog=""},title={Text(stringResource(when(dialog){
+    if(dialog!="") AlertDialog(onDismissRequest={if(!actionState.pending)dialog=""},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=!actionState.pending,dismissOnClickOutside=!actionState.pending),title={Text(stringResource(when(dialog){
         "post"->if(occ.state==OccurrenceState.CONFLICT)R.string.fp_cal_separate else R.string.fp_cal_record
         "match"->R.string.fp_cal_match
         else->R.string.fp_cal_skip
     }))},text={
         Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            actionState.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
             Text("${payment.label} · ${money(payment.amount)} · ${occ.date}")
             Text(stringResource(when(dialog){
                 "post"->if(occ.state==OccurrenceState.CONFLICT)R.string.fp_cal_separate_notice else R.string.fp_cal_post_notice
@@ -203,16 +202,16 @@ import kotlinx.coroutines.delay
                 "match"->CalendarCommand.Match(payment.id,occ.date,matchId)
                 else->CalendarCommand.Skip(payment.id,occ.date)
             }
-            dialog="";change(cmd)
-        },modifier=Modifier.testTag("cal-confirm")){Text(stringResource(R.string.fp_cal_confirm))}
-    },dismissButton={TextButton(onClick={dialog=""}){Text(stringResource(R.string.demo_cancel))}})
+            change(cmd){dialog="";values.clear()}
+        },enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.testTag("cal-confirm")){Text(stringResource(R.string.fp_cal_confirm))}
+    },dismissButton={TextButton(onClick={dialog=""},enabled=!actionState.pending){Text(stringResource(R.string.demo_cancel))}})
 }
 
-@Composable private fun ScheduleList(snapshot:CalendarSnapshot,anchor:LocalDate,change:(CalendarCommand)->Unit) {
+@Composable private fun ScheduleList(snapshot:CalendarSnapshot,anchor:LocalDate,change:(CalendarCommand,()->Unit)->Unit,actionState:ConfirmedFinanceAction) {
     val book=snapshot.finance.journal
     var adding by remember { mutableStateOf(false) }
     Button(onClick={adding=true},modifier=Modifier.fillMaxWidth().testTag("cal-new")) { Text(stringResource(R.string.fp_cal_new)) }
-    if(adding) ScheduleEditor(snapshot,anchor,{adding=false},{payment->change(CalendarCommand.Add(payment))})
+    if(adding) ScheduleEditor(snapshot,anchor,{adding=false},{payment->change(CalendarCommand.Add(payment)){adding=false}})
     Text(stringResource(R.string.fp_cal_schedule_notice),style=MaterialTheme.typography.bodySmall)
     if(snapshot.payments.isEmpty()) Text(stringResource(R.string.fp_cal_empty))
     snapshot.payments.forEach{p->
@@ -226,7 +225,7 @@ import kotlinx.coroutines.delay
                     Text(stringResource(R.string.fp_cal_interval_value,p.interval))
                     p.endInclusive?.let{Text(stringResource(R.string.fp_cal_end_value,it.toString()))}
                     Text(stringResource(if(p.enabled)R.string.fp_cal_active else R.string.fp_cal_paused))
-                    OutlinedButton(onClick={change(CalendarCommand.Enable(p.id,!p.enabled))},modifier=Modifier.testTag("cal-enable-${p.id}")){
+                    OutlinedButton(onClick={change(CalendarCommand.Enable(p.id,!p.enabled)){}},modifier=Modifier.testTag("cal-enable-${p.id}")){
                         Text(stringResource(if(p.enabled)R.string.goal_pause else R.string.goal_resume))
                     }
                 }

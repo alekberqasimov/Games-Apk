@@ -97,11 +97,36 @@ internal object SyntheticJournalSession {
         require(!BuildConfig.END_USER_UI || command !is JournalCommand.LoadSample)
         val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Journal unavailable")
         before.applyPreview(command)
+        confirmWrite(context,before,onResult){it.executeCalendar(before,command)}
+    }
+    fun submitConfirmed(context:Context,command:PlanningCommand,onResult:(JournalWriteOutcome)->Unit){
+        assertUi(context)
+        require(!journalWriteInFlight)
+        val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Planner unavailable")
+        before.applyPreview(command)
+        confirmWrite(context,before,onResult){it.executeCalendar(before,command)}
+    }
+    fun submitConfirmed(context:Context,command:GoalWalletCommand,onResult:(JournalWriteOutcome)->Unit){
+        assertUi(context)
+        require(!journalWriteInFlight)
+        val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Planner unavailable")
+        before.applyPreview(command)
+        confirmWrite(context,before,onResult){it.executeCalendar(before,command)}
+    }
+    fun submitConfirmed(context:Context,command:CalendarCommand,onResult:(JournalWriteOutcome)->Unit){
+        assertUi(context)
+        require(!journalWriteInFlight)
+        val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Calendar unavailable")
+        val now=java.time.Instant.now()
+        before.applyPreview(command,now)
+        confirmWrite(context,before,onResult){it.executeCalendar(before,command,now)}
+    }
+    private fun confirmWrite(context:Context,before:CalendarSnapshot,onResult:(JournalWriteOutcome)->Unit,action:(EncryptedLedgerStore)->CalendarSnapshot){
         val app=context.applicationContext
         journalWriteInFlight=true
         worker.execute {
             val committed=try {
-                EncryptedLedgerStore.open(app).use{it.executeCalendar(before,command)}
+                EncryptedLedgerStore.open(app).use(action)
             }catch(_:Exception){null}catch(_:LinkageError){null}
             val reloaded=committed ?: try {
                 EncryptedLedgerStore.open(app).use{it.loadCalendar()}
