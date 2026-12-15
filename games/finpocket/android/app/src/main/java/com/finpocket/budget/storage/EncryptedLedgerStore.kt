@@ -17,7 +17,8 @@ import java.util.UUID
  */
 internal class EncryptedLedgerStore private constructor(
     private val db:StorageDatabase,
-    private val secret:ByteArray
+    private val secret:ByteArray,
+    private val syntheticCaptureTest:Boolean
 ): AutoCloseable {
     private var closed=false
     @Synchronized private fun <T> tx(block:()->T):T {
@@ -449,6 +450,97 @@ internal class EncryptedLedgerStore private constructor(
         actual
     }
 
+    /** Staged storage contract: synthetic instrumentation only until an actual consent,
+     * permission and lock authority is integrated. Caller booleans are NOT authorization.
+     */
+    private fun checkCaptureFixture(){check(syntheticCaptureTest){"Capture activation not available"}}
+    private fun readCapture():CaptureInboxReview.State{
+        val dao=db.captureDao()
+        return CaptureInboxReview.State(dao.pending().map{it.domain()},dao.tombstones().associate{it.token to it.expiresAt})
+    }
+    private fun saveCapture(before:CaptureInboxReview.State,after:CaptureInboxReview.State){
+        val dao=db.captureDao()
+        val old=before.pending.associateBy{it.token}
+        val next=after.pending.associateBy{it.token}
+        (old.keys-next.keys).forEach{check(dao.deletePending(it)==1)}
+        (next.keys-old.keys).forEach{dao.insertPending(StoredCapturePending.from(next.getValue(it)))}
+        require((old.keys intersect next.keys).all{old[it]==next[it]})
+        (before.tombstones.keys-after.tombstones.keys).forEach{check(dao.deleteTombstone(it)==1)}
+        (after.tombstones.keys-before.tombstones.keys).forEach{dao.insertTombstone(StoredCaptureTombstone(it,after.tombstones.getValue(it)))}
+        require((before.tombstones.keys intersect after.tombstones.keys).all{before.tombstones[it]==after.tombstones[it]})
+        val saved=readCapture()
+        check(saved.pending.toSet()==after.pending.toSet()&&saved.tombstones==after.tombstones)
+    }
+    /** Domain-separated keyed delivery token. Only opaque synthetic event IDs allowed in this stage. */
+    private fun captureToken(profile:String,eventId:String):String{
+        require(profile=="synthetic-v1"&&eventId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
+        val mac=javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(secret,"HmacSHA256"))
+        val derived=mac.doFinal("finpocket/capture-token-key/v1".toByteArray(Charsets.UTF_8))
+        return try{
+            val tokenMac=javax.crypto.Mac.getInstance("HmacSHA256")
+            tokenMac.init(javax.crypto.spec.SecretKeySpec(derived,"HmacSHA256"))
+            tokenMac.doFinal((profile+":"+eventId).toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+        }finally{derived.fill(0)}
+    }
+    fun captureFixtureState():CaptureInboxReview.State=tx{checkCaptureFixture();readCapture()}
+    fun captureFixtureIngest(gate:CaptureInboxReview.Gate,ticket:Long,eventId:String,candidate:CaptureRuleReview.Candidate,observedAt:Long,now:Long):CaptureInboxReview.Outcome=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        val token=captureToken(candidate.sourceProfile,eventId)
+        val result=CaptureInboxReview.ingest(before,gate,ticket,CaptureInboxReview.Pending(token,observedAt,candidate),now)
+        saveCapture(before,result.state)
+        result.outcome
+    }
+    fun captureFixtureReject(token:String,now:Long)=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        saveCapture(before,CaptureInboxReview.reject(before,token,now))
+    }
+    fun captureFixtureClear(now:Long)=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        saveCapture(before,CaptureInboxReview.clearPending(before,now))
+    }
+    fun captureFixtureRules():List<CaptureRuleReview.Rule> = tx{checkCaptureFixture();db.captureDao().rules().map{it.domain()}}
+    fun captureFixturePutRule(rule:CaptureRuleReview.Rule,expectedVersion:Int?)=tx{
+        checkCaptureFixture()
+        require(rule.sourceProfile=="synthetic-v1")
+        val current=db.captureDao().rules()
+        val prior=current.singleOrNull{it.id==rule.id}
+        require(prior?.version==expectedVersion)
+        require(if(prior==null) current.size<100&&rule.version==1 else rule.version==Math.addExact(prior.version,1))
+        val finance=readCalendar().finance
+        if(rule.enabled){
+            require(finance.journal.accounts.any{it.id==rule.accountId&&it.currency==rule.currency}&&rule.accountId !in finance.reserveIds)
+            require(finance.journal.categories.any{it.id==rule.categoryId&&it.kind==rule.kind&&!it.archived})
+        }
+        db.captureDao().putRule(StoredCaptureRule.from(rule))
+    }
+    /** Explicit synthetic confirmation, never a live posting API. Entry + audit + tombstone atomic. */
+    fun captureFixtureConfirm(expected:CalendarSnapshot,gate:CaptureInboxReview.Gate,ticket:Long,token:String,
+        accountId:String,categoryId:String,values:Map<String,String>,confirmSeparate:Boolean,now:Long):CalendarSnapshot=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        val clean=CaptureInboxReview.prune(before,now)
+        val item=requireNotNull(clean.pending.singleOrNull{it.token==token})
+        val c=item.candidate
+        require(gate.admits(ticket,c.sourceProfile)&&now>=item.observedAt)
+        val current=readCalendar()
+        require(current==expected)
+        val id="capture:"+token
+        val book=current.finance.journal
+        require(book.entries.none{it.id==id}&&book.audit.none{it.entryId==id})
+        require(accountId !in current.finance.reserveIds)
+        require(book.categories.any{it.id==categoryId&&it.kind==c.kind&&!it.archived})
+        val entry=Entry(id,c.kind,accountId,c.amount,c.date,categoryId)
+        require(confirmSeparate||EntryReview.duplicates(book,entry).isEmpty())
+        val saved=executeCalendar(current,JournalCommand.PutEntry(entry,values))
+        saveCapture(before,CaptureInboxReview.reject(clean,token,now))
+        check(saved.finance.journal.entries.size==book.entries.size+1&&saved.finance.journal.audit.size==book.audit.size+1)
+        saved
+    }
+
     /** One consistent validated logical snapshot; schema-specific allowlist. */
     fun portablePayload(expected:CalendarSnapshot):ByteArray=tx {
         require(readCalendar()==expected) { "Stale backup snapshot" }
@@ -478,6 +570,9 @@ internal class EncryptedLedgerStore private constructor(
     fun restorePortable(expected:CalendarSnapshot,payload:ByteArray):CalendarSnapshot=tx{
         val current=readCalendar()
         require(current==expected&&current.isEmptyRestoreDestination())
+        // Capture state is deliberately excluded from portable backups. Never silently
+        // activate or remap local pending/rules against replacement financial records.
+        require(db.captureDao().pending().isEmpty()&&db.captureDao().rules().isEmpty())
         val decoded=LogicalBackup.decode(payload)
         val sql=db.openHelper.writableDatabase
         LogicalBackup.tables.asReversed().forEach{table->sql.execSQL("DELETE FROM ${table.name}")}
@@ -542,7 +637,7 @@ internal class EncryptedLedgerStore private constructor(
             try {
                 val database=Room.databaseBuilder(context.applicationContext,StorageDatabase::class.java,LedgerKeyVault.DB_NAME)
                     .openHelperFactory(PreservingCipherFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7)
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .build()
                 opened=database
@@ -550,7 +645,7 @@ internal class EncryptedLedgerStore private constructor(
                     check(cursor.moveToFirst() && !cursor.getString(0).isNullOrBlank()) { "Encrypted engine unavailable" }
                 }
                 active=true
-                return EncryptedLedgerStore(database,passphrase)
+                return EncryptedLedgerStore(database,passphrase,com.finpocket.budget.BuildConfig.DEBUG && !com.finpocket.budget.BuildConfig.END_USER_UI && context.packageName=="com.finpocket.budget.test")
             } catch(e:Exception) {
                 try { opened?.close() } finally { passphrase.fill(0) }
                 throw e
