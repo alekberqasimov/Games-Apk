@@ -62,13 +62,14 @@ internal object JournalCsv{
         val additions=mutableListOf<Entry>();var duplicates=0
         var staged=snapshot
         parse(bytes).forEach{r->
-            val id=r[0];require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))&&seen.add(id))
+            val id=r[0];require(id.isNotBlank()&&id.length<=128&&seen.add(id))
             val kind=EntryKind.valueOf(r[2])
             val date=LocalDate.parse(r[1]);require(date.year in 1900..2100)
             val entry=Entry(id,kind,r[3],DemoBook.parseAmount(r[6],r[5]),date,r[4].ifEmpty{null},r[7].ifEmpty{null},r[8].ifEmpty{null})
             val prior=existing[id]
             if(prior!=null){require(prior==entry);duplicates++}
             else{
+                require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")))
                 require(kind==EntryKind.INCOME||kind==EntryKind.EXPENSE)
                 require(b.audit.none{it.entryId==id})
                 // An equivalent transaction with another ID must be reviewed manually.

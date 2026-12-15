@@ -136,7 +136,10 @@ internal object LogicalBackup {
                 val row=table.columns.map{column->
                     when(input.readUnsignedByte()){
                         0->{require(column.nullable);null}
-                        1->if(column.integer)input.readLong()else{
+                        1->if(column.integer)input.readLong().also{n->
+                            if(column.name in setOf("archived","required","enabled"))require(n==0L||n==1L)
+                            if(column.name in setOf("position","customDays","interval"))require(n in 0L..Int.MAX_VALUE.toLong())
+                        }else{
                             val size=input.readInt()
                             require(size in 0..65536 && size<=input.available())
                             val bytes=ByteArray(size)

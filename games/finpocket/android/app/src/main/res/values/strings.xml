@@ -317,4 +317,21 @@
     <string name="fp_category_restore">Restore category</string>
     <string name="fp_category_reassign">Reassign transactions</string>
     <string name="fp_category_reassign_notice">Move the displayed number of eligible manual transactions to the selected category. Historical fields and audit remain. Linked records are excluded; missing required fields block the entire change. Budgets and plans are not moved; historical reports may change.</string>
+    <string name="fp_data_title">Data transfer</string>
+    <string name="fp_data_restore_scope">Restore is available only on a new, unchanged default database. Existing records are never overwritten. Use an encrypted backup for full data transfer.</string>
+    <string name="fp_data_restore">Restore backup</string>
+    <string name="fp_data_csv_warning">CSV is unencrypted and contains transaction IDs, amounts, dates and wallet/category IDs. It excludes custom fields and audit history. Import uses the exact exported header and existing wallet/category IDs; only new ordinary income/expenses can be imported. Keep exported files private.</string>
+    <string name="fp_data_csv_export">Export CSV</string>
+    <string name="fp_data_csv_import">Import CSV</string>
+    <string name="fp_data_preview">Check and preview</string>
+    <string name="fp_data_apply">Confirm and apply</string>
+    <string name="fp_data_confirm_plaintext">I understand this file is not encrypted.</string>
+    <string name="fp_data_confirm_apply">Apply the previewed changes to this database.</string>
+    <string name="fp_data_csv_preview">New entries: %1$d · Existing identical entries: %2$d</string>
+    <string name="fp_data_restore_preview">Password and structure checked. Full financial and relational validation runs before commit. Enter the passphrase again to confirm.</string>
+    <string name="fp_data_csv_checked">CSV preview is ready. No records have changed.</string>
+    <string name="fp_data_restored">Backup restored and verified.</string>
+    <string name="fp_data_imported">CSV entries saved.</string>
+    <string name="fp_data_exported">CSV written and read back successfully.</string>
+    <string name="fp_data_failed">Operation failed. Check file, data, password or permissions. An incomplete export file may remain.</string>
 </resources>

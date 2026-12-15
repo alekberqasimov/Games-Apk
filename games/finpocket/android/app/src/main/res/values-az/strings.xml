@@ -317,4 +317,21 @@
     <string name="fp_category_restore">Kateqoriyanı bərpa et</string>
     <string name="fp_category_reassign">Əməliyyatların kateqoriyasını dəyiş</string>
     <string name="fp_category_reassign_notice">Göstərilən sayda uyğun əl əməliyyatını seçilən kateqoriyaya köçürün. Tarixi sahələr və audit saxlanılır. Əlaqəli qeydlər istisna edilir; məcburi sahələr çatışmadıqda bütün dəyişiklik bloklanır. Büdcə və planlar köçürülmür; əvvəlki hesabatlar dəyişə bilər.</string>
+    <string name="fp_data_title">Məlumatların köçürülməsi</string>
+    <string name="fp_data_restore_scope">Bərpa yalnız yeni, dəyişdirilməmiş standart bazada mümkündür. Mövcud qeydlər əvəz edilmir. Bütün məlumatları köçürmək üçün şifrələnmiş nüsxədən istifadə edin.</string>
+    <string name="fp_data_restore">Ehtiyat nüsxəni bərpa et</string>
+    <string name="fp_data_csv_warning">CSV şifrələnmir; əməliyyat ID-ləri, məbləğlər, tarixlər, cüzdan və kateqoriya ID-ləri daxildir. Fərdi sahələr və audit daxil deyil. İdxal eyni başlıqdan və mövcud cüzdan/kateqoriya ID-lərindən istifadə edir; yalnız yeni adi gəlir və xərclər idxal edilir. Faylları qoruyun.</string>
+    <string name="fp_data_csv_export">CSV ixrac et</string>
+    <string name="fp_data_csv_import">CSV idxal et</string>
+    <string name="fp_data_preview">Yoxla və önizlə</string>
+    <string name="fp_data_apply">Təsdiqlə və tətbiq et</string>
+    <string name="fp_data_confirm_plaintext">Faylın şifrələnmədiyini anlayıram.</string>
+    <string name="fp_data_confirm_apply">Önizlənmiş dəyişiklikləri bu bazaya tətbiq et.</string>
+    <string name="fp_data_csv_preview">Yeni əməliyyatlar: %1$d · Mövcud eyni əməliyyatlar: %2$d</string>
+    <string name="fp_data_restore_preview">Parol və struktur yoxlandı. Tam maliyyə və əlaqə yoxlaması saxlanmadan əvvəl aparılır. Təsdiq üçün parolu yenidən daxil edin.</string>
+    <string name="fp_data_csv_checked">CSV önizləməsi hazırdır. Qeydlər dəyişməyib.</string>
+    <string name="fp_data_restored">Ehtiyat nüsxə bərpa edildi və yoxlandı.</string>
+    <string name="fp_data_imported">CSV əməliyyatları saxlanıldı.</string>
+    <string name="fp_data_exported">CSV yazıldı və təkrar oxunaraq yoxlandı.</string>
+    <string name="fp_data_failed">Əməliyyat uğursuz oldu. Faylı, məlumatları, parolu və icazələri yoxlayın. Natamam ixrac faylı qala bilər.</string>
 </resources>
