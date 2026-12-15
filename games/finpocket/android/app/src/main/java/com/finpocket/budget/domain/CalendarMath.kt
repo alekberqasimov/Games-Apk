@@ -34,11 +34,20 @@ internal object CalendarMath {
     /** Stable occurrence identity excludes zone, amount and mutable labels. No automatic posting. */
     private fun entryId(id:String,date:LocalDate)="scheduled:$id:$date"
     fun occurrences(payment:ScheduledPayment,window:DateWindow,now:Instant,accounts:List<Account>,categories:List<Category>,
-                    entries:List<Entry>,reservedIds:Set<String> = emptySet(),removedIds:Set<String> = emptySet()):List<PaymentOccurrence> {
-        Ledger(accounts,categories,entries)
+                    entries:List<Entry>,reservedIds:Set<String> = emptySet(),removedIds:Set<String> = emptySet()):List<PaymentOccurrence> =
+        OccurrenceIndex(accounts,categories,entries).occurrences(payment,window,now,reservedIds,removedIds)
+
+    /** Validated, snapshot-scoped lookup tables. Reuse across plans; never reuse across writes. */
+    internal class OccurrenceIndex(accounts:List<Account>,categories:List<Category>,entries:List<Entry>){
+        init { Ledger(accounts,categories,entries) }
+        private val accountsById=accounts.associateBy{it.id}
+        private val categoriesById=categories.associateBy{it.id}
+        private val existing=entries.associateBy{it.id}
+        fun occurrences(payment:ScheduledPayment,window:DateWindow,now:Instant,
+            reservedIds:Set<String> = emptySet(),removedIds:Set<String> = emptySet()):List<PaymentOccurrence> {
         if(!payment.enabled)return emptyList()
-        val account=accounts.firstOrNull{it.id==payment.accountId}
-        val category=categories.firstOrNull{it.id==payment.categoryId}
+        val account=accountsById[payment.accountId]
+        val category=categoriesById[payment.categoryId]
         val valid=account?.currency==payment.amount.currency && account.id !in reservedIds && category?.kind==payment.kind && !category.archived
         val from=maxOf(window.start,payment.start)
         if(from>=window.endExclusive)return emptyList()
@@ -51,7 +60,6 @@ internal object CalendarMath {
         }
         var index=delta/payment.interval
         val result=mutableListOf<PaymentOccurrence>()
-        val existing=entries.associateBy{it.id}
         while(payment.recurrence!=Recurrence.ONCE || index==0L) {
             val day=payment.dateAt(index++)
             if(day>=window.endExclusive || payment.endInclusive?.let{day>it}==true)break
@@ -72,6 +80,7 @@ internal object CalendarMath {
             result+=PaymentOccurrence(payment.id,day,due,row,state)
         }
         return result
+        }
     }
     /** Only explicit known schedules; not a statistical prediction or guarantee. */
     fun forecast(currency:String,window:DateWindow,accounts:List<Account>,categories:List<Category>,entries:List<Entry>,

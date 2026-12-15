@@ -53,12 +53,12 @@ import java.time.YearMonth
     val planner=snapshot.finance.planner
     val day=LocalDate.now()
     val month=YearMonth.from(day)
-    val currencies=book.accounts.map{it.currency}.distinct().sorted()
+    val currencies=remember(book){book.accounts.map{it.currency}.distinct().sorted()}
     var preferred by rememberSaveable{mutableStateOf("AZN")}
     val currency=preferred.takeIf{it in currencies} ?: currencies.firstOrNull() ?: "AZN"
     val ledger=book.ledger
-    val total=book.accounts.filter{it.currency==currency}.fold(Money(0,currency)){a,w->a+ledger.balance(w.id)}
-    val totals=ledger.totals(currency,month.atDay(1),month.plusMonths(1).atDay(1))
+    val total=remember(book,currency){book.accounts.filter{it.currency==currency}.fold(Money(0,currency)){a,w->a+ledger.balance(w.id)}}
+    val totals=remember(book,currency,month){ledger.totals(currency,month.atDay(1),month.plusMonths(1).atDay(1))}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(mode==InterfaceMode.MINIMAL)8.dp else 14.dp)){
         if(currencies.size>1) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             currencies.forEach{c->FilterChip(selected=currency==c,onClick={preferred=c},label={Text(c)})}
@@ -75,8 +75,8 @@ import java.time.YearMonth
                     ModeMetric(stringResource(R.string.fp_cal_net),money(totals.net),Modifier.weight(1f))
                     ModeMetric(stringResource(R.string.balance),money(total),Modifier.weight(1f))
                 }
-                val breakdown=book.entries.filter{it.amount.currency==currency && it.kind in setOf(EntryKind.EXPENSE,EntryKind.REFUND) && YearMonth.from(it.date)==month}
-                    .groupBy{it.categoryId.orEmpty()}.map{(id,rows)->id to rows.fold(Money(0,currency)){a,e->if(e.kind==EntryKind.REFUND)a-e.amount else a+e.amount}}.sortedByDescending{it.second.minor}
+                val breakdown=remember(book,currency,month){book.entries.filter{it.amount.currency==currency && (it.kind==EntryKind.EXPENSE||it.kind==EntryKind.REFUND) && YearMonth.from(it.date)==month}
+                    .groupBy{it.categoryId.orEmpty()}.map{(id,rows)->id to rows.fold(Money(0,currency)){a,e->if(e.kind==EntryKind.REFUND)a-e.amount else a+e.amount}}.sortedByDescending{it.second.minor}}
                 ElevatedCard(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                         Text(stringResource(R.string.fp_cal_categories),style=MaterialTheme.typography.titleMedium)
@@ -99,14 +99,14 @@ import java.time.YearMonth
             InterfaceMode.LIFESTYLE->{
                 // Planning-first workflow: current budgets, goals and upcoming obligations.
                 Text(stringResource(R.string.fp_mode_plan_overview),style=MaterialTheme.typography.titleLarge)
-                val currentLimits=planner.budgets.filter{it.ceiling.currency==currency && it.period.contains(day)}
-                val activeGoals=planner.goals.filter{it.target.currency==currency && it.mode!=GoalMode.ARCHIVED}
+                val currentLimits=remember(planner,currency,day){planner.budgets.filter{it.ceiling.currency==currency && it.period.contains(day)}}
+                val activeGoals=remember(planner,currency){planner.goals.filter{it.target.currency==currency && it.mode!=GoalMode.ARCHIVED}}
                 OutlinedCard(onClick=onBudget,modifier=Modifier.fillMaxWidth().testTag("home-budget")){
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Text(stringResource(R.string.budget),style=MaterialTheme.typography.titleMedium)
                         if(currentLimits.isEmpty())Text(stringResource(R.string.budget_no_limits))
                         currentLimits.take(3).forEach{limit->
-                            val usage=runCatching{BudgetMath.evaluate(limit,book.accounts,book.categories,book.entries)}.getOrNull()
+                            val usage=remember(limit,book){runCatching{BudgetMath.evaluate(limit,book.accounts,book.categories,book.entries)}.getOrNull()}
                             Text(limit.categoryId?.let{book.categoryLabel(it)}?:stringResource(R.string.budget_all_categories),style=MaterialTheme.typography.bodyMedium)
                             if(usage!=null){
                                 Text("${money(usage.spent)} / ${money(limit.available)}")
@@ -121,7 +121,7 @@ import java.time.YearMonth
                         Text(stringResource(R.string.goals),style=MaterialTheme.typography.titleMedium)
                         if(activeGoals.isEmpty())Text(stringResource(R.string.goal_no_goals))
                         activeGoals.take(3).forEach{goal->
-                            val p=runCatching{GoalMath.evaluate(goal,planner.movements,day)}.getOrNull()
+                            val p=remember(goal,planner,day){runCatching{GoalMath.evaluate(goal,planner.movements,day)}.getOrNull()}
                             Text(goal.name,style=MaterialTheme.typography.bodyMedium)
                             if(p!=null){
                                 Text("${money(p.saved)} / ${money(goal.target)}")
@@ -132,7 +132,8 @@ import java.time.YearMonth
                     }
                 }
                 val horizon=analyticsWindow(day,AnalyticsPeriod.MONTH)
-                val upcoming=runCatching{snapshot.review(horizon,java.time.Instant.now()).filter{it.occurrence.entry.amount.currency==currency && it.occurrence.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING,OccurrenceState.CONFLICT)}}.getOrNull()
+                // These three states are displayed identically; their union does not change as time passes.
+                val upcoming=remember(snapshot,horizon,currency){runCatching{snapshot.review(horizon,java.time.Instant.now()).filter{it.occurrence.entry.amount.currency==currency && it.occurrence.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING,OccurrenceState.CONFLICT)}}.getOrNull()}
                 OutlinedCard(onClick=onCalendar,modifier=Modifier.fillMaxWidth().testTag("home-calendar")){
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Text(stringResource(R.string.fp_cal_calendar),style=MaterialTheme.typography.titleMedium)
@@ -195,7 +196,7 @@ import java.time.YearMonth
         Text(stringResource(R.string.dashboard_recent),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
         TextButton(onClick=onJournal){Text(stringResource(R.string.dashboard_all))}
     }
-    val recent=book.entries.filter{it.amount.currency==currency}.sortedByDescending{it.date}.take(limit)
+    val recent=remember(book,currency,limit){book.entries.filter{it.amount.currency==currency}.sortedByDescending{it.date}.take(limit)}
     if(recent.isEmpty())Text(stringResource(R.string.demo_no_entries))
     recent.forEach{e->
         Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){

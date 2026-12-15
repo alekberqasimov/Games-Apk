@@ -5,8 +5,8 @@ internal data class FinanceSnapshot(
     val journal:DemoBook,val planner:PlanningBook,
     val walletLinks:List<GoalWalletLink> = emptyList(),val transferLinks:List<GoalTransferLink> = emptyList()
 ) {
-    val reserveIds:Set<String> get()=walletLinks.map{it.accountId}.toSet()
-    val linkedEntryIds:Set<String> get()=transferLinks.map{it.entryId}.toSet()
+    val reserveIds:Set<String> by lazy { walletLinks.map{it.accountId}.toSet() }
+    val linkedEntryIds:Set<String> by lazy { transferLinks.map{it.entryId}.toSet() }
 
     fun checkJournalCommand(command:JournalCommand) {
         when(command) {

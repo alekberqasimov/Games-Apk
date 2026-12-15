@@ -13,7 +13,7 @@ internal fun CalendarSnapshot.nextSubscriptionDate(payment:ScheduledPayment,now:
     val start=maxOf(today,payment.start)
     val end=minOf(LAST_FINANCE_DAY,payment.endInclusive?:LAST_FINANCE_DAY)
     if(start>end)return null
-    val resolved=resolutions.filter{it.paymentId==payment.id}.map{it.date}.toSet()
+    val resolved=resolvedDatesFor(payment.id)
     // Binary search the next occurrence without enumerating historical daily payments.
     var lo=0L;var hi=100_000L
     while(lo<hi){

@@ -36,6 +36,18 @@ internal data class CalendarSnapshot(
     private val journal get()=finance.journal
     val scheduledEntryIds:Set<String> = resolutions.mapNotNull{it.entryId}.toSet()
     private val linkedIds get()=scheduledEntryIds
+    private val occurrenceIndex by lazy {
+        CalendarMath.OccurrenceIndex(journal.accounts,journal.categories,journal.entries)
+    }
+    private val resolutionByOccurrence by lazy { resolutions.associateBy{it.paymentId to it.date} }
+    private val resolvedDatesByPayment by lazy { resolutions.groupBy{it.paymentId}.mapValues{(_,rows)->rows.map{it.date}.toSet()} }
+    internal fun resolvedDatesFor(paymentId:String):Set<LocalDate> = resolvedDatesByPayment[paymentId].orEmpty()
+    private val refundedIds by lazy { journal.entries.mapNotNull{it.refundOf}.toSet() }
+    private val historicalIds by lazy { journal.audit.map{it.entryId}.toSet() }
+    private val matchIndex by lazy {
+        val matchedOrGoal=linkedIds+finance.linkedEntryIds
+        journal.entries.filter{it.id !in matchedOrGoal && !it.id.startsWith("scheduled:")}.groupBy{it.copy(id="match-key")}
+    }
     init {
         require(payments.size<=100 && payments.map{it.id}.toSet().size==payments.size)
         require(resolutions.size<=2000 && resolutions.map{it.paymentId to it.date}.toSet().size==resolutions.size)
@@ -48,10 +60,14 @@ internal data class CalendarSnapshot(
             require(p.accountId !in finance.reserveIds)
             require(finance.journal.categories.any{it.id==p.categoryId && it.kind==p.kind})
         }
+        // Historical checks use an empty ledger to reconstruct the expected scheduled entry.
+        // Validate that context once instead of rebuilding it for each resolution.
+        val historicalIndex=if(resolutions.isEmpty())null else CalendarMath.OccurrenceIndex(journal.accounts,journal.categories,emptyList())
+        val reserves=finance.reserveIds
         resolutions.forEach{r->
             val p=requireNotNull(byPayment[r.paymentId])
-            val target=CalendarMath.occurrences(p.copy(enabled=true),DateWindow(r.date,r.date.plusDays(1)),
-                Instant.EPOCH,journal.accounts,journal.categories,emptyList(),finance.reserveIds).single().entry
+            val target=requireNotNull(historicalIndex).occurrences(p.copy(enabled=true),DateWindow(r.date,r.date.plusDays(1)),
+                Instant.EPOCH,reserves).single().entry
             when(r.decision) {
                 ScheduleDecision.SKIPPED -> require(target.id !in entries)
                 ScheduleDecision.POSTED -> {
@@ -76,14 +92,13 @@ internal data class CalendarSnapshot(
     }
 
     fun review(window:DateWindow,now:Instant):List<CalendarReview> {
-        val resolved=resolutions.associateBy{it.paymentId to it.date}
-        val matchedOrGoal=linkedIds+finance.linkedEntryIds
-        val refunded=journal.entries.mapNotNull{it.refundOf}.toSet()
-        val matches=journal.entries.filter{it.id !in matchedOrGoal && !it.id.startsWith("scheduled:")}.groupBy{it.copy(id="match-key")}
-        val historicalIds=journal.audit.map{it.entryId}.toSet()
+        val resolved=resolutionByOccurrence
+        val refunded=refundedIds
+        val matches=matchIndex
+        val reserves=finance.reserveIds
         val out=mutableListOf<CalendarReview>()
         payments.forEach{payment->
-            CalendarMath.occurrences(payment,window,now,journal.accounts,journal.categories,journal.entries,finance.reserveIds).forEach{occ->
+            occurrenceIndex.occurrences(payment,window,now,reserves).forEach{occ->
                 require(out.size<4000) { "Choose a shorter calendar window" }
                 val decision=resolved[payment.id to occ.date]
                 val same=if(decision==null && occ.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING))
