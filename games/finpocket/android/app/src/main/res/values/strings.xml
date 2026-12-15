@@ -349,4 +349,10 @@
     <string name="fp_reset_title">Reset local app data</string>
     <string name="fp_reset_warning">Android will erase local transactions, budgets, goals, audit history, settings and permissions. The app may close. Create and verify an encrypted backup first. Files exported outside the app are not deleted. This cannot be undone.</string>
     <string name="fp_reset_confirm">I understand that all local app data will be erased.</string>
+    <string name="fp_review_paste">Enter structured payment text</string>
+    <string name="fp_review_paste_notice">Use INCOME or EXPENSE, amount, currency and ISO date. Select the matching wallet first. Do not paste bank notifications, card numbers or passwords. Review before saving.</string>
+    <string name="fp_review_paste_invalid">Invalid format or currency does not match the selected wallet.</string>
+    <string name="fp_review_suggest">Suggested category: %1$s (matching history on %2$d dates)</string>
+    <string name="fp_review_duplicate">Possible duplicates: %1$d. Check existing entries before saving.</string>
+    <string name="fp_review_separate">This is a separate transaction.</string>
 </resources>

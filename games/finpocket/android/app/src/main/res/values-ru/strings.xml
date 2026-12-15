@@ -349,4 +349,10 @@
     <string name="fp_reset_title">Сброс локальных данных</string>
     <string name="fp_reset_warning">Android удалит локальные операции, бюджеты, цели, историю аудита, настройки и разрешения. Приложение может закрыться. Сначала создайте и проверьте зашифрованную копию. Экспортированные вне приложения файлы не удаляются. Отменить сброс нельзя.</string>
     <string name="fp_reset_confirm">Я понимаю, что все локальные данные будут удалены.</string>
+    <string name="fp_review_paste">Ввести структурированный текст платежа</string>
+    <string name="fp_review_paste_notice">Введите INCOME или EXPENSE, сумму, валюту и дату ISO. Сначала выберите подходящий кошелёк. Не вставляйте банковские уведомления, номера карт и пароли. Проверьте перед сохранением.</string>
+    <string name="fp_review_paste_invalid">Неверный формат или валюта не соответствует кошельку.</string>
+    <string name="fp_review_suggest">Предлагаемая категория: %1$s (совпадения за %2$d дат)</string>
+    <string name="fp_review_duplicate">Возможные дубликаты: %1$d. Проверьте существующие записи.</string>
+    <string name="fp_review_separate">Это отдельная операция.</string>
 </resources>
