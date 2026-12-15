@@ -101,6 +101,9 @@ var incident_cones: Node3D
 var incident_damage: Node3D
 var incident_medical: Node3D
 var incident_smoke: Node3D
+var incident_secondary := -1
+var incident_secondary_marker: Node3D
+var incident_roadwork: Node3D
 var incident_hazard: Node3D
 var incident_label: Label3D
 var pursuit: PursuitSession=PursuitSession.new()
@@ -1780,7 +1783,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
 	for i in range(dispatch_report_buttons.size()):
-		place_control(dispatch_report_buttons[i],Rect2(w-512+float(i%2)*256.0,h-390+floori(float(i)/2.0)*66.0,240,58))
+		place_control(dispatch_report_buttons[i],Rect2(w-512+float(i%2)*256.0,h-430+floori(float(i)/2.0)*62.0,240,56))
 	place_control(sprint_button,Rect2(w-401,h-87,133,65))
 	place_control(target_button,Rect2(w-256,h-226,240,62))
 	place_control(backup_button,Rect2(w-256,h-297,240,62))
@@ -2007,6 +2010,7 @@ func smoke_test() -> void:
 	checks+=road_contrast_smoke()
 	checks+=performance_smoke()
 	checks+=emergency_services_smoke()
+	checks+=multi_incident_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -3383,6 +3387,33 @@ func build_incident_scene() -> void:
 		puff.rings=4
 		art.mesh_node(incident_smoke,puff,Vector3(float(i%2)*0.23,1.14+float(i)*0.46,-1.55+float(i)*0.12),art.material(Color("#778087"),0.98))
 	incident_smoke.visible=false
+	# Roadwork equipment stays within the stopped vehicle footprint.
+	incident_roadwork=Node3D.new()
+	incident_scene.add_child(incident_roadwork)
+	box(incident_roadwork,Vector3(0,1.65,1.64),Vector3(1.48,0.64,0.08),Color("#efba45"))
+	for i in range(5):
+		var stripe:=box(incident_roadwork,Vector3(-0.57+float(i)*0.28,1.65,1.70),Vector3(0.12,0.52,0.025),Color("#394048"))
+		stripe.rotation.z=-0.35
+	var work_label:=Label3D.new()
+	work_label.text="ДОРОЖНЫЕ РАБОТЫ"
+	work_label.position=Vector3(0,2.25,0)
+	work_label.font_size=36
+	work_label.pixel_size=0.008
+	work_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	incident_roadwork.add_child(work_label)
+	incident_roadwork.visible=false
+	incident_secondary_marker=Node3D.new()
+	add_child(incident_secondary_marker)
+	box(incident_secondary_marker,Vector3(0,0.48,-2.10),Vector3(1.46,0.14,0.15),Color("#45494d"))
+	var second_label:=Label3D.new()
+	second_label.text="УЧАСТНИК 2"
+	second_label.position=Vector3(0,2.55,0)
+	second_label.font_size=34
+	second_label.pixel_size=0.008
+	second_label.modulate=Color("#ffd58a")
+	second_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	incident_secondary_marker.add_child(second_label)
+	incident_secondary_marker.visible=false
 	incident_hazard=Node3D.new()
 	incident_scene.add_child(incident_hazard)
 	for side in [-1,1]:
@@ -3401,21 +3432,82 @@ func build_incident_scene() -> void:
 func dispatch_available() -> bool:
 	return not indoors and career.can_accept() and not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
 
+func incident_candidate(index: int) -> bool:
+	if index<0 or index>=cars.size():
+		return false
+	var c: Dictionary=cars[index]
+	if c["state"]!="drive" or c.has("service_role") or c["turning"] or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
+		return false
+	if clock<float(c.get("recheck_after",0.0)) or float(c.get("yield_offset",0.0))>0.025:
+		return false
+	var progress: float=c["s"]
+	var length: float=roads.edges[int(c["edge"])]["length"]
+	return progress>=13.0 and progress<=length-12.0
+
+func incident_pair(candidates: Array[int]) -> Vector2i:
+	# Prefer existing nearby vehicles on the same lane. Never teleport or overlap traffic.
+	for first in candidates:
+		if not incident_candidate(first):
+			continue
+		var primary: Dictionary=cars[first]
+		for second in candidates:
+			if first==second or not incident_candidate(second):
+				continue
+			var other: Dictionary=cars[second]
+			if primary["edge"]!=other["edge"]:
+				continue
+			var distance:=float(primary["s"])-float(other["s"])
+			if distance>=GAP+1.0 and distance<=17.0:
+				return Vector2i(first,second)
+	return Vector2i(-1,-1)
+
+func begin_city_incident(chosen: int,scenario: int,secondary: int=-1) -> bool:
+	if not incident_candidate(chosen) or incident_secondary>=0:
+		return false
+	if scenario==DispatchMission.MULTI_CRASH:
+		var pair: Array[int]=[chosen,secondary]
+		if incident_pair(pair)!=Vector2i(chosen,secondary):
+			return false
+	elif secondary>=0:
+		return false
+	if not dispatch.begin(chosen,scenario):
+		return false
+	var c: Dictionary=cars[chosen]
+	var n:=c["node"] as Node3D
+	c["state"]="incident"
+	c["speed"]=0.0
+	incident_secondary=secondary
+	incident_secondary_marker.visible=secondary>=0
+	if secondary>=0:
+		var other: Dictionary=cars[secondary]
+		var second_node:=other["node"] as Node3D
+		other["state"]="incident"
+		other["speed"]=0.0
+		incident_secondary_marker.position=second_node.position
+		incident_secondary_marker.rotation.y=second_node.rotation.y
+	selected=-1
+	incident_scene.position=n.position
+	incident_scene.rotation.y=n.rotation.y
+	incident_scene.visible=true
+	incident_cones.visible=false
+	incident_damage.visible=scenario in [0,DispatchMission.MULTI_CRASH]
+	incident_medical.visible=scenario==3
+	incident_smoke.visible=scenario==4
+	incident_roadwork.visible=scenario==DispatchMission.ROADWORKS
+	incident_hazard.visible=true
+	incident_label.text="ВЫЗОВ %03d"%dispatch.serial
+	notice="Новый вызов · %s приоритет. Примите или отклоните."%dispatch.priority_name()
+	update_hud()
+	return true
+
 func offer_dispatch(kind: int=-1) -> bool:
 	if not dispatch_available():
 		return false
 	var candidates: Array[int]=[]
 	for i in range(cars.size()):
-		var c:=cars[i]
-		if c["state"]!="drive" or c.has("service_role") or c["turning"] or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
+		if not incident_candidate(i):
 			continue
-		if clock<float(c.get("recheck_after",0.0)):
-			continue
-		var progress: float=c["s"]
-		var length: float=roads.edges[int(c["edge"])]["length"]
-		if progress<13.0 or progress>length-12.0:
-			continue
-		var n:=c["node"] as Node3D
+		var n:=cars[i]["node"] as Node3D
 		if officer.position.distance_to(n.position)<11.0 or patrol_car.position.distance_to(n.position)<11.0:
 			continue
 		candidates.append(i)
@@ -3424,34 +3516,28 @@ func offer_dispatch(kind: int=-1) -> bool:
 		next_dispatch_at=clock+8.0
 		update_hud()
 		return false
-	var chosen:=candidates[rng.randi_range(0,candidates.size()-1)]
-	# Random variety, but original explicit scenario IDs remain stable for regression tests.
-	var scenario:=rng.randi_range(0,DispatchMission.CATALOG.size()-1) if kind<0 else kind
-	if not dispatch.begin(chosen,scenario):
-		return false
-	var c: Dictionary=cars[chosen]
-	var n:=c["node"] as Node3D
-	c["state"]="incident"
-	c["speed"]=0.0
-	selected=-1
-	incident_scene.position=n.position
-	incident_scene.rotation.y=n.rotation.y
-	incident_scene.visible=true
-	incident_cones.visible=false
-	incident_damage.visible=scenario==0
-	incident_medical.visible=scenario==3
-	incident_smoke.visible=scenario==4
-	incident_hazard.visible=true
-	incident_label.text="ВЫЗОВ %03d"%dispatch.serial
-	notice="Новый вызов · %s приоритет. Примите или отклоните."%dispatch.priority_name()
-	update_hud()
-	return true
+	var pair:=incident_pair(candidates)
+	var scenarios: Array[int]=[]
+	for i in range(DispatchMission.CATALOG.size()):
+		if i!=DispatchMission.MULTI_CRASH or pair.x>=0:
+			scenarios.append(i)
+	var scenario:=scenarios[rng.randi_range(0,scenarios.size()-1)] if kind<0 else kind
+	if scenario==DispatchMission.MULTI_CRASH:
+		if pair.x<0:
+			return false
+		return begin_city_incident(pair.x,scenario,pair.y)
+	return begin_city_incident(candidates[rng.randi_range(0,candidates.size()-1)],scenario)
 
 func near_incident() -> bool:
 	if not dispatch.active() or driving:
 		return false
 	var n:=cars[dispatch.target]["node"] as Node3D
-	return officer.position.distance_to(n.position)<9.0
+	if officer.position.distance_to(n.position)<9.0:
+		return true
+	if incident_secondary>=0:
+		var second:=cars[incident_secondary]["node"] as Node3D
+		return officer.position.distance_to(second.position)<9.0
+	return false
 
 func dispatch_action() -> void:
 	if not dispatch.active():
@@ -3506,7 +3592,7 @@ func finish_dispatch(outcome: String) -> void:
 		career.register_event("dispatch_complete",reward)
 		score+=int(scenario["points"])
 		result_name="Выполнен"
-		if dispatch.kind in [2,3]:
+		if dispatch.kind in [2,3,DispatchMission.ROADWORKS]:
 			c["state"]="drive"
 			c["speed"]=0.0
 			c["recheck_after"]=clock+20.0
@@ -3530,6 +3616,19 @@ func finish_dispatch(outcome: String) -> void:
 	dispatch_log.append({"id":dispatch.serial,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
 	dispatch_log.back()["priority"]=dispatch.priority_name()
 	dispatch_log.back()["service"]=response_name(dispatch.service_role())
+	dispatch_log.back()["participants"]=2 if incident_secondary>=0 else 1
+	if incident_secondary>=0:
+		var other: Dictionary=cars[incident_secondary]
+		dispatch_log.back()["second_plate"]=String(other["plate"])
+		if outcome=="complete":
+			impound_vehicle(other)
+		else:
+			other["state"]="drive"
+			other["speed"]=0.0
+			other["recheck_after"]=clock+12.0
+	incident_secondary=-1
+	incident_secondary_marker.visible=false
+	incident_roadwork.visible=false
 	if dispatch_log.size()>20:
 		dispatch_log.pop_front()
 	dispatch.reset()
@@ -3577,7 +3676,8 @@ func update_dispatch_hud() -> void:
 	history_button.visible=false
 	var distance:=officer.position.distance_to(n.position)
 	status.text="Вызов %03d  |  %s  |  %.0f сек."%[dispatch.serial,dispatch.priority_name(),dispatch.remaining]
-	evidence.text="До места %.0f м  |  %s\n%s"%[distance,c["plate"],dispatch.instructions()]
+	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
+	evidence.text="До места %.0f м  |  %s%s\n%s"%[distance,c["plate"],participants,dispatch.instructions()]
 	dispatch_cancel_button.visible=dispatch.phase!="service"
 	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
 	dispatch_action_button.visible=dispatch.phase!="report"
@@ -4614,7 +4714,7 @@ func remove_response() -> void:
 	response_load=0.0
 
 func emergency_services_smoke() -> int:
-	assert(DispatchMission.CATALOG.size()==5)
+	assert(DispatchMission.CATALOG.size()>=5)
 	var checks:=0
 	var count:=cars.size()
 	if response_id>=0:
@@ -4673,6 +4773,87 @@ func emergency_services_smoke() -> int:
 		checks+=18
 	print("EMERGENCY_SERVICES_SMOKE_OK scenarios=5 priority=true ambulance=true fire=true timer=5s cleanup=true")
 	return checks
+
+func multi_incident_smoke() -> int:
+	assert(DispatchMission.CATALOG.size()==7 and not dispatch.active())
+	var saved_primary: Dictionary=cars[0].duplicate(true)
+	var saved_secondary: Dictionary=cars[1].duplicate(true)
+	var primary_body:=cars[0]["node"] as Node3D
+	var primary_pose:=primary_body.position
+	var primary_visible:=primary_body.visible
+	var fixture:=isolate_service_fixture(0)
+	var first: Dictionary=cars[0]
+	var second: Dictionary=cars[1]
+	first["state"]="drive"
+	first["recheck_after"]=0.0
+	first["speed"]=0.0
+	second["edge"]=0
+	second["s"]=33.0
+	second["state"]="drive"
+	second["turning"]=false
+	second["next_edge"]=-1
+	second["yield_offset"]=0.0
+	second["recheck_after"]=0.0
+	second["speed"]=0.0
+	clear_lane_change(second)
+	var second_body:=second["node"] as Node3D
+	second_body.visible=true
+	update_car(second)
+	var pair_ids: Array[int]=[0,1]
+	assert(incident_pair(pair_ids)==Vector2i(0,1))
+	var pose_a:=primary_body.position
+	var pose_b:=second_body.position
+	assert(begin_city_incident(0,DispatchMission.MULTI_CRASH,1))
+	assert(incident_secondary==1 and incident_secondary_marker.visible and incident_damage.visible)
+	assert(first["state"]=="incident" and second["state"]=="incident")
+	assert(primary_body.position==pose_a and second_body.position==pose_b)
+	var before:=dispatch_bonus
+	cancel_dispatch()
+	assert(not dispatch.active() and incident_secondary==-1 and not incident_secondary_marker.visible)
+	assert(first["state"]=="drive" and second["state"]=="drive" and dispatch_bonus==before)
+	first["recheck_after"]=0.0
+	second["recheck_after"]=0.0
+	assert(begin_city_incident(0,DispatchMission.MULTI_CRASH,1))
+	dispatch_action()
+	dispatch_action()
+	dispatch_action()
+	dispatch_action()
+	assert(dispatch.phase=="report")
+	report_dispatch(DispatchMission.MULTI_CRASH)
+	assert(dispatch.phase=="service" and dispatch.remaining==5.0)
+	update_dispatch(4.0)
+	assert(first["state"]=="incident" and second["state"]=="incident")
+	update_dispatch(1.0)
+	assert(not dispatch.active() and incident_secondary==-1)
+	assert(first["state"]=="impounded" and second["state"]=="impounded")
+	assert(dispatch_bonus==before+160 and dispatch_log.back()["participants"]==2)
+	assert(dispatch_log.back()["second_plate"]==second["plate"])
+	remove_response()
+	first["edge"]=0
+	first["s"]=44.0
+	first["state"]="drive"
+	first["recheck_after"]=0.0
+	primary_body.visible=true
+	update_car(first)
+	officer.position=primary_body.position+Vector3(2,0.16,0)
+	assert(begin_city_incident(0,DispatchMission.ROADWORKS))
+	assert(incident_roadwork.visible and not incident_secondary_marker.visible)
+	dispatch_action()
+	dispatch_action()
+	dispatch_action()
+	dispatch_action()
+	report_dispatch(DispatchMission.ROADWORKS)
+	assert(dispatch.phase=="service")
+	update_dispatch(5.0)
+	assert(not dispatch.active() and first["state"]=="drive" and not incident_roadwork.visible)
+	assert(dispatch_bonus==before+240 and dispatch_log.back()["participants"]==1)
+	cars[0]=saved_primary
+	cars[1]=saved_secondary
+	primary_body.position=primary_pose
+	primary_body.visible=primary_visible
+	restore_service_fixture(fixture)
+	print("MULTI_INCIDENT_SMOKE_OK pair=true no_teleport=true cancel_cleanup=true roadworks=true timer=5s")
+	return 18
 
 func isolate_service_fixture(target_index: int) -> Dictionary:
 	# Test/preview fixture only: isolate unrelated traffic and place the incident on a long lane.
