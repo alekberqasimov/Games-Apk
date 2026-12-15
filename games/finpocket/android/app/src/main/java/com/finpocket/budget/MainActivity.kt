@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             var motion by remember { mutableStateOf(prefs.getBoolean("motion",true)) }
             val categoryIcons=remember { CategoryIconPreferences(getSharedPreferences("category_icon_appearance",Context.MODE_PRIVATE)) }
             var layout by remember { mutableStateOf(InterfaceMode.restore(prefs.getString("interface_mode", null))) }
+            var layoutSaveFailed by remember { mutableStateOf(false) }
             var tab by rememberSaveable { mutableIntStateOf(0) }
             var preview by remember { mutableStateOf(CalendarSnapshot(FinanceSnapshot(DemoBook(),PlanningBook()))) }
             var calendarMode by rememberSaveable { mutableIntStateOf(0) }
@@ -281,9 +282,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if(persistent){LocalReminderSettings(reminderController);ResetSettings(resetController)}
                                     InterfaceModeSettings(layout) { next ->
-                                        layout=next
-                                        prefs.edit().putString("interface_mode",next.key).apply()
+                                        // This tiny, infrequent preference write must be durable before
+                                        // showing the new layout as selected (including abrupt process stop).
+                                        val saved=prefs.edit().putString("interface_mode",next.key).commit()
+                                        layoutSaveFailed=!saved
+                                        if(saved)layout=next
                                     }
+                                    if(layoutSaveFailed)Text(stringResource(R.string.fp_mode_save_failed),color=MaterialTheme.colorScheme.error)
                                     VisualSkinSettings(skin,{next->skin=next;prefs.edit().putString("visual_skin",next.name).apply()},motion,{next->motion=next;prefs.edit().putBoolean("motion",next).apply()})
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)
                                     LanguageButtons(::selectLanguage)

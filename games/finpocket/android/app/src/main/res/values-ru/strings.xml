@@ -355,4 +355,5 @@
     <string name="fp_review_suggest">Предлагаемая категория: %1$s (совпадения за %2$d дат)</string>
     <string name="fp_review_duplicate">Возможные дубликаты: %1$d. Проверьте существующие записи.</string>
     <string name="fp_review_separate">Это отдельная операция.</string>
+    <string name="fp_mode_save_failed">Не удалось сохранить режим интерфейса. Повторите попытку.</string>
 </resources>

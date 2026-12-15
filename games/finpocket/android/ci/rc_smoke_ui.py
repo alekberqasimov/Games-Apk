@@ -13,6 +13,7 @@ def shell(*args):
     return adb("shell", *args)
 def tree():
     try:
+        shell("rm", "-f", "/sdcard/finpocket-rc-ui.xml")
         shell("uiautomator", "dump", "/sdcard/finpocket-rc-ui.xml")
         return ET.fromstring(shell("cat", "/sdcard/finpocket-rc-ui.xml"))
     except (subprocess.SubprocessError, ET.ParseError):
@@ -39,7 +40,8 @@ def wait(tag=None, text=None, scroll=False):
         if scroll and i % 2 == 1:
             swipe()
         time.sleep(.5)
-    raise AssertionError(f"Element not found: tag={tag}, text={text}")
+    visible_tags = [n.get("resource-id") for n in tree().iter("node") if n.get("resource-id")]
+    raise AssertionError(f"Element not found: tag={tag}, text={text}; visible resource IDs={visible_tags}")
 def tap(tag=None, text=None, scroll=False):
     _, (x1,y1,x2,y2) = wait(tag, text, scroll)
     shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
@@ -77,8 +79,12 @@ for mode in ("intelligence", "lifestyle", "minimal", "emerald"):
     tap(tag="home-budget", scroll=True)
     node, _ = wait(tag="budget-usage", scroll=True)
     assert "123.00 AZN" in node.get("text", ""), node.attrib
+    print(f"PASS: {mode} layout shares budget", flush=True)
 tap(tag="nav-4")
 tap(tag="layout-mode-minimal", scroll=True)
+# Confirm the newly selected layout is visible before force-stop, not just an input event.
+tap(tag="nav-0")
+wait(tag="layout-home-minimal")
 shell("am", "force-stop", PKG)
 launch()
 check_home()

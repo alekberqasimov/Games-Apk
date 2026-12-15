@@ -2,7 +2,7 @@ name: FinPocket quick signed device test
 on:
   workflow_dispatch:
   push:
-    branches: ['finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged','finpocket/qa-i-isolation-staged']
+    branches: ['finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged','finpocket/qa-i-isolation-staged','finpocket/qa-l-smoke-staged']
     paths:
       - 'games/finpocket/android/**'
       - '.github/workflows/finpocket-quick-device-test.yml'
