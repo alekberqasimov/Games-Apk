@@ -22,8 +22,30 @@ const RANKS := [
 const OBJECTIVES := [
 	{"name":"Грамотный патруль","cases":4,"calls":0,"mistakes":0,"bonus":60},
 	{"name":"Помощь городу","cases":0,"calls":2,"mistakes":1,"bonus":90},
-	{"name":"Универсальная смена","cases":2,"calls":1,"mistakes":1,"bonus":75}
+	{"name":"Универсальная смена","cases":2,"calls":1,"mistakes":1,"bonus":75},
+	{"name":"Дорожный контроль","cases":4,"calls":0,"mistakes":1,"bonus":80},
+	{"name":"Оперативное реагирование","cases":0,"calls":2,"mistakes":1,"bonus":105},
+	{"name":"Безопасное преследование","cases":1,"calls":0,"chases":1,"mistakes":1,"bonus":110}
 ]
+const SPECIALTIES := [
+	{"name":"Общий патруль","rank":0,"rep":0,"allowance":0},
+	{"name":"Инспектор движения","rank":2,"rep":60,"allowance":20},
+	{"name":"Группа реагирования","rank":3,"rep":65,"allowance":30},
+	{"name":"Перехват","rank":6,"rep":75,"allowance":45}
+]
+const AWARDS := [
+	{"id":"correct20","name":"За грамотную службу","stat":"cases","target":20,"bonus":120},
+	{"id":"calls10","name":"За помощь городу","stat":"calls","target":10,"bonus":150},
+	{"id":"chases5","name":"За безопасный перехват","stat":"chases","target":5,"bonus":160},
+	{"id":"clean5","name":"За безупречную службу","stat":"clean","target":5,"bonus":180},
+	{"id":"objectives5","name":"Отличник службы","stat":"objectives","target":5,"bonus":200},
+	{"id":"shifts10","name":"За выслугу смен","stat":"shifts","target":10,"bonus":250}
+]
+var specialty := 0
+var shift_specialty := 0
+var shift_allowance := 0
+var service_stats: Dictionary={"cases":0,"calls":0,"chases":0,"mistakes":0,"clean":0,"objectives":0,"shifts":0,"income":0,"expenses":0}
+var earned_awards: Array[String]=[]
 const WALLET_HISTORY_LIMIT := 24
 var objective_kind := 0
 var wallet_history: Array[Dictionary]=[]
@@ -71,25 +93,31 @@ func register_event(kind: String,value: int=0) -> void:
 	match kind:
 		"case_correct":
 			correct_cases+=1
+			service_stats["cases"]=int(service_stats["cases"])+1
 			xp+=maxi(0,value)
 			reputation=mini(100,reputation+1)
 		"dispatch_complete":
 			calls_done+=1
+			service_stats["calls"]=int(service_stats["calls"])+1
 			pending_rewards+=maxi(0,value)
 			xp+=25
 			reputation=mini(100,reputation+2)
 		"pursuit_complete":
 			chases_done+=1
+			service_stats["chases"]=int(service_stats["chases"])+1
 			xp+=12
 			reputation=mini(100,reputation+1)
 		"case_wrong":
 			mistakes+=1
+			service_stats["mistakes"]=int(service_stats["mistakes"])+1
 			reputation=maxi(0,reputation-5)
 		"dispatch_wrong","pursuit_lost","dispatch_failed":
 			mistakes+=1
+			service_stats["mistakes"]=int(service_stats["mistakes"])+1
 			reputation=maxi(0,reputation-3)
 		"collision":
 			mistakes+=1
+			service_stats["mistakes"]=int(service_stats["mistakes"])+1
 			reputation=maxi(0,reputation-2)
 	promote()
 
@@ -100,7 +128,7 @@ func objective_bonus() -> int:
 	if objective_kind<0 or objective_kind>=OBJECTIVES.size():
 		return 0
 	var task: Dictionary=OBJECTIVES[objective_kind]
-	if correct_cases>=int(task["cases"]) and calls_done>=int(task["calls"]) and mistakes<=int(task["mistakes"]):
+	if correct_cases>=int(task["cases"]) and calls_done>=int(task["calls"]) and chases_done>=int(task.get("chases",0)) and mistakes<=int(task["mistakes"]):
 		return int(task["bonus"])
 	return 0
 
@@ -113,6 +141,8 @@ func objective_text() -> String:
 		parts.append("Верные решения %d/%d"%[mini(correct_cases,int(task["cases"])),task["cases"]])
 	if int(task["calls"])>0:
 		parts.append("Вызовы %d/%d"%[mini(calls_done,int(task["calls"])),task["calls"]])
+	if int(task.get("chases",0))>0:
+		parts.append("Погони %d/%d"%[mini(chases_done,int(task["chases"])),int(task["chases"])])
 	parts.append("Ошибки %d/%d"%[mistakes,task["mistakes"]])
 	parts.append("Премия +%d AZN%s"%[task["bonus"]," ✓" if objective_bonus()>0 else ""])
 	return " · ".join(parts)
@@ -126,11 +156,52 @@ func spend(amount: int,description: String) -> bool:
 	if amount<=0 or balance<amount or description.is_empty():
 		return false
 	balance-=amount
+	service_stats["expenses"]=int(service_stats["expenses"])+amount
 	record_wallet("expense",-amount,description)
 	return true
 
+func specialty_available(index: int) -> bool:
+	if index<0 or index>=SPECIALTIES.size():
+		return false
+	var spec: Dictionary=SPECIALTIES[index]
+	return rank_index>=int(spec["rank"]) and reputation>=int(spec["rep"])
+
+func choose_specialty(index: int) -> bool:
+	if active or not specialty_available(index):
+		return false
+	specialty=index
+	return true
+
+func settlement_stats() -> Dictionary:
+	var next: Dictionary=service_stats.duplicate()
+	if active:
+		next["shifts"]=int(next["shifts"])+1
+		if mistakes==0 and correct_cases+calls_done+chases_done>=2:
+			next["clean"]=int(next["clean"])+1
+		if objective_bonus()>0:
+			next["objectives"]=int(next["objectives"])+1
+	return next
+
+func pending_awards() -> Array[String]:
+	var ids: Array[String]=[]
+	if not active:
+		return ids
+	var progress:=settlement_stats()
+	for award in AWARDS:
+		var id:=String(award["id"])
+		if not earned_awards.has(id) and int(progress.get(award["stat"],0))>=int(award["target"]):
+			ids.append(id)
+	return ids
+
+func award_value(ids: Array[String]) -> int:
+	var total:=0
+	for award in AWARDS:
+		if ids.has(String(award["id"])):
+			total+=int(award["bonus"])
+	return total
+
 func projected_pay() -> int:
-	return shift_salary+quality_bonus()+pending_rewards+objective_bonus()
+	return shift_salary+quality_bonus()+pending_rewards+objective_bonus()+shift_allowance+award_value(pending_awards())
 
 func tick(dt: float) -> void:
 	if active:
@@ -141,8 +212,13 @@ func settle(no_open_cases: bool) -> Dictionary:
 		return {}
 	var quality:=quality_bonus()
 	var objective:=objective_bonus()
-	var amount:=shift_salary+quality+pending_rewards+objective
-	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes}
+	var medals:=pending_awards()
+	var medal_bonus:=award_value(medals)
+	var amount:=shift_salary+quality+pending_rewards+objective+shift_allowance+medal_bonus
+	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":shift_allowance,"specialty":shift_specialty,"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes}
+	service_stats=settlement_stats()
+	service_stats["income"]=int(service_stats["income"])+amount
+	earned_awards.append_array(medals)
 	balance+=amount
 	record_wallet("income",amount,"Расчёт смены")
 	shifts_completed+=1
@@ -156,7 +232,11 @@ func start_shift() -> bool:
 	if active:
 		return false
 	shift_number+=1
-	objective_kind=posmod(shift_number-1,OBJECTIVES.size())
+	if not specialty_available(specialty):
+		specialty=0
+	shift_specialty=specialty
+	shift_allowance=int(SPECIALTIES[shift_specialty]["allowance"])
+	objective_kind=posmod(shift_number-1,3) if shift_specialty==0 else 2+shift_specialty
 	active=true
 	elapsed=0.0
 	shift_salary=int(RANKS[rank_index]["salary"])
@@ -168,7 +248,7 @@ func start_shift() -> bool:
 	return true
 
 func serialize() -> Dictionary:
-	return {"rank_schema":2,"economy_schema":1,"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
+	return {"rank_schema":2,"economy_schema":2,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
 	xp=maxi(0,int(data.get("xp",0)))
@@ -182,6 +262,18 @@ func restore(data: Dictionary) -> void:
 	balance=maxi(0,int(data.get("balance",0)))
 	# Old saves keep their exact balance and shift terms; no invented transactions.
 	objective_kind=clampi(int(data.get("objective_kind",-1)),-1,OBJECTIVES.size()-1)
+	specialty=clampi(int(data.get("specialty",0)),0,SPECIALTIES.size()-1)
+	shift_specialty=clampi(int(data.get("shift_specialty",0)),0,SPECIALTIES.size()-1)
+	shift_allowance=clampi(int(data.get("shift_allowance",0)),0,int(SPECIALTIES[shift_specialty]["allowance"]))
+	var stats: Variant=data.get("service_stats",{})
+	for key in service_stats.keys():
+		service_stats[key]=maxi(0,int(stats.get(key,0))) if stats is Dictionary else 0
+	earned_awards.clear()
+	var saved_awards: Variant=data.get("earned_awards",[])
+	if saved_awards is Array:
+		for award in AWARDS:
+			if saved_awards.has(String(award["id"])):
+				earned_awards.append(String(award["id"]))
 	wallet_history.clear()
 	var ledger: Variant=data.get("wallet_history",[])
 	if ledger is Array:

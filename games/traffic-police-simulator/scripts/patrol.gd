@@ -60,6 +60,10 @@ var fleet: FleetState=FleetState.new()
 var garage_view := false
 var ranks_view := false
 var career_finance_view := false
+var career_extra_view := ""
+var career_awards_button: Button
+var career_specialty_button: Button
+var specialty_buttons: Array[Button]=[]
 var career_finance_button: Button
 var garage_button: Button
 var career_ranks_button: Button
@@ -1596,6 +1600,7 @@ func close_tablet() -> void:
 	garage_view=false
 	ranks_view=false
 	career_finance_view=false
+	career_extra_view=""
 	career_view=false
 	tablet_open=false
 	history_open=false
@@ -1608,6 +1613,7 @@ func show_history() -> void:
 	garage_view=false
 	ranks_view=false
 	career_finance_view=false
+	career_extra_view=""
 	career_view=false
 	dispatch_history_view=false
 	protocol_page=0
@@ -2125,6 +2131,7 @@ func smoke_test() -> void:
 	checks+=career_economy_smoke()
 	checks+=navigation_smoke()
 	checks+=garage_smoke()
+	checks+=career_expansion_smoke()
 	checks+=station_smoke()
 	checks+=climate_smoke()
 	checks+=priority_smoke()
@@ -2855,6 +2862,11 @@ func build_tablet() -> void:
 	career_start_button=tablet_button("Начать смену",start_career_shift)
 	career_ranks_button=tablet_button("Все звания",toggle_rank_list)
 	career_finance_button=tablet_button("Финансы",toggle_finance_view)
+	career_awards_button=tablet_button("Награды",func(): toggle_career_extra("awards"))
+	career_specialty_button=tablet_button("Специализация",func(): toggle_career_extra("specialty"))
+	for i in range(CareerState.SPECIALTIES.size()):
+		var spec:=i
+		specialty_buttons.append(tablet_button(String(CareerState.SPECIALTIES[i]["name"]),func(): select_specialty(spec)))
 	for i in range(FleetState.VEHICLES.size()):
 		var index:=i
 		fleet_buttons.append(tablet_button(String(FleetState.VEHICLES[i]["name"]),func(): select_fleet(index)))
@@ -2897,9 +2909,11 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(career_ranks_button,Rect2(x+338,y+h-68,300,49))
 	var fw:=(w-60.0)/3.0
 	for i in range(fleet_buttons.size()):
-		place_control(fleet_buttons[i],Rect2(x+18+float(i)*(fw+12),y+54,fw,54))
+		place_control(fleet_buttons[i],Rect2(x+18+float(i%3)*(fw+12),y+54+floori(float(i)/3.0)*58.0,fw,52))
 	for i in range(upgrade_buttons.size()):
-		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(fw+12),y+118,fw,48))
+		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(tw+8),y+176,tw,48))
+	for i in range(specialty_buttons.size()):
+		place_control(specialty_buttons[i],Rect2(x+18+float(i)*(tw+8),y+118,tw,50))
 	var cw:=(w-60.0)/3.0
 	for i in range(charge_buttons.size()):
 		var slot:=posmod(i,CATALOG_PAGE_SIZE)
@@ -2911,13 +2925,16 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_detain,Rect2(x+18,y+h-68,cw,49))
 	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
-	if history_open and career_view and not garage_view:
-		var career_w:=(w-60.0)/4.0
-		place_control(career_start_button,Rect2(x+18,y+h-68,career_w,49))
-		place_control(career_ranks_button,Rect2(x+18+career_w+8,y+h-68,career_w,49))
-		place_control(career_finance_button,Rect2(x+18+2*(career_w+8),y+h-68,career_w,49))
-		place_control(tablet_close,Rect2(x+18+3*(career_w+8),y+h-68,career_w,49))
-		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
+	if history_open and garage_view:
+		place_control(tablet_result,Rect2(x+20,y+238,w-40,h-390))
+		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
+	elif history_open and career_view:
+		var career_w:=(w-76.0)/6.0
+		var career_controls: Array[Button]=[career_start_button,career_ranks_button,career_finance_button,career_awards_button,career_specialty_button,tablet_close]
+		for i in range(career_controls.size()):
+			place_control(career_controls[i],Rect2(x+18+float(i)*(career_w+8),y+h-68,career_w,49))
+		var offset:=180.0 if career_extra_view=="specialty" else 118.0
+		place_control(tablet_result,Rect2(x+20,y+offset,w-40,h-offset-158.0))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	if tablet_open:
 		layout_case_tablet()
@@ -4084,6 +4101,7 @@ func show_career() -> void:
 	garage_view=false
 	ranks_view=false
 	career_finance_view=false
+	career_extra_view=""
 	career_view=true
 	dispatch_history_view=false
 	history_open=true
@@ -4101,10 +4119,20 @@ func start_career_shift() -> void:
 	close_tablet()
 
 func refresh_career() -> void:
+	career_awards_button.visible=true
+	career_specialty_button.visible=true
+	career_awards_button.text="Личное дело" if career_extra_view=="awards" else "Награды"
+	career_specialty_button.text="Личное дело" if career_extra_view=="specialty" else "Специализация"
 	career_finance_button.visible=true
 	career_finance_button.text="Личное дело" if career_finance_view else "Финансы"
 	career_ranks_button.visible=true
 	career_ranks_button.text="Личное дело" if ranks_view else "Все звания"
+	if career_extra_view=="awards":
+		refresh_awards_view()
+		return
+	if career_extra_view=="specialty":
+		refresh_specialty_view()
+		return
 	if career_finance_view:
 		refresh_finance_view()
 		return
@@ -4120,11 +4148,12 @@ func refresh_career() -> void:
 		"Следующее повышение: "+career.next_rank_text(),
 		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
 		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
-		"Задание смены: "+career.objective_text()
+		"Задание смены: "+career.objective_text(),
+		"Направление: %s · Надбавка %d · Премии за награды %d AZN"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],career.shift_allowance,career.award_value(career.pending_awards())]
 	]
 	if not career.statements.is_empty():
 		var last: Dictionary=career.statements.back()
-		lines.append("Последняя выплата: смена %d · %d AZN (оклад %d + премия %d + вызовы %d + задание %d)"%[last["shift"],last["total"],last["salary"],last["quality"],last["rewards"],int(last.get("objective",0))])
+		lines.append("Последняя выплата: смена %d · %d AZN (надбавка %d · награды %d)"%[last["shift"],last["total"],int(last.get("allowance",0)),int(last.get("medal_bonus",0))])
 	lines.append("Штрафы не являются личным доходом. Все суммы игровые.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
@@ -4431,6 +4460,73 @@ func career_economy_smoke() -> int:
 	print("CAREER_ECONOMY_SMOKE_OK objectives=3 ledger=true legacy=true duplicate_payment=false")
 	return 24
 
+func career_expansion_smoke() -> int:
+	var probe:=CareerState.new()
+	assert(CareerState.SPECIALTIES.size()==4 and CareerState.AWARDS.size()==6)
+	assert(not probe.choose_specialty(0))
+	for i in range(20):
+		probe.register_event("case_correct",10)
+	assert(probe.pending_awards().has("correct20") and probe.earned_awards.is_empty())
+	probe.tick(CareerState.SHIFT_SECONDS)
+	var expected:=probe.projected_pay()
+	assert(probe.settle(false).is_empty())
+	var paid:=probe.settle(true)
+	assert(int(paid["medal_bonus"])==120 and int(paid["total"])==expected)
+	assert(probe.earned_awards.size()==1 and probe.balance==expected)
+	assert(probe.settle(true).is_empty() and probe.wallet_history.size()==1)
+	probe.xp=1700
+	probe.reputation=90
+	probe.promote()
+	assert(probe.choose_specialty(3))
+	assert(probe.start_shift() and probe.shift_specialty==3 and probe.shift_allowance==45 and probe.objective_kind==5)
+	assert(not probe.choose_specialty(1))
+	probe.register_event("case_correct",10)
+	assert(probe.objective_bonus()==0)
+	probe.register_event("pursuit_complete")
+	assert(probe.objective_bonus()==110 and not probe.pending_awards().has("correct20"))
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.balance==probe.balance and restored.earned_awards==probe.earned_awards and restored.shift_allowance==45)
+	assert(restored.objective_bonus()==110 and restored.projected_pay()==probe.projected_pay())
+	restored.reputation=40
+	restored.tick(CareerState.SHIFT_SECONDS)
+	assert(not restored.settle(true).is_empty())
+	assert(restored.start_shift() and restored.specialty==0 and restored.shift_allowance==0)
+	var legacy:=CareerState.new()
+	legacy.restore({"rank_schema":2,"economy_schema":1,"balance":435,"rank_index":2,"xp":300,"reputation":65,"active":true,"shift_salary":130,"objective_kind":0})
+	assert(legacy.balance==435 and legacy.projected_pay()==130 and legacy.earned_awards.is_empty())
+	assert(legacy.service_stats["cases"]==0 and legacy.specialty==0 and legacy.shift_allowance==0)
+	var vehicles:=FleetState.new()
+	assert(FleetState.VEHICLES.size()==6 and FleetState.UPGRADES.size()==4)
+	assert(not vehicles.choose(5,10) and vehicles.choose(5,11) and vehicles.speed()==29.0)
+	legacy.balance=300
+	assert(vehicles.purchase(2,legacy) and vehicles.purchase(3,legacy) and legacy.balance==0)
+	assert(not vehicles.purchase(2,legacy) and absf(vehicles.grip(0.72)-0.80)<0.001 and vehicles.grip(1.0)==1.0)
+	assert(vehicles.steering_response()==6.5 and legacy.service_stats["expenses"]==300)
+	var restored_fleet:=FleetState.new()
+	restored_fleet.restore(vehicles.serialize(),11)
+	assert(restored_fleet.selected==5 and restored_fleet.tires and restored_fleet.steering_upgrade)
+	restored_fleet.restore({"selected":2,"engine":true,"brakes":true},6)
+	assert(restored_fleet.selected==2 and restored_fleet.engine and restored_fleet.brakes and not restored_fleet.tires and not restored_fleet.steering_upgrade)
+	show_career()
+	toggle_career_extra("awards")
+	assert(career_extra_view=="awards" and tablet_title.text.contains("НАГРАДЫ"))
+	toggle_career_extra("specialty")
+	assert(career_extra_view=="specialty" and specialty_buttons[0].visible)
+	for viewport_size in [Vector2(1280,720),Vector2(1664,720),Vector2(1920,720)]:
+		layout_tablet(viewport_size)
+		var controls: Array[Button]=[career_start_button,career_ranks_button,career_finance_button,career_awards_button,career_specialty_button,tablet_close]
+		for i in range(controls.size()):
+			for j in range(i):
+				assert(not controls[i].get_global_rect().intersects(controls[j].get_global_rect()))
+		for i in range(specialty_buttons.size()):
+			for j in range(i):
+				assert(not specialty_buttons[i].get_global_rect().intersects(specialty_buttons[j].get_global_rect()))
+	close_tablet()
+	assert(career_extra_view=="")
+	print("CAREER_EXPANSION_SMOKE_OK medals=6 specialties=4 vehicles=6 upgrades=4 once_only=true legacy=true")
+	return 40
+
 func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
@@ -4443,6 +4539,7 @@ func show_garage() -> void:
 	career_view=false
 	ranks_view=false
 	career_finance_view=false
+	career_extra_view=""
 	dispatch_history_view=false
 	history_open=true
 	tablet_open=false
@@ -4454,8 +4551,10 @@ func apply_fleet() -> void:
 	patrol_car.max_forward=fleet.speed()
 	patrol_car.acceleration=fleet.acceleration()
 	patrol_car.brake_power=fleet.braking()
+	patrol_car.steering_response=fleet.steering_response()
+	patrol_car.traction=fleet.grip(climate.grip())
 	if int(patrol_car.get_meta("fleet_index",-1))!=fleet.selected:
-		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]))
+		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]),Color(String(info.get("paint","#e7e9e8"))))
 		patrol_car.set_meta("fleet_index",fleet.selected)
 
 func select_fleet(index: int) -> void:
@@ -4487,27 +4586,75 @@ func refresh_garage() -> void:
 		b.visible=true
 		b.disabled=not access or not available or i==fleet.selected
 		b.text=String(info["name"])+(" ✓" if i==fleet.selected else (" · ур. %d"%(int(info["rank"])+1) if not available else ""))
-		lines.append("%s · %.0f км/ч · %s"%[info["name"],float(info["speed"])*3.6,"доступен" if available else CareerState.RANKS[int(info["rank"])]["name"]])
+		if i==fleet.selected:
+			lines.append("Макс. скорость: %.0f км/ч · Базовый разгон: %.1f м/с²"%[float(info["speed"])*3.6,float(info["accel"])])
 	for i in range(upgrade_buttons.size()):
 		var info: Dictionary=FleetState.UPGRADES[i]
 		var b:=upgrade_buttons[i]
 		b.visible=true
 		b.disabled=not access or fleet.owns(i) or career.balance<int(info["price"])
 		b.text=String(info["name"])+(" ✓" if fleet.owns(i) else " · %d AZN"%int(info["price"]))
-	lines.append("Двигатель: +0.8 м/с² к разгону. Тормоза: +2 м/с² к торможению.")
-	lines.append("Улучшения действуют на весь автопарк. Автопилот сохраняет свои ограничения.")
+	lines.append("Двигатель: +0.8 м/с² · Тормоза: +2 м/с².")
+	lines.append("Шины: +0.08 к сцеплению на мокрой дороге (до 1.0). Руль: быстрее реакция.")
+	lines.append("Улучшения действуют на весь автопарк; ограничения безопасности сохраняются.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Личный баланс: %d AZN · Разгон %.1f м/с² · Торможение %.0f м/с²"%[career.balance,fleet.acceleration(),fleet.braking()]
 
 func toggle_rank_list() -> void:
 	career_finance_view=false
+	career_extra_view=""
 	ranks_view=not ranks_view
 	refresh_tablet()
 
 func toggle_finance_view() -> void:
 	ranks_view=false
+	career_extra_view=""
 	career_finance_view=not career_finance_view
 	refresh_tablet()
+
+func toggle_career_extra(view: String) -> void:
+	ranks_view=false
+	career_finance_view=false
+	career_extra_view="" if career_extra_view==view else view
+	refresh_tablet()
+
+func select_specialty(index: int) -> void:
+	if not career_view or career_extra_view!="specialty" or not no_open_cases() or not career.choose_specialty(index):
+		return
+	if not test_mode and not preview_mode:
+		save_profile()
+	refresh_tablet()
+
+func refresh_awards_view() -> void:
+	tablet_title.text="СЛУЖЕБНЫЕ НАГРАДЫ И СТАТИСТИКА"
+	var stats: Dictionary=career.service_stats
+	var lines: Array[String]=["Учёт с v0.16.3: решений %d · вызовов %d · погонь %d · ошибок %d"%[stats["cases"],stats["calls"],stats["chases"],stats["mistakes"]],"Смены %d · без ошибок %d · задания %d · доходы %d AZN · расходы %d AZN"%[stats["shifts"],stats["clean"],stats["objectives"],stats["income"],stats["expenses"]],""]
+	var pending:=career.pending_awards()
+	for award in CareerState.AWARDS:
+		var id:=String(award["id"])
+		var progress:=mini(int(stats.get(award["stat"],0)),int(award["target"]))
+		var mark: String="✓ Получена" if career.earned_awards.has(id) else ("К выплате" if pending.has(id) else "%d/%d"%[progress,int(award["target"])])
+		lines.append("%s · %s · +%d AZN"%[String(award["name"]),mark,int(award["bonus"])])
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text="Награды: %d/%d · Новые премии после смены: %d AZN"%[career.earned_awards.size(),CareerState.AWARDS.size(),career.award_value(pending)]
+
+func refresh_specialty_view() -> void:
+	tablet_title.text="НАПРАВЛЕНИЯ СЛУЖБЫ"
+	var lines: Array[String]=["Выберите направление между сменами. Надбавка фиксируется при начале смены."]
+	for i in range(specialty_buttons.size()):
+		var spec: Dictionary=CareerState.SPECIALTIES[i]
+		var b:=specialty_buttons[i]
+		b.visible=true
+		b.disabled=career.active or not career.specialty_available(i) or i==career.specialty
+		b.text=String(spec["name"])+(" ✓" if i==career.specialty else "")
+		terminal_style(b,"selected" if i==career.specialty else "default")
+		lines.append("%s · звание %d · репутация %d · надбавка +%d AZN"%[spec["name"],int(spec["rank"])+1,spec["rep"],spec["allowance"]])
+	lines.append("Специализированные задания: проверки, вызовы или успешное преследование.")
+	lines.append("При снижении репутации ниже порога следующая смена начинается в общем патруле.")
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text="Текущее: %s · Следующая смена: %s"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"]]
+	career_start_button.visible=not career.active
+	career_start_button.disabled=not no_open_cases()
 
 func refresh_finance_view() -> void:
 	tablet_title.text="ЛИЧНЫЕ ФИНАНСЫ · %s"%career.rank_name()
@@ -5309,7 +5456,7 @@ func station_smoke() -> int:
 
 func update_climate(dt: float) -> void:
 	climate.tick(dt)
-	patrol_car.traction=climate.grip()
+	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	climate_acc+=dt
 	if climate_acc>=0.65 or sky_condition!=climate.condition():
@@ -5354,7 +5501,7 @@ func apply_climate() -> void:
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
 	world_env.fog_density=0.038 if condition==WorldClimate.FOG else (0.009 if condition==WorldClimate.RAIN else 0.0)
 	art.update_road_surface(day,climate.wetness)
-	patrol_car.traction=climate.grip()
+	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	var lamps_needed:=climate.lights_needed()
 	lamp_on=art.material(Color("#fff0cc"),0.5,0.0,1.8)

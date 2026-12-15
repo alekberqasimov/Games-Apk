@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.3 combined candidate (0.16.1–0.16.3)
+Six permanent awards and one-time premiums, service statistics, four specializations with gated next-shift allowances and tasks, six fleet variants and four upgrades, finance/awards/specialization screens, legacy compatibility. Code 27. CI pending.
+
 ## 0.16.0 candidate
 Rotating shift assignments and quality bonuses, wallet transaction journal and finance tablet view, legacy save continuity and guarded upgrade spending. Code 26; CI pending.
 
