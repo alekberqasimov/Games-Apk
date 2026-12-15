@@ -17,11 +17,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
-/** Connection-only probe. Never inspect payload, package, key, history or ranking. */
+/** Optional source-identification probe. Never inspect notification content, key, history or ranking.
+ * Only the explicitly selected Wallet package is counted, in memory, while armed.
+ */
 internal object NotificationProbeConnection{
     var connected by mutableStateOf(false)
         private set
-    fun update(value:Boolean){connected=value}
+    var walletEvents by mutableIntStateOf(0)
+        private set
+    var armed by mutableStateOf(false)
+        private set
+    fun update(value:Boolean){connected=value;if(!value)stop()}
+    fun start(){if(connected){walletEvents=0;armed=true}}
+    fun stop(){armed=false;walletEvents=0}
+    fun observe(pkg:String?){
+        if(connected&&armed&&NotificationSourceConfig.matchesWallet(pkg))
+            walletEvents=minOf(9999,walletEvents+1)
+    }
 }
 
 class NotificationConnectionProbe:NotificationListenerService(){
@@ -38,7 +50,14 @@ class NotificationConnectionProbe:NotificationListenerService(){
         super.onDestroy()
     }
     override fun onNotificationPosted(sbn:StatusBarNotification?){
-        // No source profiles approved. Discard all events, even own app events.
+        // No content access. This explicit diagnostic verifies the package only.
+        if(!captureLabAvailable(packageName)||!NotificationProbeConnection.armed)return
+        if(Build.VERSION.SDK_INT<27)return
+        val component=ComponentName(this,NotificationConnectionProbe::class.java)
+        val grant=try{getSystemService(NotificationManager::class.java)?.isNotificationListenerAccessGranted(component)==true}
+            catch(_:RuntimeException){false}
+        if(!grant){NotificationProbeConnection.stop();return}
+        NotificationProbeConnection.observe(sbn?.packageName)
     }
     override fun onNotificationRemoved(sbn:StatusBarNotification?){}
 }
@@ -46,6 +65,24 @@ class NotificationConnectionProbe:NotificationListenerService(){
 /** Separate user consent and OS grant. No grant opens financial ingestion in this increment. */
 internal class NotificationProbeController(private val activity:ComponentActivity){
     private val component=ComponentName(activity,NotificationConnectionProbe::class.java)
+    private val config=activity.getSharedPreferences("notification_source_config",Context.MODE_PRIVATE)
+    var walletSelected by mutableStateOf(config.getBoolean("google_wallet_selected",false))
+        private set
+    var configError by mutableStateOf(false)
+        private set
+    fun selectWallet(enabled:Boolean){
+        if(!available)return
+        NotificationProbeConnection.stop()
+        val saved=config.edit().putBoolean("google_wallet_selected",enabled).commit()
+        configError=!saved
+        if(saved)walletSelected=enabled
+    }
+    fun startWalletCheck(){
+        refresh()
+        if(available&&consent&&granted&&walletSelected&&NotificationProbeConnection.connected)
+            NotificationProbeConnection.start()
+    }
+    fun stopWalletCheck(){NotificationProbeConnection.stop()}
     val available=captureLabAvailable(activity.packageName)&&Build.VERSION.SDK_INT>=27
     var consent by mutableStateOf(false)
         private set
@@ -57,9 +94,10 @@ internal class NotificationProbeController(private val activity:ComponentActivit
         granted=if(available&&Build.VERSION.SDK_INT>=27)try{
             activity.getSystemService(NotificationManager::class.java)?.isNotificationListenerAccessGranted(component)==true
         }catch(_:RuntimeException){false}else false
+        if(!granted)NotificationProbeConnection.stop()
     }
     fun acceptDisclosure(){if(available){consent=true;settingsFailed=false;refresh()}}
-    fun revokeConsent(){consent=false}
+    fun revokeConsent(){consent=false;NotificationProbeConnection.stop()}
     fun openSettings(revoke:Boolean=false){
         if(!available||(!revoke&&!consent))return
         settingsFailed=false
@@ -89,6 +127,24 @@ internal class NotificationProbeController(private val activity:ComponentActivit
                 Text(stringResource(if(controller.granted)R.string.fp_probe_granted else R.string.fp_probe_not_granted),modifier=Modifier.testTag("probe-grant"))
                 Text(stringResource(if(NotificationProbeConnection.connected&&controller.granted)R.string.fp_probe_connected else R.string.fp_probe_disconnected))
                 Text(stringResource(R.string.fp_probe_no_capture),modifier=Modifier.testTag("probe-no-capture"))
+                HorizontalDivider()
+                Text(stringResource(R.string.fp_sources_title),style=MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Column(Modifier.weight(1f)){
+                        Text("Google Wallet",style=MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.fp_wallet_profile_status),style=MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(controller.walletSelected,controller::selectWallet,modifier=Modifier.testTag("wallet-source-switch"))
+                }
+                Text(stringResource(R.string.fp_wallet_check_notice),style=MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.fp_wallet_event_count,NotificationProbeConnection.walletEvents),modifier=Modifier.testTag("wallet-event-count"))
+                Button(onClick={controller.startWalletCheck()},enabled=controller.walletSelected&&controller.consent&&controller.granted&&NotificationProbeConnection.connected&&!NotificationProbeConnection.armed,modifier=Modifier.fillMaxWidth().testTag("wallet-check-start")){
+                    Text(stringResource(R.string.fp_wallet_check_start))
+                }
+                OutlinedButton(onClick={controller.stopWalletCheck()},enabled=NotificationProbeConnection.armed,modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.fp_wallet_check_stop))
+                }
+                if(controller.configError)Text(stringResource(R.string.fp_wallet_config_error),color=MaterialTheme.colorScheme.error)
                 Button(onClick={controller.openSettings()},enabled=controller.consent,modifier=Modifier.fillMaxWidth().testTag("probe-settings")){Text(stringResource(R.string.fp_probe_settings))}
                 OutlinedButton(onClick={controller.revokeConsent();controller.openSettings(revoke=true)},enabled=controller.granted,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_probe_revoke))}
                 OutlinedButton(onClick={controller.refresh()},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_probe_refresh))}

@@ -389,7 +389,7 @@
     <string name="fp_lab_confirmed">Вымышленная операция подтверждена</string>
     <string name="fp_lab_error">Не удалось выполнить или проверить действие. Обновите и проверьте журнал перед повтором.</string>
     <string name="fp_probe_title">Проверка подключения уведомлений</string>
-    <string name="fp_probe_disclosure">Доступ Android к уведомлениям может раскрывать уведомления других приложений, включая чувствительные данные. Этот тест проверяет только состояние подключения. Все уведомления отбрасываются без чтения и хранения содержимого. Нет подключения к банкам и автоматических записей. Доступ добровольный; отзовите его в настройках Android.</string>
+    <string name="fp_probe_disclosure">Доступ Android к уведомлениям может раскрывать чувствительные уведомления других приложений. Этот тест проверяет подключение и, только при явном запуске проверки Wallet, считает события выбранного пакета Google Wallet в памяти. Содержимое не читается, текст не сохраняется, финансовые записи не создаются. Доступ добровольный; отзовите его в настройках Android.</string>
     <string name="fp_probe_unavailable">Проверка подключения недоступна на этом устройстве.</string>
     <string name="fp_probe_consent">Согласен открыть настройки доступа к уведомлениям Android для проверки подключения.</string>
     <string name="fp_probe_granted">Доступ Android: предоставлен</string>
@@ -401,4 +401,11 @@
     <string name="fp_probe_revoke">Отозвать в настройках Android</string>
     <string name="fp_probe_refresh">Обновить состояние доступа</string>
     <string name="fp_probe_error">Не удалось открыть настройки. Управляйте доступом в настройках Android.</string>
+    <string name="fp_sources_title">Источники уведомлений</string>
+    <string name="fp_wallet_profile_status">Источник доступен для диагностики подключения. Парсер платежей ожидает проверки формата.</string>
+    <string name="fp_wallet_check_notice">Добровольная проверка в текущей сессии: считает события уведомлений Google Wallet без чтения содержимого. Это не число платежей. Останавливается при отключении, отзыве доступа, уничтожении экрана или завершении процесса.</string>
+    <string name="fp_wallet_event_count">События уведомлений Wallet: %1$d</string>
+    <string name="fp_wallet_check_start">Начать проверку Wallet</string>
+    <string name="fp_wallet_check_stop">Остановить проверку Wallet</string>
+    <string name="fp_wallet_config_error">Не удалось сохранить конфигурацию источника.</string>
 </resources>

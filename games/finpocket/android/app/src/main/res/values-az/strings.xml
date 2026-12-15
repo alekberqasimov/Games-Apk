@@ -389,7 +389,7 @@
     <string name="fp_lab_confirmed">Uydurma əməliyyat təsdiqləndi</string>
     <string name="fp_lab_error">Əməliyyat tamamlanmadı və ya təsdiqlənmədi. Təkrar cəhddən əvvəl jurnalı yenidən yükləyib yoxlayın.</string>
     <string name="fp_probe_title">Bildiriş bağlantısının sınağı</string>
-    <string name="fp_probe_disclosure">Android bildirişlərinə giriş digər tətbiqlərin bildirişlərini, o cümlədən həssas məlumatları əlçatan edə bilər. Bu development sınağı yalnız bağlantı vəziyyətini yoxlayır. Bütün bildirişlər məzmunu oxunmadan və saxlanılmadan kənarlaşdırılır. Bank bağlantısı və avtomatik əməliyyat yoxdur. Giriş könüllüdür; Android tənzimləmələrindən ləğv edin.</string>
+    <string name="fp_probe_disclosure">Android bildirişlərinə giriş digər tətbiqlərin həssas bildirişlərini əlçatan edə bilər. Bu development sınağı bağlantı vəziyyətini yoxlayır və yalnız Wallet yoxlamasını ayrıca başlatdıqda seçilmiş Google Wallet paketinin hadisələrini yaddaşda sayır. Bildiriş məzmunu oxunmur, mətn saxlanılmır, maliyyə əməliyyatı yaradılmır. Giriş könüllüdür; Android tənzimləmələrindən ləğv edin.</string>
     <string name="fp_probe_unavailable">Bu cihazda bağlantı sınağı mövcud deyil.</string>
     <string name="fp_probe_consent">Bağlantı sınağı üçün Android bildiriş icazəsi tənzimləmələrinin açılmasına razıyam.</string>
     <string name="fp_probe_granted">Android icazəsi: verilib</string>
@@ -401,4 +401,11 @@
     <string name="fp_probe_revoke">Android tənzimləmələrində ləğv et</string>
     <string name="fp_probe_refresh">İcazə vəziyyətini yenilə</string>
     <string name="fp_probe_error">Tənzimləmələr açılmadı. İcazəni Android tənzimləmələrində idarə edin.</string>
+    <string name="fp_sources_title">Bildiriş mənbələri</string>
+    <string name="fp_wallet_profile_status">Mənbə bağlantı sınağı üçün mövcuddur. Ödəniş parseri format təsdiqini gözləyir.</string>
+    <string name="fp_wallet_check_notice">Könüllü sessiya sınağı: Google Wallet bildiriş hadisələrini məzmunu oxumadan sayır. Bu, ödəniş sayı deyil. Bağlantı və ya icazə ləğv ediləndə, tətbiqin ekranı məhv ediləndə və ya proses bağlananda dayanır.</string>
+    <string name="fp_wallet_event_count">Wallet bildiriş hadisələri: %1$d</string>
+    <string name="fp_wallet_check_start">Wallet yoxlamasını başlat</string>
+    <string name="fp_wallet_check_stop">Wallet yoxlamasını dayandır</string>
+    <string name="fp_wallet_config_error">Mənbə konfiqurasiyası saxlanılmadı.</string>
 </resources>

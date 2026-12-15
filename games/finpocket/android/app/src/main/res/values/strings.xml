@@ -389,7 +389,7 @@
     <string name="fp_lab_confirmed">Fictional entry confirmed</string>
     <string name="fp_lab_error">Could not complete or verify the action. Reload and check the ledger before retrying.</string>
     <string name="fp_probe_title">Notification connection test</string>
-    <string name="fp_probe_disclosure">Android notification access can expose notifications from other apps, including sensitive information. This development probe checks connection status only. It discards every notification without reading or storing content. No bank connection or automatic entries. Access is optional; revoke it in Android settings.</string>
+    <string name="fp_probe_disclosure">Android notification access can expose sensitive notifications from other apps. This development probe checks connection status and, if you explicitly start the Wallet check, counts events from the selected Google Wallet package in memory. It never reads notification content, stores message text or creates financial entries. Access is optional; revoke it in Android settings.</string>
     <string name="fp_probe_unavailable">Connection test unavailable on this device.</string>
     <string name="fp_probe_consent">I agree to open Android notification-access settings for this connection test.</string>
     <string name="fp_probe_granted">Android access: granted</string>
@@ -401,4 +401,11 @@
     <string name="fp_probe_revoke">Revoke in Android settings</string>
     <string name="fp_probe_refresh">Refresh access status</string>
     <string name="fp_probe_error">Could not open settings. Manage access manually in Android settings.</string>
+    <string name="fp_sources_title">Notification sources</string>
+    <string name="fp_wallet_profile_status">Source available for connection diagnostics. Payment parser pending verification.</string>
+    <string name="fp_wallet_check_notice">Optional session-only check: count Google Wallet notification events without reading content. Not a payment count. Stops on disconnect, revocation, app activity destruction or process death.</string>
+    <string name="fp_wallet_event_count">Wallet notification events: %1$d</string>
+    <string name="fp_wallet_check_start">Start Wallet check</string>
+    <string name="fp_wallet_check_stop">Stop Wallet check</string>
+    <string name="fp_wallet_config_error">Could not save source configuration.</string>
 </resources>

@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume();if(::reminderController.isInitialized){reminderController.refresh();LocalReminder.rearm(this)};if(::notificationProbe.isInitialized)notificationProbe.refresh()}
     override fun onPause(){if(::deviceLock.isInitialized)deviceLock.pause();super.onPause()}
     override fun onStop(){if(::deviceLock.isInitialized)deviceLock.stop();super.onStop()}
-    override fun onDestroy(){if(::deviceLock.isInitialized)deviceLock.destroy();super.onDestroy()}
+    override fun onDestroy(){if(::notificationProbe.isInitialized)notificationProbe.revokeConsent();if(::deviceLock.isInitialized)deviceLock.destroy();super.onDestroy()}
     override fun attachBaseContext(newBase: Context) {
         val stored = newBase.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("language", null)
         val device = newBase.resources.configuration.locales[0].language
