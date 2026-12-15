@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
             }
             var journalStart by remember { mutableStateOf<EntryKind?>(null) }
             var journalSection by rememberSaveable{mutableIntStateOf(0)}
+            var entryRequest by remember{mutableIntStateOf(0)}
+            fun openEntry(kind:EntryKind){budgetOpen=false;journalSection=0;journalStart=kind;entryRequest++;tab=1}
             fun applyCommand(command:JournalCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.applyPreview(command)
@@ -152,7 +154,7 @@ class MainActivity : ComponentActivity() {
                         bottomBar = {
                             NavigationBar(containerColor=MaterialTheme.colorScheme.surface, tonalElevation=0.dp) {
                                 layout.navigationOrder.forEach { index ->
-                                    NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { openSection(index) }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(tabs[index]), maxLines = 1, style = MaterialTheme.typography.labelSmall) })
+                                    NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { openSection(index) }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(tabs[index]), maxLines = 2, style = MaterialTheme.typography.labelSmall) })
                                 }
                             }
                         }
@@ -164,6 +166,9 @@ class MainActivity : ComponentActivity() {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
                                     Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), modifier=if(tab==0&&!budgetOpen)Modifier.testTag("layout-home-${layout.key}") else Modifier, style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
                                 }
+                                if(tab!=4) FilledTonalIconButton(onClick={openEntry(EntryKind.EXPENSE)},modifier=Modifier.size(48.dp).testTag("global-add-entry")){
+                                    Icon(painterResource(R.drawable.fp_action_add),contentDescription=stringResource(R.string.demo_add_entry))
+                                }
                                 if(!endUser) Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.secondaryContainer) { Text(stringResource(R.string.preview_badge),Modifier.padding(horizontal=10.dp,vertical=6.dp),style=MaterialTheme.typography.labelSmall) }
                             }
                             if(!endUser) Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -173,7 +178,7 @@ class MainActivity : ComponentActivity() {
                                     BudgetPlanner(book,planning,persistent,::applyPlan)
                                 }else if(layout!=InterfaceMode.EMERALD){
                                     AdaptiveFinanceHome(currentCalendar,layout,
-                                        onQuick={journalSection=0;journalStart=it;tab=1},onJournal={openSection(1)},onBudget={budgetOpen=true},
+                                        onQuick=::openEntry,onJournal={openSection(1)},onBudget={budgetOpen=true},
                                         onGoals={openSection(2)},onReports={calendarMode=1;tab=3},onCalendar={calendarMode=0;tab=3},
                                         onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                 }else{
@@ -186,11 +191,11 @@ class MainActivity : ComponentActivity() {
                                             Text("›",style=MaterialTheme.typography.headlineMedium)
                                         }
                                     }
-                                    PocketDashboard(book,onJournal={openSection(1)},onQuick={journalSection=0;journalStart=it;tab=1},onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null,onAccounts={journalStart=null;journalSection=1;tab=1})
+                                    PocketDashboard(book,onJournal={openSection(1)},onQuick=::openEntry,onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null,onAccounts={journalStart=null;journalSection=1;tab=1})
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                     OutlinedButton(onClick={calendarMode=0;tab=3},modifier=Modifier.fillMaxWidth().testTag("home-calendar")){Text(stringResource(R.string.fp_cal_calendar))}
                                 }
-                                1 -> DemoJournal(book,initialKind=journalStart,initialSection=journalSection,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,update=::applyCommand)
+                                1 -> key(entryRequest){DemoJournal(book,initialKind=journalStart,initialSection=journalSection,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,update=::applyCommand)}
                                 2 -> GoalPlanner(currentFinance,persistent,::applyPlan,::applyLinkedGoal)
                                 3 -> FinanceCalendarScreen(currentCalendar,calendarMode,{calendarMode=it},
                                     boundedFinanceDay(LocalDate.ofEpochDay(calendarEpoch)),{calendarEpoch=it.toEpochDay()},::applyCalendar)

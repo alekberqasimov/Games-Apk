@@ -85,12 +85,13 @@ private val iconSpecs=listOf(
 }
 @Composable private fun IconTile(spec:IconSpec,size:Dp=48.dp,selected:Boolean=false){
     val motion=LocalMotion.current
-    val animated by animateFloatAsState(if(selected)0.93f else 1f,animationSpec=tween(if(motion)150 else 0),label="icon-selection")
+    val animated by animateFloatAsState(if(selected)0.97f else 1f,animationSpec=tween(if(motion)150 else 0),label="icon-selection")
     val shape=RoundedCornerShape(13.dp)
-    Box(Modifier.size(size).graphicsLayer{scaleX=animated;scaleY=animated}.shadow(if(selected)5.dp else 2.dp,shape).clip(shape)
-        .background(Brush.linearGradient(listOf(Color.White,spec.tint,spec.tint.copy(alpha=.85f))))
-        .border(if(selected)2.dp else 1.dp,if(selected)MaterialTheme.colorScheme.primary else Color.White.copy(alpha=.8f),shape),
-        contentAlignment=Alignment.Center){Image(painterResource(spec.image),contentDescription=null,modifier=Modifier.size(size*0.58f))}
+    val scheme=MaterialTheme.colorScheme
+    Box(Modifier.size(size).graphicsLayer{scaleX=animated;scaleY=animated}.clip(shape)
+        .background(if(selected)scheme.primaryContainer else spec.tint.copy(alpha=.25f))
+        .border(if(selected)2.dp else 0.dp,if(selected)scheme.primary else Color.Transparent,shape),
+        contentAlignment=Alignment.Center){Icon(painterResource(spec.image),contentDescription=null,tint=scheme.onSurface,modifier=Modifier.size(size*0.60f))}
 }
 @Composable internal fun CategoryIconDialog(categoryId:String,label:String,onDismiss:()->Unit){
     val store=LocalCategoryIcons.current
@@ -180,6 +181,21 @@ private val iconSpecs=listOf(
     var query by remember{mutableStateOf("")}
     val picked=options.firstOrNull{it.id==selected}
     Text(stringResource(R.string.demo_categories),style=MaterialTheme.typography.labelMedium)
+    val quick=options.take(6)
+    quick.chunked(3).forEach{row->
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            row.forEach{option->
+                val active=option.id==selected
+                Surface(modifier=Modifier.weight(1f).selectable(selected=active,role=Role.RadioButton,onClick={onSelect(option.id)}).testTag("quick-category-${option.id}"),shape=RoundedCornerShape(12.dp),color=if(active)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.40f)){
+                    Column(Modifier.padding(8.dp).heightIn(min=64.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        CategoryBadge(option.id,34.dp)
+                        Text(book.categoryLabel(option.id),style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            repeat(3-row.size){Spacer(Modifier.weight(1f))}
+        }
+    }
     OutlinedCard(onClick={query="";open=true},modifier=Modifier.fillMaxWidth().testTag("entry-category")){
         Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             CategoryBadge(picked?.id)
@@ -203,4 +219,13 @@ private val iconSpecs=listOf(
             }
         }
     },confirmButton={TextButton(onClick={open=false}){Text(stringResource(R.string.demo_cancel))}})
+}
+
+@Composable internal fun EntryKindIcon(kind:com.finpocket.budget.domain.EntryKind,modifier:Modifier=Modifier){
+    val id=when(kind){
+        com.finpocket.budget.domain.EntryKind.INCOME->R.drawable.fp_action_income
+        com.finpocket.budget.domain.EntryKind.EXPENSE->R.drawable.fp_action_expense
+        com.finpocket.budget.domain.EntryKind.TRANSFER->R.drawable.fp_action_transfer
+    }
+    Icon(painterResource(id),contentDescription=null,modifier=modifier,tint=if(kind==com.finpocket.budget.domain.EntryKind.EXPENSE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 }

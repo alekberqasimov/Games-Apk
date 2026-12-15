@@ -56,7 +56,7 @@ import androidx.compose.ui.platform.LocalConfiguration
             listOf(EntryKind.INCOME to "+",EntryKind.EXPENSE to "−",EntryKind.TRANSFER to "↔").forEach { (kind,symbol) ->
                 OutlinedCard(onClick={onQuick(kind)},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(vertical=14.dp,horizontal=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Text(symbol,style=MaterialTheme.typography.headlineSmall,color=if(kind==EntryKind.EXPENSE) negative else positive)
+                        EntryKindIcon(kind,Modifier.size(28.dp))
                         Text(kindLabel(kind),style=MaterialTheme.typography.labelMedium)
                     }
                 }

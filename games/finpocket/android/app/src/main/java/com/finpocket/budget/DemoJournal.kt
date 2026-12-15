@@ -1,8 +1,16 @@
 package com.finpocket.budget
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -88,33 +96,70 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     if (error) Text(stringResource(R.string.demo_invalid), color = MaterialTheme.colorScheme.error)
     when(section) {
         0 -> {
-            Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE; editor = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_add_entry)) }
-            if(editor) key(editing?.id ?: "new") {
-                EntryEditor(book,editing,draftKind,reserveIds,onCancel={editor=false},onSave={ e, fields ->
-                    change(JournalCommand.PutEntry(e,fields.toMap())) { editor=false }
-                })
+            var search by remember { mutableStateOf("") }
+            var visibleCount by remember(search){mutableIntStateOf(40)}
+            var deleteTarget by remember { mutableStateOf<Entry?>(null) }
+            deleteTarget?.let{target->
+                AlertDialog(onDismissRequest={deleteTarget=null},title={Text(stringResource(R.string.demo_delete))},
+                    text={Text(stringResource(R.string.fp_confirm_delete,money(target.amount)))},
+                    confirmButton={TextButton(onClick={change(JournalCommand.DeleteEntry(target.id)){deleteTarget=null;if(editing?.id==target.id)editor=false}},modifier=Modifier.testTag("entry-delete-confirm")){Text(stringResource(R.string.demo_delete),color=MaterialTheme.colorScheme.error)}},
+                    dismissButton={TextButton(onClick={deleteTarget=null}){Text(stringResource(R.string.demo_cancel))}})
             }
-            if(book.entries.isEmpty()) Text(stringResource(R.string.demo_no_entries))
-            book.entries.sortedByDescending { it.date }.forEach { entry ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){CategoryBadge(entry.categoryId);Text("${kindLabel(entry.kind)} · ${money(entry.amount)}",style=MaterialTheme.typography.titleMedium)}
-                        val destination = entry.destinationId
-                        val category = entry.categoryId
-                        Text(if(destination != null) "${book.accountLabel(entry.accountId)} → ${book.accountLabel(destination)}" else "${book.accountLabel(entry.accountId)} · ${category?.let { book.categoryLabel(it) } ?: ""}")
-                        Text(entry.date.toString())
-                        book.values[entry.id].orEmpty().forEach { (id,value) ->
-                            book.fields.firstOrNull { it.id == id }?.let { Text("${it.label}: $value") }
-                        }
-                        if(entry.id in linkedEntryIds) Text(stringResource(R.string.goal_managed),style=MaterialTheme.typography.labelMedium)
-                        else if(entry.id in scheduledEntryIds) Text(stringResource(R.string.fp_cal_managed),style=MaterialTheme.typography.labelMedium)
-                        else Row {
-                            TextButton(onClick={editing=entry; editor=true},modifier=Modifier.testTag("edit-${entry.id}")) {Text(stringResource(R.string.demo_edit))}
-                            TextButton(onClick={change(JournalCommand.DeleteEntry(entry.id)) { if(editing?.id==entry.id) editor=false }}) {Text(stringResource(R.string.demo_delete))}
+            Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE; editor = true }, modifier = Modifier.fillMaxWidth().heightIn(min=50.dp).testTag("journal-add")) {
+                Icon(painterResource(R.drawable.fp_action_add),contentDescription=null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.demo_add_entry))
+            }
+            if(editor) key(editing?.id ?: "new") {
+                Dialog(onDismissRequest={editor=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+                    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+                        Column(Modifier.fillMaxSize().padding(16.dp)){
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Text(stringResource(if(editing==null)R.string.demo_add_entry else R.string.demo_edit),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                                TextButton(onClick={editor=false}){Text(stringResource(R.string.demo_cancel))}
+                            }
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                EntryEditor(book,editing,draftKind,reserveIds,onCancel={editor=false},onSave={ e, fields ->
+                                    change(JournalCommand.PutEntry(e,fields.toMap())) { editor=false }
+                                })
+                            }
                         }
                     }
                 }
             }
+            OutlinedTextField(search,{search=it.take(64)},label={Text(stringResource(R.string.fp_journal_search))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("journal-search"))
+            val display=book.entries.sortedByDescending{it.date}.map{entry->
+                val title=if(entry.destinationId!=null)book.accountLabel(entry.accountId)+" → "+book.accountLabel(entry.destinationId!!) else entry.categoryId?.let{book.categoryLabel(it)}?:kindLabel(entry.kind)
+                Triple(entry,title,book.accountLabel(entry.accountId))
+            }.filter{(entry,title,wallet)->search.isBlank()||listOf(title,wallet,entry.date.toString(),money(entry.amount)).any{it.contains(search.trim(),ignoreCase=true)}}
+            if(display.isEmpty())Text(stringResource(if(book.entries.isEmpty())R.string.demo_no_entries else R.string.fp_no_results))
+            var expandedId by remember { mutableStateOf<String?>(null) }
+            display.take(visibleCount).forEach { (entry,title,wallet) ->
+                OutlinedCard(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Row(Modifier.fillMaxWidth().clickable{expandedId=if(expandedId==entry.id)null else entry.id}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            if(entry.kind==EntryKind.TRANSFER)EntryKindIcon(entry.kind,Modifier.size(30.dp)) else CategoryBadge(entry.categoryId,40.dp)
+                            Column(Modifier.weight(1f)){
+                                Text(title,style=MaterialTheme.typography.titleMedium,maxLines=2)
+                                Text(wallet+" · "+entry.date.toString(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(horizontalAlignment=Alignment.End){
+                                Text((when(entry.kind){EntryKind.INCOME->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""})+money(entry.amount),fontWeight=FontWeight.SemiBold,color=if(entry.kind==EntryKind.EXPENSE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                Text(kindLabel(entry.kind),style=MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if(expandedId==entry.id){
+                            HorizontalDivider()
+                            book.values[entry.id].orEmpty().forEach{(id,value)->book.fields.firstOrNull{it.id==id}?.let{Text("${it.label}: $value")}}
+                            if(entry.id in linkedEntryIds)Text(stringResource(R.string.goal_managed))
+                            else if(entry.id in scheduledEntryIds)Text(stringResource(R.string.fp_cal_managed))
+                            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                                TextButton(onClick={editing=entry;editor=true},modifier=Modifier.testTag("edit-${entry.id}")){Icon(painterResource(R.drawable.fp_action_edit),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_edit))}
+                                TextButton(onClick={deleteTarget=entry},modifier=Modifier.testTag("delete-${entry.id}")){Icon(painterResource(R.drawable.fp_action_delete),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_delete))}
+                            }
+                        }
+                    }
+                }
+            }
+            if(display.size>visibleCount)OutlinedButton(onClick={visibleCount+=40},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_more_entries,display.size-visibleCount))}
         }
         1 -> {
             var name by remember { mutableStateOf("") }
@@ -235,7 +280,12 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
 @Composable private fun EntryEditor(book: DemoBook, editing: Entry?, defaultKind: EntryKind,reserveIds:Set<String>, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
     var kind by remember { mutableStateOf(editing?.kind ?: defaultKind) }
     val ordinary=book.accounts.filter{it.id !in reserveIds}
-    var account by remember { mutableStateOf(editing?.accountId ?: ordinary.first().id) }
+    if(ordinary.isEmpty()){
+        Text(stringResource(R.string.fp_no_wallet))
+        TextButton(onClick=onCancel){Text(stringResource(R.string.demo_cancel))}
+        return
+    }
+    var account by remember { mutableStateOf(editing?.accountId?.takeIf{id->ordinary.any{it.id==id}} ?: ordinary.first().id) }
     var category by remember { mutableStateOf(editing?.categoryId.orEmpty()) }
     var dest by remember { mutableStateOf(editing?.destinationId.orEmpty()) }
     var amount by remember { mutableStateOf(editing?.amount?.let(::decimal).orEmpty()) }
@@ -250,13 +300,21 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
         OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},textStyle=MaterialTheme.typography.headlineMedium,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("entry-amount"))
         Text(stringResource(R.string.demo_accounts),style=MaterialTheme.typography.labelMedium)
-        Pick(account,ordinary.map{it.id to "${book.accountLabel(it.id)} (${it.currency})"}){account=it;dest=""}
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            ordinary.forEach{wallet->FilterChip(selected=account==wallet.id,onClick={account=wallet.id;dest=""},label={Text(book.accountLabel(wallet.id)+" · "+wallet.currency)},modifier=Modifier.testTag("entry-wallet-${wallet.id}"))}
+        }
         if(kind==EntryKind.TRANSFER) {
             Pick(dest,listOf("" to stringResource(R.string.demo_choose))+ordinary.filter{it.id!=account&&it.currency==currency}.map{it.id to book.accountLabel(it.id)}){dest=it}
         } else {
             QuickCategoryPicker(book,category,book.categories.filter{it.kind==kind&&(!it.archived||it.id==editing?.categoryId)}){category=it}
         }
-        OutlinedTextField(date,{date=it.take(10)},label={Text(stringResource(R.string.demo_date))},singleLine=true,modifier=Modifier.fillMaxWidth())
+        val context=LocalContext.current
+        OutlinedButton(onClick={
+            val chosen=runCatching{LocalDate.parse(date)}.getOrDefault(LocalDate.now())
+            android.app.DatePickerDialog(context,{_,year,month,day->date=LocalDate.of(year,month+1,day).toString()},chosen.year,chosen.monthValue-1,chosen.dayOfMonth).show()
+        },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("entry-date")){
+            Icon(painterResource(R.drawable.fp_action_calendar),null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.demo_date)+": "+date)
+        }
         activeFields.forEach { field ->
             val label=field.label+if(field.required) " *" else ""
             when(field.type) {
@@ -286,7 +344,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     onSave(e,inputs.filterKeys{id->activeFields.any{it.id==id}})
                     invalid=false
                 } catch (_: Exception) {invalid=true}
-            },modifier=Modifier.testTag("entry-save")){Text(stringResource(R.string.demo_save))}
+            },modifier=Modifier.weight(1f).heightIn(min=52.dp).testTag("entry-save")){Text(stringResource(R.string.demo_save))}
             TextButton(onClick=onCancel){Text(stringResource(R.string.demo_cancel))}
         }
     } }

@@ -256,4 +256,9 @@
     <string name="fp_icon_other">Other</string>
     <string name="fp_category_search">Search categories</string>
     <string name="fp_category_empty">No matching categories</string>
+    <string name="fp_confirm_delete">Delete this entry (%1$s)? This changes your balance.</string>
+    <string name="fp_journal_search">Search transactions</string>
+    <string name="fp_no_results">No matching transactions</string>
+    <string name="fp_more_entries">Show more (%1$d)</string>
+    <string name="fp_no_wallet">Create an available wallet first.</string>
 </resources>

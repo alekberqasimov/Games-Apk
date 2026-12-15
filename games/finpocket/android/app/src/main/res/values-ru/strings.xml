@@ -256,4 +256,9 @@
     <string name="fp_icon_other">Другое</string>
     <string name="fp_category_search">Поиск категорий</string>
     <string name="fp_category_empty">Категории не найдены</string>
+    <string name="fp_confirm_delete">Удалить операцию (%1$s)? Баланс изменится.</string>
+    <string name="fp_journal_search">Поиск операций</string>
+    <string name="fp_no_results">Операции не найдены</string>
+    <string name="fp_more_entries">Показать ещё (%1$d)</string>
+    <string name="fp_no_wallet">Сначала создайте доступный кошелёк.</string>
 </resources>
