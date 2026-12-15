@@ -311,4 +311,10 @@
     <string name="fp_refund_paid">Возвращено: %1$s</string>
     <string name="fp_refund_link">Исходная операция: %1$s</string>
     <string name="fp_refund_locked">Связанные записи возврата защищены от изменений.</string>
+    <string name="fp_field_multi">Множественный выбор</string>
+    <string name="fp_field_rating">Оценка (1–5)</string>
+    <string name="fp_field_datetime">Местные дата и время</string>
+    <string name="fp_category_restore">Восстановить категорию</string>
+    <string name="fp_category_reassign">Переназначить операции</string>
+    <string name="fp_category_reassign_notice">Перенесите указанное число подходящих ручных операций в выбранную категорию. История полей и аудит сохраняются. Связанные записи исключены; отсутствие обязательных полей блокирует всё изменение. Бюджеты и планы не переносятся; исторические отчёты могут измениться.</string>
 </resources>

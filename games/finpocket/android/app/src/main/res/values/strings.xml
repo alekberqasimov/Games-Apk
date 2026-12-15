@@ -311,4 +311,10 @@
     <string name="fp_refund_paid">Refunded: %1$s</string>
     <string name="fp_refund_link">Original entry: %1$s</string>
     <string name="fp_refund_locked">Linked refund records are protected from modification.</string>
+    <string name="fp_field_multi">Multiple choice</string>
+    <string name="fp_field_rating">Rating (1–5)</string>
+    <string name="fp_field_datetime">Local date and time</string>
+    <string name="fp_category_restore">Restore category</string>
+    <string name="fp_category_reassign">Reassign transactions</string>
+    <string name="fp_category_reassign_notice">Move the displayed number of eligible manual transactions to the selected category. Historical fields and audit remain. Linked records are excluded; missing required fields block the entire change. Budgets and plans are not moved; historical reports may change.</string>
 </resources>

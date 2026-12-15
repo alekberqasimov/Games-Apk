@@ -311,4 +311,10 @@
     <string name="fp_refund_paid">Qaytarılıb: %1$s</string>
     <string name="fp_refund_link">İlkin əməliyyat: %1$s</string>
     <string name="fp_refund_locked">Əlaqəli geri ödəniş qeydləri dəyişiklikdən qorunur.</string>
+    <string name="fp_field_multi">Çoxseçimli sahə</string>
+    <string name="fp_field_rating">Reytinq (1–5)</string>
+    <string name="fp_field_datetime">Yerli tarix və saat</string>
+    <string name="fp_category_restore">Kateqoriyanı bərpa et</string>
+    <string name="fp_category_reassign">Əməliyyatların kateqoriyasını dəyiş</string>
+    <string name="fp_category_reassign_notice">Göstərilən sayda uyğun əl əməliyyatını seçilən kateqoriyaya köçürün. Tarixi sahələr və audit saxlanılır. Əlaqəli qeydlər istisna edilir; məcburi sahələr çatışmadıqda bütün dəyişiklik bloklanır. Büdcə və planlar köçürülmür; əvvəlki hesabatlar dəyişə bilər.</string>
 </resources>
