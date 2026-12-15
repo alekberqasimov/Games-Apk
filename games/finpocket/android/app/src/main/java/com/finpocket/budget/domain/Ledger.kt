@@ -3,7 +3,7 @@ package com.finpocket.budget.domain
 import java.time.LocalDate
 import java.util.Currency
 
-enum class EntryKind { INCOME, EXPENSE, TRANSFER }
+enum class EntryKind { INCOME, EXPENSE, TRANSFER, REFUND }
 data class Account(val id: String, val currency: String, val openingMinor: Long = 0) {
     init {
         require(id.isNotBlank() && id.length <= 128)
@@ -11,11 +11,11 @@ data class Account(val id: String, val currency: String, val openingMinor: Long 
     }
 }
 data class Category(val id: String, val kind: EntryKind, val parentId: String? = null, val archived: Boolean = false) {
-    init { require(id.isNotBlank() && id.length <= 128); require(kind != EntryKind.TRANSFER); require(parentId != id) }
+    init { require(id.isNotBlank() && id.length <= 128); require(kind in setOf(EntryKind.INCOME,EntryKind.EXPENSE)); require(parentId != id) }
 }
 data class Entry(val id: String, val kind: EntryKind, val accountId: String, val amount: Money,
-                 val date: LocalDate, val categoryId: String? = null, val destinationId: String? = null) {
-    init { require(id.isNotBlank() && id.length <= 128); require(amount.minor > 0) }
+                 val date: LocalDate, val categoryId: String? = null, val destinationId: String? = null,val refundOf:String?=null) {
+    init { require(id.isNotBlank() && id.length <= 128); require(amount.minor > 0);require((kind==EntryKind.REFUND)==(refundOf!=null)) }
 }
 data class PeriodTotals(val income: Money, val expenses: Money) {
     val net: Money get() = income - expenses
@@ -26,6 +26,7 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
     private val accountById = accounts.associateBy { it.id }
     private val categoryById = categories.associateBy { it.id }
     private val records = entries.toList()
+    private val byId=records.associateBy{it.id}
     init {
         require(accountById.size == accounts.size)
         require(categoryById.size == categories.size)
@@ -49,6 +50,10 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
                     val target = requireNotNull(accountById[e.destinationId])
                     require(target.currency == a.currency)
                 }
+                EntryKind.REFUND -> {
+                    val original=requireNotNull(byId[e.refundOf])
+                    require(original.kind==EntryKind.EXPENSE && e.accountId==original.accountId && e.categoryId==original.categoryId && e.amount.currency==original.amount.currency && e.date>=original.date && e.destinationId==null)
+                }
                 else -> {
                     require(e.destinationId == null)
                     require(requireNotNull(categoryById[e.categoryId]).kind == e.kind)
@@ -56,12 +61,16 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
                 }
             }
         }
+        records.filter{it.kind==EntryKind.REFUND}.groupBy{it.refundOf}.forEach{(id,rows)->
+            val original=requireNotNull(byId[id])
+            require(rows.fold(0L){a,e->Math.addExact(a,e.amount.minor)}<=original.amount.minor)
+        }
     }
     fun balance(accountId: String): Money {
         val a = requireNotNull(accountById[accountId])
         var value = Money(a.openingMinor, a.currency)
         records.forEach { e ->
-            if (e.accountId == accountId) value = if (e.kind == EntryKind.INCOME) value + e.amount else value - e.amount
+            if (e.accountId == accountId) value = if (e.kind == EntryKind.INCOME || e.kind==EntryKind.REFUND) value + e.amount else value - e.amount
             if (e.kind == EntryKind.TRANSFER && e.destinationId == accountId) value += e.amount
         }
         return value
@@ -75,6 +84,7 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
             when (it.kind) {
                 EntryKind.INCOME -> income += it.amount
                 EntryKind.EXPENSE -> expenses += it.amount
+                EntryKind.REFUND -> expenses -= it.amount
                 EntryKind.TRANSFER -> Unit
             }
         }

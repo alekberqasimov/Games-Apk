@@ -32,6 +32,6 @@ internal data class SelectionTotals(val currency:String,val income:Money,val exp
 internal fun selectionTotals(entries:List<Entry>):List<SelectionTotals> =
     entries.groupBy{it.amount.currency}.toSortedMap().map{(currency,rows)->
         val income=rows.filter{it.kind==EntryKind.INCOME}.fold(Money(0,currency)){sum,e->sum+e.amount}
-        val expenses=rows.filter{it.kind==EntryKind.EXPENSE}.fold(Money(0,currency)){sum,e->sum+e.amount}
+        val expenses=rows.filter{it.kind in setOf(EntryKind.EXPENSE,EntryKind.REFUND)}.fold(Money(0,currency)){sum,e->if(e.kind==EntryKind.REFUND)sum-e.amount else sum+e.amount}
         SelectionTotals(currency,income,expenses)
     }

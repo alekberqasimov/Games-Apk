@@ -12,6 +12,7 @@ internal fun CalendarSnapshot.checkJournalCommand(command:JournalCommand) {
         is JournalCommand.DeleteAccount -> require(payments.none{it.accountId==command.id})
         is JournalCommand.DeleteCategory -> require(payments.none{it.categoryId==command.id})
         is JournalCommand.DeleteEntry -> require(command.id !in scheduledEntryIds)
+        is JournalCommand.AddRefund -> require(command.originalId !in scheduledEntryIds && !command.originalId.startsWith("scheduled:"))
         is JournalCommand.CorrectFromAudit -> require(command.id !in scheduledEntryIds && !command.id.startsWith("scheduled:"))
         is JournalCommand.PutEntry -> require(command.entry.id !in scheduledEntryIds && !command.entry.id.startsWith("scheduled:"))
         else -> Unit

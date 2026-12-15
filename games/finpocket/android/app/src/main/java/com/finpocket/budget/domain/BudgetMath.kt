@@ -70,10 +70,11 @@ object BudgetMath {
         }
         var spent = Money(0, limit.ceiling.currency)
         entries.asSequence().filter {
-            it.kind == EntryKind.EXPENSE && it.amount.currency == limit.ceiling.currency &&
+            it.kind in setOf(EntryKind.EXPENSE,EntryKind.REFUND) && it.amount.currency == limit.ceiling.currency &&
                 limit.period.contains(it.date) && belongs(it.categoryId)
-        }.forEach { spent += it.amount }
-        return BudgetUsage(limit, spent)
+        }.forEach { spent=if(it.kind==EntryKind.REFUND)spent-it.amount else spent+it.amount }
+        // Refunds may reduce usage to zero but never create extra allowance or rollover credit.
+        return BudgetUsage(limit,Money(maxOf(0L,spent.minor),spent.currency))
     }
 
     /** Explicit copy; rollover only adds positive unused allowance, never debt. */

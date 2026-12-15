@@ -10,7 +10,7 @@ internal data class ScheduledPayment(val id:String,val label:String,val kind:Ent
     val recurrence:Recurrence,val interval:Int=1,val endInclusive:LocalDate?=null,val enabled:Boolean=true) {
     init {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")) && label.isNotBlank() && label.length<=80 && label.none(Char::isISOControl))
-        require(kind!=EntryKind.TRANSFER && amount.minor in 1..100_000_000_000L)
+        require(kind in setOf(EntryKind.INCOME,EntryKind.EXPENSE) && amount.minor in 1..100_000_000_000L)
         require(amount.currency in setOf("AZN","USD","EUR") && accountId.isNotBlank() && categoryId.isNotBlank())
         require(start.year in 1900..2100 && interval in 1..366)
         require(recurrence!=Recurrence.ONCE || interval==1)

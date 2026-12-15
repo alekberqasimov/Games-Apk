@@ -40,7 +40,7 @@ internal object AnalyticsMath {
         val actual=ledger.totals(currency,window.start,window.endExclusive)
         val breakdown=entries.filter{it.amount.currency==currency && window.contains(it.date) && it.kind!=EntryKind.TRANSFER}
             .groupBy{requireNotNull(it.categoryId)}.map{(id,rows)->
-                CategoryCashFlow(id,rows.first().kind,rows.fold(Money(0,currency)){a,e->a+e.amount})
+                CategoryCashFlow(id,categories.single{it.id==id}.kind,rows.fold(Money(0,currency)){a,e->if(e.kind==EntryKind.REFUND)a-e.amount else a+e.amount})
             }.sortedBy{it.categoryId}
         check(buckets.fold(Money(0,currency)){a,b->a+b.totals.income}==actual.income)
         check(buckets.fold(Money(0,currency)){a,b->a+b.totals.expenses}==actual.expenses)

@@ -18,6 +18,7 @@ internal sealed interface JournalCommand {
     data class PutEntry(val entry:Entry,val values:Map<String,String>):JournalCommand
     data class DeleteEntry(val id:String):JournalCommand
     data class CorrectFromAudit(val index:Int,val id:String):JournalCommand
+    data class AddRefund(val originalId:String,val amount:Money,val date:LocalDate,val id:String=java.util.UUID.randomUUID().toString()):JournalCommand
     data class LoadSample(val today:LocalDate=LocalDate.now()):JournalCommand
 }
 
@@ -40,7 +41,8 @@ internal fun JournalCommand.applyTo(book:DemoBook):DemoBook = when(this) {
     is JournalCommand.RenameField -> book.renameField(id,label)
     is JournalCommand.ArchiveField -> book.archiveField(id)
     is JournalCommand.DeleteField -> book.deleteField(id)
-    is JournalCommand.PutEntry -> book.putEntry(entry,values)
+    is JournalCommand.PutEntry -> {require(entry.kind!=EntryKind.REFUND);book.putEntry(entry,values)}
+    is JournalCommand.AddRefund -> book.putEntry(book.refundEntry(this),emptyMap())
     is JournalCommand.DeleteEntry -> book.deleteEntry(id)
     is JournalCommand.CorrectFromAudit -> book.applyCorrection(index,id)
     is JournalCommand.LoadSample -> {

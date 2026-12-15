@@ -80,9 +80,11 @@ data class DemoBook(
         require(entries.size < 500 || entries.any { it.id == entry.id })
         require(entry.date.year in 1900..2100)
         val previous = entries.firstOrNull { it.id == entry.id }
+        require(previous?.kind!=EntryKind.REFUND && entries.none{it.refundOf==entry.id})
+        if(entry.kind==EntryKind.REFUND)require(previous==null && audit.none{it.entryId==entry.id})
         val category = categories.firstOrNull { it.id == entry.categoryId }
-        if (category?.archived == true) require(previous?.categoryId == entry.categoryId)
-        val active = fields.filter { it.categoryId == entry.categoryId && !it.archived }
+        if (category?.archived == true && entry.kind!=EntryKind.REFUND) require(previous?.categoryId == entry.categoryId)
+        val active = fields.filter { entry.kind!=EntryKind.REFUND && it.categoryId == entry.categoryId && !it.archived }
         require(input.keys.all { id -> active.any { it.id == id } })
         val normalized = input.mapValues { (id,v) -> FieldValidation.normalize(active.first { it.id == id },v) }.filterValues { it.isNotEmpty() }
         require(active.filter { it.required }.all { it.id in normalized })
@@ -98,6 +100,7 @@ data class DemoBook(
     }
     fun deleteEntry(id: String): DemoBook {
         val prior = requireNotNull(entries.firstOrNull { it.id == id })
+        require(prior.kind!=EntryKind.REFUND && entries.none{it.refundOf==id})
         require(audit.size < 2000)
         val event = DemoAudit(AuditAction.DELETE,id,java.time.Instant.now(),prior,null,values[id].orEmpty().toMap(),emptyMap())
         return copy(entries = entries.filterNot { it.id == id }, values = values - id, audit = audit + event)
