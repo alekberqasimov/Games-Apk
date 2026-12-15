@@ -1,6 +1,7 @@
 package com.finpocket.budget.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.finpocket.budget.awaitIdleAndForget
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import com.finpocket.budget.domain.*
@@ -19,6 +20,7 @@ class RefundStorageTest{
     private val day=LocalDate.of(2025,1,31)
     @Before @After fun clear(){
         check(context.packageName=="com.finpocket.budget.test")
+        awaitIdleAndForget(InstrumentationRegistry.getInstrumentation())
         context.deleteDatabase(LedgerKeyVault.DB_NAME)
         android.util.AtomicFile(File(context.noBackupFilesDir,LedgerKeyVault.WRAPPED_NAME)).delete()
         KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry(LedgerKeyVault.ALIAS)}

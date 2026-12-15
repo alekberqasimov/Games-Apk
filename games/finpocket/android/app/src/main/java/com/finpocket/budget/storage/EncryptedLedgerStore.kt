@@ -526,6 +526,14 @@ internal class EncryptedLedgerStore private constructor(
 
     companion object {
         private var active=false
+
+        /** Read-only test assertion. Never releases or forcibly closes a connection. */
+        @Synchronized internal fun assertClosedForInstrumentation(context:Context) {
+            check(com.finpocket.budget.BuildConfig.DEBUG && !com.finpocket.budget.BuildConfig.END_USER_UI)
+            check(context.packageName=="com.finpocket.budget.test")
+            check(!active) { "Refuse fixture cleanup while encrypted storage is open" }
+        }
+
         @Synchronized fun open(context:Context):EncryptedLedgerStore {
             check(!active) { "Storage already open" }
             System.loadLibrary("sqlcipher")

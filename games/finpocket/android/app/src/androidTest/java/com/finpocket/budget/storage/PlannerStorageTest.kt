@@ -4,6 +4,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.finpocket.budget.awaitIdleAndForget
 import com.finpocket.budget.domain.*
 import org.json.JSONObject
 import org.junit.After
@@ -24,6 +25,7 @@ class PlannerStorageTest {
     private val goal=SavingGoal("g","Synthetic",Money(300000,"AZN"),Money(120000,"AZN"),date,date.plusMonths(3),SavingSchedule(SavingFrequency.MONTHLY))
     @Before @After fun clear() {
         check(context.packageName=="com.finpocket.budget.test")
+        awaitIdleAndForget(InstrumentationRegistry.getInstrumentation())
         context.deleteDatabase(LedgerKeyVault.DB_NAME)
         android.util.AtomicFile(File(context.noBackupFilesDir,LedgerKeyVault.WRAPPED_NAME)).delete()
         KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry(LedgerKeyVault.ALIAS)}

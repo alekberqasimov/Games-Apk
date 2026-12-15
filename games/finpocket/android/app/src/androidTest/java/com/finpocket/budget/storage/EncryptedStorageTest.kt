@@ -2,6 +2,7 @@ package com.finpocket.budget.storage
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.finpocket.budget.awaitIdleAndForget
 import com.finpocket.budget.domain.*
 import org.junit.Assert.*
 import org.junit.Before
@@ -21,6 +22,7 @@ class EncryptedStorageTest {
     // Instrumentation tests own only this explicitly synthetic database/key.
     @Before @After fun clearFixture() {
         check(context.packageName=="com.finpocket.budget.test")
+        awaitIdleAndForget(InstrumentationRegistry.getInstrumentation())
         context.deleteDatabase(LedgerKeyVault.DB_NAME)
         android.util.AtomicFile(wrapped).delete()
         KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry(LedgerKeyVault.ALIAS)}
@@ -63,6 +65,13 @@ class EncryptedStorageTest {
             assertTrue(runCatching { store.balance("rollback") }.isFailure)
             assertEquals(25000L,store.balance("wallet").minor)
         }
+    }
+    @Test fun fixtureCleanupGuardRefusesLiveStore() {
+        EncryptedLedgerStore.assertClosedForInstrumentation(context)
+        EncryptedLedgerStore.open(context).use {
+            assertTrue(runCatching{EncryptedLedgerStore.assertClosedForInstrumentation(context)}.isFailure)
+        }
+        EncryptedLedgerStore.assertClosedForInstrumentation(context)
     }
     @Test fun repeatedCloseDoesNotReleaseNewStore() {
         val first=EncryptedLedgerStore.open(context)

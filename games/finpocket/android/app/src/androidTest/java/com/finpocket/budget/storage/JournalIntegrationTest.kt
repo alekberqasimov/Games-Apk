@@ -2,6 +2,7 @@ package com.finpocket.budget.storage
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.finpocket.budget.awaitIdleAndForget
 import com.finpocket.budget.domain.*
 import org.junit.Assert.*
 import org.junit.Before
@@ -19,6 +20,7 @@ class JournalIntegrationTest {
     private val wrapped get()=File(context.noBackupFilesDir,LedgerKeyVault.WRAPPED_NAME)
     @Before @After fun clearFixture() {
         check(context.packageName=="com.finpocket.budget.test")
+        awaitIdleAndForget(InstrumentationRegistry.getInstrumentation())
         context.deleteDatabase(LedgerKeyVault.DB_NAME)
         android.util.AtomicFile(wrapped).delete()
         KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry(LedgerKeyVault.ALIAS)}
