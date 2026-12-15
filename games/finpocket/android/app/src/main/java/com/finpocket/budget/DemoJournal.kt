@@ -53,6 +53,9 @@ import java.util.UUID
     FieldType.MULTI_SELECT -> R.string.fp_field_multi
     FieldType.RATING -> R.string.fp_field_rating
     FieldType.DATE_TIME -> R.string.fp_field_datetime
+    FieldType.AMOUNT -> R.string.fp_field_amount
+    FieldType.URL -> R.string.fp_field_url
+    FieldType.NOTES -> R.string.fp_field_notes
 })
 @Composable private fun auditLabel(action: AuditAction): String = stringResource(when(action) {
     AuditAction.CREATE -> R.string.audit_create
@@ -537,6 +540,9 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     Pick(inputs[field.id].orEmpty(),listOf("" to stringResource(R.string.demo_choose))+(1..5).map{it.toString() to it.toString()}){inputs=inputs+(field.id to it)}
                 }
                 FieldType.DATE_TIME -> OutlinedTextField(inputs[field.id].orEmpty(),{inputs=inputs+(field.id to it.take(16))},label={Text(label+" (YYYY-MM-DDTHH:mm)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                FieldType.AMOUNT -> OutlinedTextField(inputs[field.id].orEmpty(),{inputs=inputs+(field.id to it.take(32))},label={Text(label+" (12.34 AZN)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                FieldType.URL -> OutlinedTextField(inputs[field.id].orEmpty(),{inputs=inputs+(field.id to it.take(160))},label={Text(label+" (https://)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri),modifier=Modifier.fillMaxWidth())
+                FieldType.NOTES -> OutlinedTextField(inputs[field.id].orEmpty(),{inputs=inputs+(field.id to it.take(160))},label={Text(label)},minLines=2,modifier=Modifier.fillMaxWidth())
                 else -> OutlinedTextField(inputs[field.id].orEmpty(),{v->inputs=inputs+(field.id to v.take(160))},label={Text(label+if(field.type==FieldType.DATE) " (YYYY-MM-DD)" else "")},keyboardOptions=KeyboardOptions(keyboardType=if(field.type==FieldType.NUMBER) KeyboardType.Decimal else KeyboardType.Text),modifier=Modifier.fillMaxWidth())
             }
         }

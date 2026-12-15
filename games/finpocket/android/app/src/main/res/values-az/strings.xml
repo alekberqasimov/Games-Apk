@@ -356,4 +356,7 @@
     <string name="fp_review_duplicate">Mümkün dublikatlar: %1$d. Saxlamazdan əvvəl mövcud əməliyyatları yoxlayın.</string>
     <string name="fp_review_separate">Bu, ayrıca maliyyə əməliyyatıdır.</string>
     <string name="fp_mode_save_failed">İnterfeys rejimi saxlanmadı. Yenidən cəhd edin.</string>
+    <string name="fp_field_amount">Valyutalı məbləğ</string>
+    <string name="fp_field_url">HTTPS keçidi (yalnız mətn)</string>
+    <string name="fp_field_notes">Qeydlər</string>
 </resources>

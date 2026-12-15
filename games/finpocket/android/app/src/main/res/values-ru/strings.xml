@@ -356,4 +356,7 @@
     <string name="fp_review_duplicate">Возможные дубликаты: %1$d. Проверьте существующие записи.</string>
     <string name="fp_review_separate">Это отдельная операция.</string>
     <string name="fp_mode_save_failed">Не удалось сохранить режим интерфейса. Повторите попытку.</string>
+    <string name="fp_field_amount">Сумма с валютой</string>
+    <string name="fp_field_url">HTTPS-ссылка (только текст)</string>
+    <string name="fp_field_notes">Заметки</string>
 </resources>

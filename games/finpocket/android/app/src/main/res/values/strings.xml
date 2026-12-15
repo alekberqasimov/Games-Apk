@@ -356,4 +356,7 @@
     <string name="fp_review_duplicate">Possible duplicates: %1$d. Check existing entries before saving.</string>
     <string name="fp_review_separate">This is a separate transaction.</string>
     <string name="fp_mode_save_failed">Could not save the interface layout. Try again.</string>
+    <string name="fp_field_amount">Amount with currency</string>
+    <string name="fp_field_url">HTTPS link (text only)</string>
+    <string name="fp_field_notes">Notes</string>
 </resources>

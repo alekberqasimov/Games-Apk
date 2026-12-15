@@ -4,7 +4,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
-enum class FieldType { TEXT, NUMBER, DATE, BOOLEAN, SELECT, MULTI_SELECT, RATING, DATE_TIME }
+enum class FieldType { TEXT, NUMBER, DATE, BOOLEAN, SELECT, MULTI_SELECT, RATING, DATE_TIME, AMOUNT, URL, NOTES }
 
 object FieldValidation {
     fun options(raw: String): List<String> {
@@ -20,7 +20,22 @@ object FieldValidation {
         require(value.length <= 160 && value.none(Char::isISOControl))
         if (value.isEmpty()) return ""
         return when(field.type) {
-            FieldType.TEXT -> value
+            FieldType.TEXT, FieldType.NOTES -> value
+            FieldType.AMOUNT -> {
+                // Explicit currency metadata, not another financial posting.
+                val parts=value.split(Regex(" +"))
+                require(parts.size==2 && parts[1] in setOf("AZN","USD","EUR"))
+                require(parts[0].matches(Regex("[0-9]{1,12}([.,][0-9]{1,2})?")))
+                val amount=DemoBook.parseAmount(parts[0],parts[1])
+                BigDecimal.valueOf(amount.minor,2).toPlainString()+" "+amount.currency
+            }
+            FieldType.URL -> {
+                // Stored as inert text; no fetching, preview or automatic navigation.
+                val uri=try{java.net.URI(value)}catch(_:java.net.URISyntaxException){throw IllegalArgumentException("Invalid URL")}
+                require(uri.scheme.equals("https",ignoreCase=true) && !uri.host.isNullOrBlank() && uri.userInfo==null)
+                require(uri.port == -1 || uri.port == 443)
+                value
+            }
             FieldType.NUMBER -> {
                 require(value.length <= 24 && value.matches(Regex("-?[0-9]+([.,][0-9]+)?")))
                 val n = BigDecimal(value.replace(',', '.'))
