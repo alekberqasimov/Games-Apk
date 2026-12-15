@@ -479,11 +479,12 @@ func build_street_lighting() -> void:
 				var along:=segment+float(k-1)*24.0
 				var side:=1.0 if posmod(roundi(segment/42.0)+k,2)==0 else -1.0
 				for direction in range(2):
+					var lamp_side:= -signf(axis) if absf(axis)>160.0 else side
 					var wide:=direction==1 and RoadNetwork.wide_axis(axis)
 					var pole_offset:=13.0 if wide else 10.1
 					var head_offset:=6.4 if wide else 3.9
-					var pole:=Vector3(axis+side*pole_offset,0,along) if direction==0 else Vector3(along,0,axis+side*pole_offset)
-					var head:=Vector3(axis+side*head_offset,5.50,along) if direction==0 else Vector3(along,5.50,axis+side*head_offset)
+					var pole:=Vector3(axis+lamp_side*pole_offset,0,along) if direction==0 else Vector3(along,0,axis+lamp_side*pole_offset)
+					var head:=Vector3(axis+lamp_side*head_offset,5.50,along) if direction==0 else Vector3(along,5.50,axis+lamp_side*head_offset)
 					# Use no pole in a driving corridor, even near an intersection.
 					if not RoadNetwork.roadside_clear(pole,0.15):
 						continue
@@ -2783,8 +2784,9 @@ func city_stabilization_smoke() -> int:
 	assert(probe.steering_limit_at(23.0)<probe.steering_limit_at(12.0))
 	assert(is_equal_approx(probe.corner_speed_at(0.0),probe.max_forward))
 	assert(is_equal_approx(probe.corner_speed_at(1.0),8.5))
+	var dry_city_limit:=probe.steering_limit_at(12.0)
 	probe.traction=0.72
-	assert(probe.corner_speed_at(1.0)<8.5 and probe.steering_limit_at(12.0)<0.30)
+	assert(probe.corner_speed_at(1.0)<8.5 and probe.steering_limit_at(12.0)<dry_city_limit)
 	probe.queue_free()
 	# Verify every planted footprint, including former intersection trees at z=79.
 	assert(not RoadNetwork.roadside_clear(Vector3(11.6,0,79),2.2))
