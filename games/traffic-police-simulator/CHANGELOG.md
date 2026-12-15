@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.3 candidate
+Explicit local lane recovery for boxed-in patrols. New two-column evidence workspace, direct filters and case summary. Android CI and owner acceptance pending.
+
 ## 0.13.2 candidate
 Reverse contact recovery, beacon priority expansion and redesigned field tablet with evidence filtering and selectable confirmed charges. Owner confirmed v0.13.1 stable. Native CI and phone acceptance pending.
 

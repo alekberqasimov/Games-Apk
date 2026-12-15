@@ -13,3 +13,7 @@ Owner-requested stability pass: exact traffic indexing, repeated mesh batching, 
 
 ## v0.13.2 candidate — Field operations
 Owner confirmed v0.13.1 stability. Reverse-only overlap recovery, manual and automatic beacon priority, cross-traffic yielding and field tablet with detected/all/selected filters and evidence-only batch selection. Phone acceptance pending; no automatic citation without officer action.
+
+
+## v0.13.3 candidate — local lane recovery and case workspace
+Manual “На полосу” action at near-zero speed searches the nearby directed road lanes for a collision-free pose with clearance. No traffic relocation or progress reset. The tablet now has six larger charge cards per page, explicit evidence filters, and a persistent case summary with selection controls. CI and owner acceptance pending.
