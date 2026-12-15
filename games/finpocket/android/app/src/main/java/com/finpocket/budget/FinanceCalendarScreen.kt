@@ -152,7 +152,10 @@ import kotlinx.coroutines.delay
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Text(payment.label,style=MaterialTheme.typography.titleMedium)
             Text("${kindLabel(payment.kind)} · ${money(payment.amount)}")
-            Text("${book.accountLabel(payment.accountId)} · ${book.categoryLabel(payment.categoryId)}")
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                CategoryBadge(payment.categoryId,34.dp)
+                Text("${book.accountLabel(payment.accountId)} · ${book.categoryLabel(payment.categoryId)}",Modifier.weight(1f))
+            }
             Text("${occ.date} · ${payment.time} · ${payment.zone.id}",style=MaterialTheme.typography.bodySmall)
             Text(stateLabel(occ.state),modifier=Modifier.testTag("cal-state-${payment.id}"),color=if(occ.state==OccurrenceState.CONFLICT || occ.state==OccurrenceState.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             if(canPost) Button(onClick={dialog="post"},modifier=Modifier.fillMaxWidth().testTag("cal-post-${payment.id}")) {
@@ -333,7 +336,9 @@ import kotlinx.coroutines.delay
         CashBar(stringResource(R.string.demo_expense),bucket.totals.expenses,maximum,MaterialTheme.colorScheme.tertiary)
     }
     Text(stringResource(R.string.fp_cal_categories),style=MaterialTheme.typography.titleLarge)
-    report.categories.forEach{c->Text("${book.categoryLabel(c.categoryId)} · ${kindLabel(c.kind)} · ${money(c.amount)}")}
+    report.categories.forEach{c->Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        CategoryBadge(c.categoryId,34.dp);Text("${book.categoryLabel(c.categoryId)} · ${kindLabel(c.kind)} · ${money(c.amount)}",Modifier.weight(1f))
+    }}
     if(report.categories.isEmpty())Text(stringResource(R.string.demo_no_entries))
 }
 @Composable private fun CashBar(label:String,amount:Money,max:Long,color:Color){

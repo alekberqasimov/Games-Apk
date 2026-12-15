@@ -109,7 +109,10 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
         ElevatedCard(Modifier.fillMaxWidth().testTag("budget-card")) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 val label=limit.categoryId?.let{id->if(book.categories.any{it.id==id})book.categoryLabel(id)else stringResource(R.string.budget_unavailable)}?:stringResource(R.string.budget_all_categories)
-                Text(label,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    CategoryBadge(limit.categoryId,36.dp)
+                    Text(label,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                }
                 Text((if(limit.period.cycle==BudgetCycle.MONTH)YearMonth.from(limit.period.start).toString()else limit.period.start.year.toString())+" · "+limit.ceiling.currency,style=MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Metric(stringResource(R.string.budget_limit),money(limit.ceiling),Modifier.weight(1f))
