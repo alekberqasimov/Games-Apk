@@ -152,6 +152,11 @@ jobs:
             ${{ runner.temp }}/finpocket-emulator-list.log
             ${{ runner.temp }}/finpocket-emulator-device.log
             ${{ runner.temp }}/finpocket-runtime-errors.log
+            ${{ runner.temp }}/finpocket-crash-buffer.log
+            ${{ runner.temp }}/finpocket-process-events.log
+            ${{ runner.temp }}/finpocket-test-exit-info.log
+            ${{ runner.temp }}/finpocket-uat-exit-info.log
+            ${{ runner.temp }}/finpocket-emulator-memory.log
             ${{ runner.temp }}/finpocket-rc-smoke.log
             ${{ runner.temp }}/finpocket-sdk-install*.log
             games/finpocket/android/app/build/reports/lint-results-userAcceptance.xml

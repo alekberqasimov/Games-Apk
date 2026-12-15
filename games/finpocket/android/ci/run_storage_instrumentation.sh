@@ -65,6 +65,13 @@ cleanup() {
     if [ "$rc" -ne 0 ]; then
         tail -n 120 "$RUNNER_TEMP/finpocket-emulator.log" >&2 || true
         "$ADB" devices -l >&2 || true
+        # Disposable synthetic CI emulator only. Capture bounded OS crash / process
+        # lifecycle evidence before shutdown. No notification payload or app data dump.
+        timeout 15 "$ADB" -s "$ANDROID_SERIAL" logcat -b crash -d -t 500 > "$RUNNER_TEMP/finpocket-crash-buffer.log" 2>&1 || true
+        timeout 15 "$ADB" -s "$ANDROID_SERIAL" logcat -b events -d -t 2000 -s am_crash am_anr am_kill am_proc_died am_low_memory > "$RUNNER_TEMP/finpocket-process-events.log" 2>&1 || true
+        timeout 15 "$ADB" -s "$ANDROID_SERIAL" shell dumpsys activity exit-info com.finpocket.budget.test > "$RUNNER_TEMP/finpocket-test-exit-info.log" 2>&1 || true
+        timeout 15 "$ADB" -s "$ANDROID_SERIAL" shell dumpsys activity exit-info com.finpocket.budget.uat > "$RUNNER_TEMP/finpocket-uat-exit-info.log" 2>&1 || true
+        timeout 15 "$ADB" -s "$ANDROID_SERIAL" shell cat /proc/meminfo > "$RUNNER_TEMP/finpocket-emulator-memory.log" 2>&1 || true
     fi
     timeout 15 "$ADB" -s "$ANDROID_SERIAL" logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/finpocket-runtime-errors.log" 2>&1 || true
     timeout 15 "$ADB" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
