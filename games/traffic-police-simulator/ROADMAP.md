@@ -3,8 +3,8 @@
 - 0.13.0 intelligent traffic and road contrast verified artifact and merged source.
 - 0.13.1 verified Android artifact; owner confirms stability.
 - 0.13.2 published Android; owner reported trapped-car and tablet issues.
-- 0.13.3 lane recovery and case workspace candidate; CI and owner acceptance pending.
-- 0.14.0 police operations.
+- 0.13.3 published with stable test certificate; phone acceptance pending.
+- 0.14.0 police operations: target cycling, radar, detailed journal candidate.
 - 0.15.0 living city and service vehicles.
 - 0.16.0 career economy.
 - 0.17.0 realistic experience.
