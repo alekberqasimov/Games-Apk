@@ -334,4 +334,19 @@
     <string name="fp_data_imported">CSV entries saved.</string>
     <string name="fp_data_exported">CSV written and read back successfully.</string>
     <string name="fp_data_failed">Operation failed. Check file, data, password or permissions. An incomplete export file may remain.</string>
+    <string name="fp_subscriptions">Subscriptions</string>
+    <string name="fp_sub_new">New subscription</string>
+    <string name="fp_sub_notice">Recurring expense plans only. Record or match payments in Calendar; pausing here does not cancel the external service. For price changes, pause the old plan and create a new one.</string>
+    <string name="fp_sub_next">Next planned date: %1$s</string>
+    <string name="fp_sub_none">None</string>
+    <string name="fp_reminder_title">Finance review reminder</string>
+    <string name="fp_reminder_text">Open FinPocket to review your planned payments and budget.</string>
+    <string name="fp_reminder_explain">Optional daily reminder at approximately the selected local hour. Android may delay delivery. No amounts, account names or subscription details are sent. Reopen the app after force-stop; no automatic transactions.</string>
+    <string name="fp_reminder_hour">Local hour: %1$02d:00</string>
+    <string name="fp_reminder_permission">Notifications are unavailable or disabled in Android settings.</string>
+    <string name="fp_reminder_enable">Enable / update reminder</string>
+    <string name="fp_reminder_disable">Disable reminder</string>
+    <string name="fp_reset_title">Reset local app data</string>
+    <string name="fp_reset_warning">Android will erase local transactions, budgets, goals, audit history, settings and permissions. The app may close. Create and verify an encrypted backup first. Files exported outside the app are not deleted. This cannot be undone.</string>
+    <string name="fp_reset_confirm">I understand that all local app data will be erased.</string>
 </resources>

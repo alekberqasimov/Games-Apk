@@ -26,7 +26,7 @@ internal class ResetController(private val activity:ComponentActivity){
     fun request(){
         if(pending||!SyntheticJournalSession.canReset())return
         failed=false;pending=true
-        val keyguard=activity.getSystemService(KeyguardManager::class.java)
+        val keyguard=activity.getSystemService(KeyguardManager::class.java)?:run{pending=false;failed=true;return}
         if(keyguard.isDeviceSecure){
             @Suppress("DEPRECATION")
             val intent=keyguard.createConfirmDeviceCredentialIntent(activity.getString(R.string.fp_reset_title),activity.getString(R.string.fp_reset_warning))
@@ -37,7 +37,7 @@ internal class ResetController(private val activity:ComponentActivity){
     private fun erase(){
         if(!SyntheticJournalSession.canReset()){pending=false;failed=true;return}
         // No user-visible success before Android accepts the request; app may terminate.
-        val accepted=try{activity.getSystemService(ActivityManager::class.java).clearApplicationUserData()}catch(_:RuntimeException){false}
+        val accepted=try{activity.getSystemService(ActivityManager::class.java)?.clearApplicationUserData()==true}catch(_:RuntimeException){false}
         if(!accepted){failed=true;pending=false}
     }
 }

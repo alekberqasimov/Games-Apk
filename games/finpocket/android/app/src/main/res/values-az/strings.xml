@@ -334,4 +334,19 @@
     <string name="fp_data_imported">CSV əməliyyatları saxlanıldı.</string>
     <string name="fp_data_exported">CSV yazıldı və təkrar oxunaraq yoxlandı.</string>
     <string name="fp_data_failed">Əməliyyat uğursuz oldu. Faylı, məlumatları, parolu və icazələri yoxlayın. Natamam ixrac faylı qala bilər.</string>
+    <string name="fp_subscriptions">Abunəliklər</string>
+    <string name="fp_sub_new">Yeni abunəlik</string>
+    <string name="fp_sub_notice">Yalnız təkrarlanan xərc planları. Ödənişləri Təqvimdə qeyd edin və ya uyğunlaşdırın; burada dayandırmaq xarici xidməti ləğv etmir. Qiymət dəyişəndə köhnə planı dayandırıb yenisini yaradın.</string>
+    <string name="fp_sub_next">Növbəti planlı tarix: %1$s</string>
+    <string name="fp_sub_none">Yoxdur</string>
+    <string name="fp_reminder_title">Maliyyə yoxlaması xatırlatması</string>
+    <string name="fp_reminder_text">Planlı ödənişləri və büdcəni yoxlamaq üçün FinPocket-i açın.</string>
+    <string name="fp_reminder_explain">Seçilən yerli saatda təxmini gündəlik xatırlatma. Android çatdırılmanı gecikdirə bilər. Məbləğ, hesab adı və abunəlik detalları göstərilmir. Məcburi dayandırmadan sonra tətbiqi yenidən açın; avtomatik əməliyyat aparılmır.</string>
+    <string name="fp_reminder_hour">Yerli saat: %1$02d:00</string>
+    <string name="fp_reminder_permission">Android parametrlərində bildirişlər əlçatan deyil və ya söndürülüb.</string>
+    <string name="fp_reminder_enable">Xatırlatmanı aktivləşdir / yenilə</string>
+    <string name="fp_reminder_disable">Xatırlatmanı söndür</string>
+    <string name="fp_reset_title">Yerli tətbiq məlumatlarını sıfırla</string>
+    <string name="fp_reset_warning">Android yerli əməliyyatları, büdcələri, hədəfləri, audit tarixçəsini, parametrləri və icazələri siləcək. Tətbiq bağlana bilər. Əvvəlcə şifrələnmiş ehtiyat nüsxə yaradın və yoxlayın. Tətbiqdən kənara ixrac edilmiş fayllar silinmir. Bu əməliyyat geri qaytarılmır.</string>
+    <string name="fp_reset_confirm">Bütün yerli tətbiq məlumatlarının silinəcəyini anlayıram.</string>
 </resources>

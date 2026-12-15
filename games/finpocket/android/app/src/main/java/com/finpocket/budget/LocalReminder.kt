@@ -23,7 +23,7 @@ internal object LocalReminder{
     fun enabled(c:Context)=prefs(c).getBoolean("enabled",false)
     fun hour(c:Context)=prefs(c).getInt("hour",9).coerceIn(0,23)
     fun permitted(c:Context)= (Build.VERSION.SDK_INT<33||c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&
-        c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        (c.getSystemService(NotificationManager::class.java)?.let{it.areNotificationsEnabled()&&it.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE}==true)
     private fun pending(c:Context)=PendingIntent.getBroadcast(c,803,Intent(c,ReminderReceiver::class.java).setAction(ACTION),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     fun configure(c:Context,enabled:Boolean,hour:Int):Boolean{
         require(hour in 0..23)
@@ -32,7 +32,7 @@ internal object LocalReminder{
         return rearm(c)
     }
     fun rearm(c:Context):Boolean{
-        val alarms=c.getSystemService(AlarmManager::class.java)
+        val alarms=c.getSystemService(AlarmManager::class.java)?:return false
         return try{
             alarms.cancel(pending(c))
             if(enabled(c)&&permitted(c)){
@@ -50,7 +50,7 @@ internal object LocalReminder{
         val configuration=Configuration(c.resources.configuration)
         if(lang in setOf("az","ru","en"))configuration.setLocale(Locale.forLanguageTag(lang!!))
         val localized=c.createConfigurationContext(configuration)
-        val manager=c.getSystemService(NotificationManager::class.java)
+        val manager=c.getSystemService(NotificationManager::class.java)?:return
         manager.createNotificationChannel(NotificationChannel(CHANNEL,localized.getString(R.string.fp_reminder_title),NotificationManager.IMPORTANCE_DEFAULT))
         val open=PendingIntent.getActivity(c,804,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification=Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -58,7 +58,7 @@ internal object LocalReminder{
             .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true).build()
         if(permitted(c))try{manager.notify(805,notification)}catch(_:SecurityException){}
     }
-    fun cancelVisible(c:Context){c.getSystemService(NotificationManager::class.java).cancel(805)}
+    fun cancelVisible(c:Context){c.getSystemService(NotificationManager::class.java)?.cancel(805)}
 }
 class ReminderReceiver:BroadcastReceiver(){
     override fun onReceive(context:Context,intent:Intent){

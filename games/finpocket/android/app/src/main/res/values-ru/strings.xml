@@ -334,4 +334,19 @@
     <string name="fp_data_imported">Операции CSV сохранены.</string>
     <string name="fp_data_exported">CSV записан и проверен повторным чтением.</string>
     <string name="fp_data_failed">Операция не выполнена. Проверьте файл, данные, пароль и разрешения. Может остаться неполный экспортный файл.</string>
+    <string name="fp_subscriptions">Подписки</string>
+    <string name="fp_sub_new">Новая подписка</string>
+    <string name="fp_sub_notice">Только периодические расходы. Записывайте или сопоставляйте платежи в календаре; пауза здесь не отменяет внешний сервис. При изменении цены приостановите старый план и создайте новый.</string>
+    <string name="fp_sub_next">Следующая плановая дата: %1$s</string>
+    <string name="fp_sub_none">Нет</string>
+    <string name="fp_reminder_title">Напоминание о финансах</string>
+    <string name="fp_reminder_text">Откройте FinPocket для проверки плановых платежей и бюджета.</string>
+    <string name="fp_reminder_explain">Необязательное ежедневное напоминание примерно в выбранный местный час. Android может задержать доставку. Суммы, счета и детали подписок не отображаются. После принудительной остановки откройте приложение; автоматических операций нет.</string>
+    <string name="fp_reminder_hour">Местное время: %1$02d:00</string>
+    <string name="fp_reminder_permission">Уведомления недоступны или отключены в настройках Android.</string>
+    <string name="fp_reminder_enable">Включить / обновить</string>
+    <string name="fp_reminder_disable">Отключить напоминание</string>
+    <string name="fp_reset_title">Сброс локальных данных</string>
+    <string name="fp_reset_warning">Android удалит локальные операции, бюджеты, цели, историю аудита, настройки и разрешения. Приложение может закрыться. Сначала создайте и проверьте зашифрованную копию. Экспортированные вне приложения файлы не удаляются. Отменить сброс нельзя.</string>
+    <string name="fp_reset_confirm">Я понимаю, что все локальные данные будут удалены.</string>
 </resources>
