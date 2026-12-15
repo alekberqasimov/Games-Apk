@@ -65,3 +65,5 @@ Shared persistent arrears across citizen/driver roles; separate collection recei
 
 ## v0.18.3 Fast Patrol & Reputation candidate
 Five-second ordinary support/service waits, immediate close-range capture without siren, severity-weighted reputation with persistent per-shift duplicate protection. Deadlines and anti-repeat cooldowns unchanged. Physical prisoner transport is not yet implemented.
+
+Dispatch: one scene-specific confirmation, no unrelated incident choices. ДТП shows only the actual number of vehicles.

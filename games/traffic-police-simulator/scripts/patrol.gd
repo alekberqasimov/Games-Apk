@@ -2559,7 +2559,6 @@ func capture_visuals() -> void:
 		get_tree().quit(10)
 		return
 	var saved_fixture:=isolate_service_fixture(dispatch.target)
-	report_dispatch(0)
 	for k in range(5):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2929,17 +2928,18 @@ func dispatch_decision_smoke() -> int:
 		var probe:=DispatchMission.new()
 		assert(probe.begin(0,kind))
 		assert(probe.act(false) and probe.act(true) and probe.act(true) and probe.act(true))
-		assert(probe.phase=="report" and probe.classify(kind,true)=="classified")
-		assert(probe.phase=="decision" and probe.decision_options().size()==3)
+		assert(probe.phase=="decision" and probe.decision_options().size()==1)
+		assert(probe.participant_count()==(2 if kind==DispatchMission.MULTI_CRASH else 1))
 		assert(probe.decide(probe.expected_decision(),false)=="" and probe.phase=="decision")
-		var wrong:=posmod(probe.expected_decision()+1,3)
-		assert(probe.decide(wrong,true)=="wrong" and probe.errors==1 and probe.phase=="decision")
+		assert(probe.decide(1,true)=="" and probe.errors==0 and probe.phase=="decision")
+		if kind in [0,DispatchMission.MULTI_CRASH]:
+			assert(String(probe.decision_options()[0]).contains("%d авто"%probe.participant_count()))
 		assert(probe.decide(probe.expected_decision(),true)=="accepted" and not probe.decision_text.is_empty())
 		assert(probe.remaining==5.0 and probe.tick(5.0)=="complete")
 		probe.reset()
 		assert(probe.decision_text.is_empty())
 		checks+=10
-	print("DISPATCH_DECISION_SMOKE_OK scenarios=7 evidence_gate=true wrong_choice=true fixed_service=5s")
+	print("DISPATCH_DECISION_SMOKE_OK scenarios=7 evidence_gate=true single_context_action=true fixed_service=5s")
 	return checks
 
 func realistic_motion_smoke() -> int:
@@ -4170,7 +4170,7 @@ func dispatch_action() -> void:
 		if dispatch.phase=="enroute" and dispatch.service_role() in ["ambulance","fire"]:
 			response_retry=0.0
 			spawn_response(dispatch.service_role(),dispatch.target)
-		if dispatch.phase in ["survey","report"]:
+		if dispatch.phase in ["survey","decision"]:
 			incident_cones.visible=dispatch.kind!=2
 		notice=dispatch.instructions()
 	else:
@@ -4178,24 +4178,17 @@ func dispatch_action() -> void:
 	update_hud()
 
 func report_dispatch(choice: int) -> void:
-	var deciding:=dispatch.phase=="decision"
-	var result:=dispatch.decide(choice,near_incident()) if deciding else dispatch.classify(choice,near_incident())
-	if result=="wrong":
-		score-=5
-		career.register_event("dispatch_wrong")
-		notice="Неверное решение: -5. Проверьте обстоятельства." if deciding else "Неверная классификация происшествия: -5. Осмотрите признаки."
-	elif result=="classified":
-		notice="Тип вызова подтверждён. Выберите правильное дальнейшее действие."
-	elif result=="accepted":
-		var role:=dispatch.service_role()
-		if not role.is_empty():
-			dispatch.remaining=SERVICE_LIMIT
-			response_retry=0.0
-			if response_id<0 or response_role=="return":
-				spawn_response(role,dispatch.target)
-			notice="Доклад принят. %s. Завершение через 5 сек."%response_name(role)
-		else:
-			notice="Доклад принят. Служба помощи вызвана."
+	if dispatch.decide(choice,near_incident())!="accepted":
+		return
+	var role:=dispatch.service_role()
+	if not role.is_empty():
+		dispatch.remaining=SERVICE_LIMIT
+		response_retry=0.0
+		if response_id<0 or response_role=="return":
+			spawn_response(role,dispatch.target)
+		notice="Доклад принят. %s. Завершение через 5 сек."%response_name(role)
+	else:
+		notice="Доклад принят. Завершение через 5 сек."
 	update_hud()
 
 func cancel_dispatch() -> void:
@@ -4303,24 +4296,15 @@ func update_dispatch_hud() -> void:
 	doc_button.visible=false
 	history_button.visible=false
 	var distance:=officer.position.distance_to(n.position)
-	status.text="Вызов %03d  |  %s  |  %.0f сек."%[dispatch.serial,dispatch.priority_name(),dispatch.remaining]
+	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title() if dispatch.phase!="offered" else dispatch.priority_name(),dispatch.remaining]
 	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
 	evidence.text="До места %.0f м  |  %s%s\n%s"%[distance,c["plate"],participants,dispatch.instructions()]
 	dispatch_cancel_button.visible=dispatch.phase!="service"
 	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
-	dispatch_action_button.visible=dispatch.phase not in ["report","decision"]
+	dispatch_action_button.visible=dispatch.phase!="decision"
 	dispatch_action_button.text=dispatch.action_text()
 	dispatch_action_button.disabled=dispatch.phase=="service" or (dispatch.phase!="offered" and not near_incident())
-	if dispatch.phase=="report":
-		place_control(dispatch_cancel_button,Rect2(screen.x-147,screen.y-87,130,58))
-		for i in range(dispatch_report_buttons.size()):
-			var b:=dispatch_report_buttons[i]
-			b.visible=true
-			b.disabled=not near_incident()
-			b.text=String(DispatchMission.CATALOG[i]["name"])
-			b.add_theme_font_size_override("font_size",20)
-			place_control(b,Rect2(screen.x-512+float(i%2)*256.0,screen.y-430+floori(float(i)/2.0)*62.0,240,56))
-	elif dispatch.phase=="decision":
+	if dispatch.phase=="decision":
 		place_control(dispatch_cancel_button,Rect2(screen.x-147,screen.y-87,130,58))
 		var options:=dispatch.decision_options()
 		for i in range(options.size()):
@@ -4351,10 +4335,10 @@ func dispatch_smoke() -> int:
 	assert(not probe.act(false) and probe.phase=="enroute")
 	assert(probe.act(true) and probe.phase=="secure")
 	assert(probe.act(true) and probe.phase=="survey")
-	assert(probe.act(true) and probe.phase=="report")
-	assert(probe.classify(0,true)=="wrong" and probe.errors==1)
-	assert(probe.classify(1,false)=="" and probe.phase=="report")
-	assert(probe.classify(1,true)=="classified" and probe.phase=="decision")
+	assert(probe.act(true) and probe.phase=="decision")
+	assert(probe.decision_options().size()==1)
+	assert(probe.decide(1,true)=="" and probe.errors==0)
+	assert(probe.decide(0,false)=="" and probe.phase=="decision")
 	assert(probe.decide(probe.expected_decision(),true)=="accepted")
 	assert(probe.tick(4.0)=="" and probe.tick(1.0)=="complete")
 	probe.reset()
@@ -4387,15 +4371,14 @@ func dispatch_smoke() -> int:
 	dispatch_action()
 	assert(dispatch.phase=="survey" and incident_cones.visible)
 	dispatch_action()
-	assert(dispatch.phase=="report")
+	assert(dispatch.phase=="decision" and dispatch.participant_count()==1)
+	assert(dispatch_report_buttons[0].text.contains("1 авто") and not dispatch_report_buttons[1].visible)
 	var prior_bonus:=dispatch_bonus
 	var fixture:=isolate_service_fixture(dispatch.target)
 	var prior_done:=dispatch_done
 	var prior_fines:=fine_total
 	report_dispatch(1)
-	assert(dispatch.phase=="report" and dispatch.errors==1)
-	report_dispatch(0)
-	assert(dispatch.phase=="decision" and dispatch_bonus==prior_bonus)
+	assert(dispatch.phase=="decision" and dispatch.errors==0 and dispatch_bonus==prior_bonus)
 	report_dispatch(dispatch.expected_decision())
 	assert(dispatch.phase=="service" and response_id>=0)
 	assert(is_equal_approx(dispatch.remaining,5.0) and dispatch_bonus==prior_bonus)
@@ -6087,7 +6070,7 @@ func emergency_services_smoke() -> int:
 		assert(probe.begin(0,kind) and probe.priority_name()=="Срочный")
 		assert(probe.act(false) and probe.remaining==120.0)
 		assert(probe.act(true) and probe.act(true) and probe.act(true))
-		assert(probe.classify(kind,true)=="classified")
+		assert(probe.phase=="decision" and probe.decision_options().size()==1)
 		assert(probe.decide(probe.expected_decision(),true)=="accepted" and probe.remaining==5.0)
 		assert(probe.tick(4.9)=="" and probe.tick(0.1)=="complete")
 		var fixture:=isolate_service_fixture(0)
@@ -6112,14 +6095,11 @@ func emergency_services_smoke() -> int:
 		dispatch_action()
 		dispatch_action()
 		dispatch_action()
-		assert(dispatch.phase=="report")
-		for i in range(dispatch_report_buttons.size()):
-			assert(dispatch_report_buttons[i].visible)
-			for j in range(i):
-				assert(not dispatch_report_buttons[i].get_global_rect().intersects(dispatch_report_buttons[j].get_global_rect()))
-			assert(not dispatch_report_buttons[i].get_global_rect().intersects(dispatch_cancel_button.get_global_rect()))
-		report_dispatch(kind)
 		assert(dispatch.phase=="decision")
+		assert(dispatch_report_buttons[0].visible)
+		assert(not dispatch_report_buttons[0].get_global_rect().intersects(dispatch_cancel_button.get_global_rect()))
+		for i in range(1,dispatch_report_buttons.size()):
+			assert(not dispatch_report_buttons[i].visible)
 		report_dispatch(dispatch.expected_decision())
 		assert(dispatch.phase=="service" and dispatch.remaining==5.0)
 		update_dispatch(4.0)
@@ -6183,8 +6163,9 @@ func multi_incident_smoke() -> int:
 	dispatch_action()
 	dispatch_action()
 	dispatch_action()
-	assert(dispatch.phase=="report")
-	report_dispatch(DispatchMission.MULTI_CRASH)
+	assert(dispatch.phase=="decision" and dispatch.participant_count()==2)
+	assert(dispatch_report_buttons[0].text.contains("2 авто"))
+	assert(not dispatch_report_buttons[1].visible)
 	report_dispatch(dispatch.expected_decision())
 	assert(dispatch.phase=="service" and dispatch.remaining==5.0)
 	update_dispatch(4.0)
@@ -6208,7 +6189,6 @@ func multi_incident_smoke() -> int:
 	dispatch_action()
 	dispatch_action()
 	dispatch_action()
-	report_dispatch(DispatchMission.ROADWORKS)
 	report_dispatch(dispatch.expected_decision())
 	assert(dispatch.phase=="service")
 	update_dispatch(5.0)

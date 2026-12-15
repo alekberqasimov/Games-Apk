@@ -11,19 +11,19 @@ const CATALOG := [
 	{"name":"Помощь водителю","clue":"Автомобиль исправен. Водитель просит помощь в продолжении пути.","bonus":45,"points":20,"priority":0,"service":""},
 	{"name":"Медицинская помощь","clue":"Водитель остановился и просит медицинскую помощь. Машина без повреждений.","bonus":120,"points":40,"priority":2,"service":"ambulance"},
 	{"name":"Задымление авто","clue":"Из моторного отсека идёт дым. Водитель покинул автомобиль.","bonus":140,"points":45,"priority":2,"service":"fire"},
-	{"name":"ДТП: два авто","clue":"На одной полосе остановлены два автомобиля со следами повреждений. Движение затруднено.","bonus":160,"points":50,"priority":1,"service":"tow"},
+	{"name":"ДТП","clue":"На одной полосе остановлены два автомобиля со следами повреждений. Движение затруднено.","bonus":160,"points":50,"priority":1,"service":"tow"},
 	{"name":"Дорожные работы","clue":"Машина дорожной службы и временные знаки сужения полосы. Требуется организовать проезд.","bonus":80,"points":30,"priority":1,"service":""}
 ]
-# Different field procedures and a second, evidence-based response decision.
+# Scene-specific procedures and a single actionable confirmation.
 # These are fictional game tasks, not real-world emergency instructions.
 const OPERATIONS := [
-	{"secure":"Оградить место","survey":"Осмотреть ущерб","secure_hint":"Обозначьте место ДТП и ограничьте проезд.","survey_hint":"Зафиксируйте повреждения и отсутствие пострадавших.","options":["Разрешить ехать без проверки","Передать авто эвакуатору","Закрыть вызов без доклада"],"answer":1},
-	{"secure":"Обозначить авто","survey":"Проверить поломку","secure_hint":"Обозначьте остановившийся автомобиль.","survey_hint":"Выясните причину остановки: поломка или столкновение.","options":["Вызвать эвакуатор","Оформить как столкновение","Оставить авто в полосе"],"answer":0},
-	{"secure":"Подойти к водителю","survey":"Уточнить просьбу","secure_hint":"Установите контакт с водителем.","survey_hint":"Уточните, почему водитель остановился и какая помощь нужна.","options":["Эвакуировать исправное авто","Задержать без основания","Помочь с продолжением пути"],"answer":2},
-	{"secure":"Оградить место","survey":"Уточнить состояние","secure_hint":"Обеспечьте доступ медицинской службы.","survey_hint":"Подтвердите запрос медицинской помощи.","options":["Передать вызов эвакуатору","Передать бригаде скорой","Закрыть вызов без помощи"],"answer":1},
-	{"secure":"Оградить зону","survey":"Осмотреть издали","secure_hint":"Обозначьте опасную зону, не приближайтесь к дыму.","survey_hint":"Подтвердите задымление и что водитель вне авто.","options":["Передать пожарной службе","Разрешить движение авто","Оформить обычную поломку"],"answer":0},
-	{"secure":"Оградить оба авто","survey":"Учесть участников","secure_hint":"Обозначьте оба автомобиля и затруднение движения.","survey_hint":"Зафиксируйте двух участников и оба номерных знака.","options":["Оформить только одно авто","Отпустить без оформления","Передать оба авто на эвакуацию"],"answer":2},
-	{"secure":"Обозначить сужение","survey":"Проверить проезд","secure_hint":"Обозначьте участок дорожных работ.","survey_hint":"Проверьте, что проезд организован и не требует эвакуации.","options":["Эвакуировать дорожную службу","Подтвердить безопасный проезд","Игнорировать сужение полосы"],"answer":1}
+	{"secure":"Оградить место","survey":"Осмотреть ущерб","secure_hint":"Обозначьте место ДТП и ограничьте проезд.","survey_hint":"Зафиксируйте повреждения и отсутствие пострадавших."},
+	{"secure":"Обозначить авто","survey":"Проверить поломку","secure_hint":"Обозначьте остановившийся автомобиль.","survey_hint":"Выясните причину остановки: поломка или столкновение."},
+	{"secure":"Подойти к водителю","survey":"Уточнить просьбу","secure_hint":"Установите контакт с водителем.","survey_hint":"Уточните, почему водитель остановился и какая помощь нужна."},
+	{"secure":"Оградить место","survey":"Уточнить состояние","secure_hint":"Обеспечьте доступ медицинской службы.","survey_hint":"Подтвердите запрос медицинской помощи."},
+	{"secure":"Оградить зону","survey":"Осмотреть издали","secure_hint":"Обозначьте опасную зону, не приближайтесь к дыму.","survey_hint":"Подтвердите задымление и что водитель вне авто."},
+	{"secure":"Оградить оба авто","survey":"Учесть участников","secure_hint":"Обозначьте оба автомобиля и затруднение движения.","survey_hint":"Зафиксируйте двух участников и оба номерных знака."},
+	{"secure":"Обозначить сужение","survey":"Проверить проезд","secure_hint":"Обозначьте участок дорожных работ.","survey_hint":"Проверьте, что проезд организован и не требует эвакуации."}
 ]
 var decision_text := ""
 var phase := "idle"
@@ -80,33 +80,37 @@ func act(on_foot_near: bool) -> bool:
 				return true
 		"survey":
 			if on_foot_near:
-				phase="report"
+				phase="decision"
 				return true
 	return false
 
-func classify(choice: int,on_foot_near: bool) -> String:
-	if phase!="report" or not on_foot_near:
-		return ""
-	if choice<0 or choice>=CATALOG.size():
-		return ""
-	if choice!=kind:
-		errors+=1
-		return "wrong"
-	phase="decision"
-	return "classified"
+func participant_count() -> int:
+	return 2 if kind==MULTI_CRASH else 1
 
+func incident_title() -> String:
+	if kind in [0,MULTI_CRASH]:
+		return "ДТП · %d авто"%participant_count()
+	return String(CATALOG[kind]["name"])
+
+# The scene already identifies the incident. Show one relevant next action,
+# not a quiz containing impossible scenarios or deliberate wrong choices.
 func decision_options() -> Array:
-	return OPERATIONS[kind]["options"]
+	match kind:
+		0: return ["Оформить ДТП · 1 авто"]
+		1: return ["Оформить поломку · эвакуатор"]
+		2: return ["Подтвердить оказание помощи"]
+		3: return ["Передать скорой помощи"]
+		4: return ["Передать пожарной службе"]
+		MULTI_CRASH: return ["Оформить ДТП · 2 авто"]
+		ROADWORKS: return ["Подтвердить безопасный проезд"]
+	return []
 
 func expected_decision() -> int:
-	return int(OPERATIONS[kind]["answer"])
+	return 0
 
 func decide(choice: int,on_foot_near: bool) -> String:
 	if phase!="decision" or not on_foot_near or choice<0 or choice>=decision_options().size():
 		return ""
-	if choice!=expected_decision():
-		errors+=1
-		return "wrong"
 	decision_text=String(decision_options()[choice])
 	phase="service"
 	remaining=SERVICE_TIME
@@ -141,7 +145,6 @@ func instructions() -> String:
 		"enroute": return "Следуйте к оранжевой метке, выйдите и подойдите к автомобилю."
 		"secure": return String(OPERATIONS[kind]["secure_hint"])
 		"survey": return String(OPERATIONS[kind]["survey_hint"])
-		"report": return String(CATALOG[kind]["clue"])
-		"decision": return "%s подтверждено. Выберите дальнейшее действие."%String(CATALOG[kind]["name"])
+		"decision": return incident_title()+" · "+String(CATALOG[kind]["clue"])
 		"service": return "Решение принято. Завершение через 5 секунд."
 		_: return ""
