@@ -149,7 +149,7 @@ internal object SyntheticJournalSession {
                     LogicalBackup.inspect(data)
                 }
             }catch(_:Exception){null}catch(_:LinkageError){null}
-            finally{payload?.fill(0);sealed?.fill(0);secret.fill(0)}
+            finally{payload?.fill(0);sealed?.fill(0);secret.fill('\u0000')}
             handler.post{journalWriteInFlight=false;onResult(summary)}
         }
     }
