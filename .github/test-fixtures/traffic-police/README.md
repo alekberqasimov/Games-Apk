@@ -1,0 +1,3 @@
+# Public test-only signing fixture
+
+This JKS is deliberately public and is **not a production credential**. It is for the isolated package az.demo.trafficpolice.test only. Alias: androiddebugkey. Password: standard Android debug password. Never reuse for any official package, account or sensitive data. Preserve the pinned blob for test upgrade continuity. The official package must reject this certificate.

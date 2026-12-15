@@ -13,3 +13,11 @@ Owner-requested stability pass: exact traffic indexing, repeated mesh batching, 
 
 ## v0.13.2 candidate — Field operations
 Owner confirmed v0.13.1 stability. Reverse-only overlap recovery, manual and automatic beacon priority, cross-traffic yielding and field tablet with detected/all/selected filters and evidence-only batch selection. Phone acceptance pending; no automatic citation without officer action.
+
+
+## v0.13.3 candidate — local lane recovery and case workspace
+Manual “На полосу” action at near-zero speed searches the nearby directed road lanes for a collision-free pose with clearance. No traffic relocation or progress reset. The tablet now has six larger charge cards per page, explicit evidence filters, and a persistent case summary with selection controls. CI and owner acceptance pending.
+
+
+### Android installation and updates
+Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download verified APK directly from builds/vX.Y.Z; no ZIP publication. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.

@@ -133,12 +133,17 @@ const LANE_CHANGE_LOOKAHEAD := 24.0
 var warnings_total := 0
 var tablet_warning: Button
 const TABLET_TABS := ["Осмотр","База ДПС","Штрафы","История авто"]
-const CATALOG_PAGE_SIZE := 12
+const CATALOG_PAGE_SIZE := 6
 var tablet_tab := 0
 var catalog_page := 0
 # 0: full catalog, 1: discovered evidence, 2: selected charges.
 var catalog_filter := 0
-var catalog_filter_button: Button
+var catalog_filter_buttons: Array[Button]=[]
+var catalog_jump_button: Button
+var catalog_clear_button: Button
+var tablet_side_panel: ColorRect
+var tablet_case_heading: Label
+var tablet_case_summary: Label
 var catalog_select_button: Button
 var tablet_accent: ColorRect
 var tablet_tab_buttons: Array[Button]=[]
@@ -172,6 +177,9 @@ var gas_button: Button
 var brake_button: Button
 var reverse_button: Button
 var siren_button: Button
+var recover_button: Button
+var last_recovery_at := -100.0
+const RECOVERY_RADIUS := 38.0
 var drive_obstacles: Array[Node3D]=[]
 var collision_count := 0
 var collision_cooldown := 0.0
@@ -1042,6 +1050,72 @@ func toggle_siren() -> void:
 	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
 	update_hud()
 
+func recovery_pose_clear(pos: Vector3,angle: float,obstacles: Array[Node3D],pedestrians: Array[Node3D]) -> bool:
+	# Require additional longitudinal clearance on the actual destination lane.
+	var forward:=Vector3(-sin(angle),0,-cos(angle))
+	for offset in [-0.9,0.0,0.9]:
+		if not patrol_car.move_clear(pos+forward*float(offset),angle,obstacles,pedestrians,false):
+			return false
+	return true
+
+func find_lane_recovery(origin: Vector3,heading: float,obstacles: Array[Node3D],pedestrians: Array[Node3D]) -> Dictionary:
+	var best: Dictionary={}
+	var best_score:=INF
+	var facing:=Vector3(-sin(heading),0,-cos(heading))
+	# Sample real directed lane centers near the car; stay outside junctions.
+	for edge in roads.edges:
+		var start: Vector3=edge["start"]
+		var forward:=roads.direction_vector(int(edge["dir"]))
+		var length:=float(edge["length"])
+		if length<14.0:
+			continue
+		var projected:=clampf((origin-start).dot(forward),7.0,length-7.0)
+		if origin.distance_squared_to(start+forward*projected)>RECOVERY_RADIUS*RECOVERY_RADIUS:
+			continue
+		for offset in [0.0,3.0,-3.0,6.0,-6.0,9.0,-9.0,12.0,-12.0,18.0,-18.0,24.0,-24.0,30.0,-30.0,36.0,-36.0]:
+			var progress:=clampf(projected+float(offset),7.0,length-7.0)
+			var pose:=roads.edge_pose(int(edge["id"]),progress)
+			var pos: Vector3=pose["position"]
+			pos.y=origin.y
+			var angle: float=pose["yaw"]
+			var distance:=origin.distance_to(pos)
+			var cost:=distance+4.0*(1.0-facing.dot(forward))
+			if distance>RECOVERY_RADIUS or cost>=best_score:
+				continue
+			if not recovery_pose_clear(pos,angle,obstacles,pedestrians):
+				continue
+			best_score=cost
+			best={"position":pos,"yaw":angle,"edge":int(edge["id"]),"s":progress}
+	return best
+
+func recover_patrol_car() -> void:
+	if not driving or indoors or absf(patrol_car.speed)>0.6:
+		return
+	if clock-last_recovery_at<3.0:
+		return
+	var destination:=find_lane_recovery(patrol_car.position,patrol_car.rotation.y,drive_obstacles,population.bodies)
+	if destination.is_empty():
+		notice="Нет свободной полосы рядом. Дождитесь проезда машин."
+		update_hud()
+		return
+	# The player explicitly requests this local reset. Do not move other traffic
+	# or change the mission, score, fines, equipment or beacon state.
+	cancel_navigation(true)
+	clear_touches()
+	patrol_car.position=destination["position"]
+	patrol_car.rotation.y=destination["yaw"]
+	patrol_car.speed=0.0
+	patrol_car.steering=0.0
+	if is_instance_valid(patrol_car.wheel):
+		patrol_car.wheel.rotation.z=0.0
+	officer.position=patrol_car.position
+	officer.rotation.y=patrol_car.rotation.y
+	yaw=patrol_car.rotation.y
+	last_recovery_at=clock
+	notice="Машина восстановлена на свободной полосе."
+	update_camera(1.0)
+	update_hud()
+
 func drive_step(throttle: float, steer: float, brake: bool, dt: float) -> void:
 	var old_heading:=patrol_car.rotation.y
 	var was_speed:=absf(patrol_car.speed)
@@ -1548,6 +1622,8 @@ func build_hud() -> void:
 	brake_button=button_at("ТОРМОЗ",Rect2(0,0,118,75),Callable(),"brake")
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
+	recover_button=button_at("На полосу",Rect2(0,0,210,44),recover_patrol_car)
+	terminal_style(recover_button,"primary")
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
 	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
@@ -1600,6 +1676,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(station_button,Rect2(16,266,184,48))
 	place_control(weather_button,Rect2(16,350,210,48))
 	place_control(headlamp_button,Rect2(16,408,210,48))
+	place_control(recover_button,Rect2(16,466,210,44))
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
 	place_control(district_label,Rect2(258,185,minf(360.0,w-700.0),36))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
@@ -1665,6 +1742,8 @@ func update_hud() -> void:
 	gas_button.visible=driving
 	brake_button.visible=driving
 	reverse_button.visible=driving
+	recover_button.visible=driving
+	recover_button.disabled=absf(patrol_car.speed)>0.6 or clock-last_recovery_at<3.0
 	siren_button.visible=driving
 	siren_button.text="Сирена: ВКЛ" if patrol_car.siren_on else "Сирена"
 	sprint_button.visible=not driving
@@ -1817,6 +1896,7 @@ func smoke_test() -> void:
 	checks+=controls_smoke()
 	checks+=visual_smoke()
 	checks+=vehicle_smoke()
+	checks+=lane_recovery_smoke()
 	checks+=fine_smoke()
 	checks+=living_smoke()
 	checks+=pursuit_smoke()
@@ -2035,7 +2115,7 @@ func capture_visuals() -> void:
 		get_tree().quit(11)
 		return
 	set_tablet_tab(2)
-	change_catalog_page(1)
+	set_catalog_filter(1)
 	for i in range(5):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2375,9 +2455,77 @@ func vehicle_smoke() -> int:
 	print("VEHICLE_SMOKE_OK checks=",checks)
 	return checks
 
+func lane_recovery_smoke() -> int:
+	var origin_pose:=roads.edge_pose(0,28.0)
+	var origin: Vector3=origin_pose["position"]
+	origin.y=0.08
+	var heading: float=origin_pose["yaw"]
+	var forward:=roads.direction_vector(int(roads.edges[0]["dir"]))
+	var front:=Node3D.new()
+	var rear:=Node3D.new()
+	add_child(front)
+	add_child(rear)
+	front.position=origin+forward*3.8
+	rear.position=origin-forward*3.8
+	front.rotation.y=heading
+	rear.rotation.y=heading
+	var blockers: Array[Node3D]=[front,rear]
+	var nobody: Array[Node3D]=[]
+	var old_position:=patrol_car.position
+	var old_heading:=patrol_car.rotation.y
+	patrol_car.position=origin
+	patrol_car.rotation.y=heading+0.42
+	assert(patrol_car.overlaps(origin,heading,front) and patrol_car.overlaps(origin,heading,rear))
+	var pose:=find_lane_recovery(origin,heading+0.42,blockers,nobody)
+	assert(not pose.is_empty())
+	assert(recovery_pose_clear(pose["position"],pose["yaw"],blockers,nobody))
+	assert(origin.distance_to(pose["position"])<=RECOVERY_RADIUS)
+	assert(is_equal_approx(float(pose["yaw"]),roads.heading(int(roads.edges[int(pose["edge"])]["dir"]))))
+	assert(find_lane_recovery(Vector3(9999,0,9999),heading,blockers,nobody).is_empty())
+	# Exercise the actual recovery action and verify retained progress/state.
+	var old_score:=score
+	var old_cases:=cases
+	var old_siren:=patrol_car.siren_on
+	var old_officer:=officer.position
+	var old_yaw:=yaw
+	var old_recovery:=last_recovery_at
+	var old_notice:=notice
+	var old_obstacles: Array[Node3D]=[]
+	old_obstacles.assign(drive_obstacles)
+	drive_obstacles.assign(blockers)
+	driving=true
+	patrol_car.speed=0.0
+	patrol_car.set_siren(true,false)
+	last_recovery_at=-100.0
+	recover_patrol_car()
+	assert(last_recovery_at==clock and patrol_car.speed==0.0 and patrol_car.siren_on)
+	assert(recovery_pose_clear(patrol_car.position,patrol_car.rotation.y,blockers,population.bodies))
+	assert(officer.position==patrol_car.position and score==old_score and cases==old_cases)
+	var recovered:=patrol_car.position
+	recover_patrol_car()
+	assert(patrol_car.position==recovered)
+	drive_obstacles.assign(old_obstacles)
+	driving=false
+	patrol_car.position=old_position
+	patrol_car.rotation.y=old_heading
+	patrol_car.set_siren(old_siren,false)
+	officer.position=old_officer
+	yaw=old_yaw
+	last_recovery_at=old_recovery
+	notice=old_notice
+	front.queue_free()
+	rear.queue_free()
+	update_camera(1.0)
+	update_hud()
+	print("LANE_RESET_SMOKE_OK boxed_in=true free_lane=true progress_preserved=true cooldown=true")
+	return 10
+
 func terminal_style(b: Button,kind: String="default") -> void:
-	var base:=Color("#182b40")
-	var edge:=Color("#36516a")
+	if b.get_meta("terminal_kind","") == kind:
+		return
+	b.set_meta("terminal_kind",kind)
+	var base:=Color("#20374b")
+	var edge:=Color("#3d5569")
 	var ink:=Color("#e7eff8")
 	if kind=="selected":
 		base=Color("#174b62")
@@ -2397,31 +2545,42 @@ func terminal_style(b: Button,kind: String="default") -> void:
 		style.border_color=edge
 		style.set_border_width_all(1)
 		style.set_corner_radius_all(6)
-		if state=="disabled":
+		if state=="disabled" and kind!="selected":
 			style.bg_color=Color("#142231")
 			style.border_color=Color("#253748")
 		b.add_theme_stylebox_override(state,style)
 	b.add_theme_color_override("font_color",ink)
 	b.add_theme_color_override("font_hover_color",ink)
 	b.add_theme_color_override("font_pressed_color",ink)
-	b.add_theme_color_override("font_disabled_color",Color("#8191a1"))
+	b.add_theme_color_override("font_disabled_color",ink if kind=="selected" else Color("#8191a1"))
 
 func tablet_button(text_value: String,action: Callable) -> Button:
 	var b:=button_at(text_value,Rect2(0,0,200,46),action)
 	tablet_buttons.append(b)
 	b.add_theme_font_size_override("font_size",18)
+	b.clip_text=true
 	terminal_style(b)
 	return b
 
 func build_tablet() -> void:
 	tablet_panel=ColorRect.new()
-	tablet_panel.color=Color("#101e2dfb")
+	tablet_panel.color=Color("#0e1925")
 	tablet_panel.mouse_filter=Control.MOUSE_FILTER_STOP
 	ui.add_child(tablet_panel)
 	tablet_accent=ColorRect.new()
 	tablet_accent.color=Color("#46b5cf")
 	tablet_accent.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	ui.add_child(tablet_accent)
+	tablet_side_panel=ColorRect.new()
+	tablet_side_panel.color=Color("#182a3b")
+	tablet_side_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(tablet_side_panel)
+	tablet_case_heading=label_at("КАРТОЧКА ДЕЛА",Rect2(0,0,270,32),20)
+	tablet_case_heading.add_theme_color_override("font_color",Color("#b6d9e9"))
+	tablet_case_summary=label_at("",Rect2(0,0,270,260),18)
+	tablet_case_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	tablet_case_summary.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	tablet_case_summary.add_theme_constant_override("line_spacing",5)
 	tablet_title=label_at("СЛУЖЕБНЫЙ ПЛАНШЕТ",Rect2(0,0,1000,44),25)
 	tablet_result=label_at("",Rect2(0,0,1000,120),19)
 	tablet_result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -2432,9 +2591,16 @@ func build_tablet() -> void:
 		tablet_tab_buttons.append(tablet_button(TABLET_TABS[i],func(): set_tablet_tab(tab)))
 	catalog_prev=tablet_button("Назад",func(): change_catalog_page(-1))
 	catalog_next=tablet_button("Далее",func(): change_catalog_page(1))
-	catalog_filter_button=tablet_button("Фильтр",cycle_catalog_filter)
-	catalog_select_button=tablet_button("Выбрать выявленные",select_discovered)
+	for i in range(3):
+		var filter:=i
+		catalog_filter_buttons.append(tablet_button(["Все","Выявленные","Выбранные"][i],func(): set_catalog_filter(filter)))
+	catalog_select_button=tablet_button("Выбрать все выявленные",select_discovered)
+	catalog_jump_button=tablet_button("К нарушениям",func(): set_tablet_tab(2))
+	catalog_clear_button=tablet_button("Сбросить выбор",clear_catalog_selection)
+	terminal_style(catalog_select_button,"primary")
+	terminal_style(catalog_jump_button,"primary")
 	tablet_sum=label_at("",Rect2(0,0,1000,46),20)
+	tablet_sum.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for i in range(Rulebook.GROUPS.size()):
 		var group:=i
 		check_buttons.append(tablet_button(Rulebook.GROUPS[i],func(): run_check(group)))
@@ -2466,7 +2632,7 @@ func build_tablet() -> void:
 	refresh_tablet()
 
 func layout_tablet(size: Vector2) -> void:
-	var w:=minf(size.x-44.0,1180.0)
+	var w:=minf(size.x-36.0,1360.0)
 	var h:=minf(size.y-32.0,688.0)
 	var x:=(size.x-w)*0.5
 	var y:=(size.y-h)*0.5
@@ -2482,9 +2648,15 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(check_buttons[4],Rect2(x+18,y+114,280,48))
 	place_control(catalog_prev,Rect2(x+18,y+114,156,48))
 	place_control(catalog_next,Rect2(x+w-174,y+114,156,48))
-	var mid:=(w-380.0)/2.0
-	place_control(catalog_filter_button,Rect2(x+182,y+114,mid,48))
-	place_control(catalog_select_button,Rect2(x+190+mid,y+114,mid,48))
+	var mid:=(w-60.0)/3.0
+	for i in range(catalog_filter_buttons.size()):
+		place_control(catalog_filter_buttons[i],Rect2(x+18+float(i)*(mid+12),y+114,mid,48))
+	place_control(catalog_select_button,Rect2(x+18,y+174,mid,48))
+	place_control(catalog_jump_button,Rect2(x+18,y+174,mid,48))
+	place_control(catalog_clear_button,Rect2(x+18,y+230,mid,48))
+	place_control(tablet_side_panel,Rect2(x+w-324,y+114,306,h-198))
+	place_control(tablet_case_heading,Rect2(x+w-308,y+124,274,32))
+	place_control(tablet_case_summary,Rect2(x+w-308,y+166,274,270))
 	place_control(tablet_result,Rect2(x+20,y+174,w-40,304))
 	place_control(history_patrol_tab,Rect2(x+18,y+54,220,48))
 	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,48))
@@ -2507,6 +2679,52 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_detain,Rect2(x+18,y+h-68,cw,49))
 	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
+	if tablet_open:
+		layout_case_tablet()
+
+func layout_case_tablet() -> void:
+	var rect:=tablet_panel.get_global_rect()
+	var x:=rect.position.x
+	var y:=rect.position.y
+	var w:=rect.size.x
+	var h:=rect.size.y
+	var right_width:=clampf(w*0.27,290.0,344.0)
+	var right_x:=x+w-18-right_width
+	var left_width:=right_x-x-36.0
+	var left_x:=x+18.0
+	place_control(tablet_title,Rect2(left_x,y+10,w-182,42))
+	place_control(tablet_close,Rect2(x+w-148,y+10,130,40))
+	place_control(tablet_side_panel,Rect2(right_x,y+114,right_width,h-198))
+	place_control(tablet_case_heading,Rect2(right_x+14,y+126,right_width-28,33))
+	place_control(tablet_case_summary,Rect2(right_x+14,y+170,right_width-28,258))
+	place_control(tablet_sum,Rect2(right_x+14,y+h-260,right_width-28,62))
+	place_control(catalog_select_button,Rect2(right_x+14,y+h-190,right_width-28,48))
+	place_control(catalog_jump_button,Rect2(right_x+14,y+h-190,right_width-28,48))
+	place_control(catalog_clear_button,Rect2(right_x+14,y+h-136,right_width-28,42))
+	var cell:=(left_width-12.0)*0.5
+	for i in range(4):
+		place_control(check_buttons[i],Rect2(left_x+float(i%2)*(cell+12.0),y+114+floori(float(i)/2.0)*56.0,cell,48))
+	place_control(check_buttons[4],Rect2(left_x,y+114,left_width,48))
+	var filter_width:=(left_width-16.0)/3.0
+	for i in range(catalog_filter_buttons.size()):
+		place_control(catalog_filter_buttons[i],Rect2(left_x+float(i)*(filter_width+8.0),y+114,filter_width,46))
+	if tablet_tab==2:
+		place_control(tablet_result,Rect2(left_x,y+168,left_width,50))
+	elif tablet_tab==0:
+		place_control(tablet_result,Rect2(left_x,y+232,left_width,h-320))
+	else:
+		place_control(tablet_result,Rect2(left_x,y+174 if tablet_tab==1 else y+114,left_width,h-264))
+	var shown:=catalog_indices()
+	for i in range(charge_buttons.size()):
+		var index:=shown.find(i)
+		var slot:=posmod(index if index>=0 else i,CATALOG_PAGE_SIZE)
+		place_control(charge_buttons[i],Rect2(left_x+float(slot%2)*(cell+12.0),y+224+floori(float(slot)/2.0)*86.0,cell,76))
+	place_control(catalog_prev,Rect2(left_x,y+490,cell,46))
+	place_control(catalog_next,Rect2(left_x+cell+12,y+490,cell,46))
+	var actions: Array[Button]=[tablet_issue,tablet_release,tablet_warning,tablet_detain,tablet_tow]
+	var aw:=(w-36.0-40.0)/5.0
+	for i in range(actions.size()):
+		place_control(actions[i],Rect2(left_x+float(i)*(aw+10.0),y+h-68,aw,50))
 
 func set_tablet_tab(index: int) -> void:
 	if not tablet_open or index<0 or index>=TABLET_TABS.size():
@@ -2537,10 +2755,17 @@ func catalog_indices() -> Array[int]:
 func catalog_pages() -> int:
 	return maxi(1,ceili(float(catalog_indices().size())/float(CATALOG_PAGE_SIZE)))
 
-func cycle_catalog_filter() -> void:
-	catalog_filter=posmod(catalog_filter+1,3)
+func set_catalog_filter(filter: int) -> void:
+	if not tablet_open or filter<0 or filter>2:
+		return
+	catalog_filter=filter
 	catalog_page=0
 	refresh_tablet()
+
+func clear_catalog_selection() -> void:
+	if tablet_open and can_examine():
+		charges.clear()
+		refresh_tablet()
 
 func select_discovered() -> void:
 	if not tablet_open or not can_examine():
@@ -2586,6 +2811,9 @@ func refresh_tablet() -> void:
 	var active:=tablet_open or history_open
 	tablet_panel.visible=active
 	tablet_accent.visible=active
+	tablet_side_panel.visible=tablet_open
+	tablet_case_heading.visible=tablet_open
+	tablet_case_summary.visible=tablet_open
 	tablet_title.visible=active
 	tablet_result.visible=active
 	tablet_sum.visible=active
@@ -2593,6 +2821,7 @@ func refresh_tablet() -> void:
 		b.visible=false
 	if not active:
 		return
+	layout_tablet(get_viewport().get_visible_rect().size)
 	tablet_close.visible=true
 	if history_open:
 		if garage_view:
@@ -2619,7 +2848,7 @@ func refresh_tablet() -> void:
 	if stopped_car<0:
 		return
 	var c:=cars[stopped_car]
-	tablet_title.text="ДПС  /  %s   |   %s   |   Проверено %d / %d"%[TABLET_TABS[tablet_tab],c["plate"],checked_groups.size(),Rulebook.GROUPS.size()]
+	tablet_title.text="ДПС / %s    ·    %s"%[c["plate"],TABLET_TABS[tablet_tab]]
 	for i in range(tablet_tab_buttons.size()):
 		var tab_button:=tablet_tab_buttons[i]
 		tab_button.visible=true
@@ -2633,6 +2862,7 @@ func refresh_tablet() -> void:
 			b.disabled=not can_examine()
 			var done:=checked_groups.has(i)
 			b.text=String(Rulebook.GROUPS[i])+("  ✓" if done else "  →")
+			terminal_style(b,"selected" if done else "default")
 			results.append(Rulebook.group_result(c,i) if done else String(Rulebook.GROUPS[i])+": не проверено")
 		results.append("База ДПС: "+("запрос выполнен" if checked_groups.has(4) else "перейдите во вкладку базы"))
 		tablet_result.text="\n".join(results)
@@ -2646,13 +2876,17 @@ func refresh_tablet() -> void:
 		catalog_page=clampi(catalog_page,0,catalog_pages()-1)
 		catalog_prev.visible=true
 		catalog_next.visible=true
-		catalog_filter_button.visible=true
-		catalog_filter_button.text=["Все нарушения","Выявленные","Выбранные"][catalog_filter]
+		for i in range(catalog_filter_buttons.size()):
+			var b:=catalog_filter_buttons[i]
+			b.visible=true
+			b.disabled=false
+			b.text=["Все (%d)"%Rulebook.CATALOG.size(),"Выявленные (%d)"%discovered_indices().size(),"Выбранные (%d)"%charges.size()][i]
+			terminal_style(b,"selected" if i==catalog_filter else "default")
 		catalog_select_button.visible=true
 		catalog_select_button.disabled=not can_examine() or discovered_indices().is_empty()
 		catalog_prev.disabled=catalog_page<=0
 		catalog_next.disabled=catalog_page>=catalog_pages()-1
-		tablet_result.text="Выявлено: %d  |  Страница %d / %d  |  Нажмите на нарушение для выбора."%[discovered_indices().size(),catalog_page+1,catalog_pages()]
+		tablet_result.text="Страница %d / %d   ·   Нажмите на карточку для выбора."%[catalog_page+1,catalog_pages()]
 		if catalog_indices().is_empty():
 			tablet_result.text+="\nНет позиций. Выполните проверки или измените фильтр."
 	else:
@@ -2665,22 +2899,33 @@ func refresh_tablet() -> void:
 		var b:=charge_buttons[i]
 		var pos_index:=visible_ids.find(i)
 		b.visible=tablet_tab==2 and pos_index>=0 and floori(float(pos_index)/float(CATALOG_PAGE_SIZE))==catalog_page
-		if b.visible:
-			var rect:=tablet_panel.get_global_rect()
-			var cw:=(rect.size.x-60.0)/3.0
-			var slot:=posmod(pos_index,CATALOG_PAGE_SIZE)
-			place_control(b,Rect2(rect.position.x+18+float(slot%3)*(cw+12),rect.position.y+224+floori(float(slot)/3.0)*61.0,cw,52))
+
 		var checked:=checked_groups.has(int(rule["group"]))
 		b.disabled=not checked or not can_examine()
 		var chosen:=charges.has(id)
 		var price:=Rulebook.amount(c,id)
-		b.add_theme_font_size_override("font_size",17)
+		b.add_theme_font_size_override("font_size",20)
 		var found:=checked and Rulebook.offense(c,id)
 		terminal_style(b,"selected" if chosen else ("evidence" if found else "default"))
-		b.text=("✓ " if chosen else ("! " if found else "□ "))+String(rule["label"])+"\n"+(str(price)+" AZN" if checked else "Не проверено")
+		b.text=("✓ " if chosen else ("! " if found else "□ "))+String(rule["label"])+"\n"+(str(price)+" AZN  ·  "+String(Rulebook.GROUPS[int(rule["group"])]) if checked else "Не проверено")
 		if chosen:
 			total+=price
-	tablet_sum.text="Выбрано: %d · Сумма: %d AZN · Тарифы вымышленные, только для игры."%[charges.size(),total]
+	var summary: Array[String]=["Проверки: %d / %d"%[checked_groups.size(),Rulebook.GROUPS.size()],"Выявлено: %d"%discovered_indices().size(),"","ВЫБРАННЫЕ НАРУШЕНИЯ"]
+	if charges.is_empty():
+		summary.append("Пока ничего не выбрано.")
+	else:
+		for i in range(mini(4,charges.size())):
+			summary.append("✓ "+Rulebook.title_for(charges[i]))
+		if charges.size()>4:
+			summary.append("И ещё %d…"%(charges.size()-4))
+	summary.append("")
+	summary.append("Тарифы игровые.")
+	tablet_case_summary.text="\n".join(summary)
+	tablet_sum.text="Выбрано: %d\nСумма: %d AZN"%[charges.size(),total]
+	catalog_jump_button.visible=tablet_tab!=2
+	catalog_jump_button.text="Нарушения (%d)"%discovered_indices().size()
+	catalog_clear_button.visible=true
+	catalog_clear_button.disabled=charges.is_empty()
 	tablet_issue.visible=true
 	tablet_issue.disabled=not examined or charges.is_empty() or not can_examine()
 	tablet_release.visible=true
@@ -3187,7 +3432,7 @@ func dispatch_smoke() -> int:
 
 func tablet_smoke() -> int:
 	catalog_filter=0
-	assert(Rulebook.CATALOG.size()==20 and catalog_pages()==2)
+	assert(Rulebook.CATALOG.size()==20 and catalog_pages()==4)
 	var checked_ids: Dictionary={}
 	for rule in Rulebook.CATALOG:
 		assert(not checked_ids.has(rule["id"]) and int(rule["amount"])>0)
@@ -3224,9 +3469,12 @@ func tablet_smoke() -> int:
 	assert(catalog_filter==1 and discovered_indices().is_empty() and catalog_select_button.disabled)
 	catalog_filter=0
 	refresh_tablet()
-	assert(charge_buttons[0].visible and charge_buttons[11].visible and not charge_buttons[12].visible)
+	assert(charge_buttons[0].visible and charge_buttons[5].visible and not charge_buttons[6].visible)
+	assert(catalog_filter_buttons[0].visible and catalog_filter_buttons[1].visible and catalog_filter_buttons[2].visible)
 	change_catalog_page(1)
-	assert(not charge_buttons[11].visible and charge_buttons[12].visible and charge_buttons[19].visible)
+	assert(not charge_buttons[5].visible and charge_buttons[6].visible and charge_buttons[11].visible)
+	change_catalog_page(1)
+	assert(charge_buttons[14].visible and not charge_buttons[19].visible)
 	assert(charge_buttons[14].disabled)
 	toggle_charge(14)
 	assert(charges.is_empty())
@@ -3235,17 +3483,23 @@ func tablet_smoke() -> int:
 	catalog_page=0
 	refresh_tablet()
 	assert(discovered_indices()==[14,18] and charge_buttons[14].visible and charge_buttons[18].visible and not charge_buttons[0].visible)
+	assert(not charge_buttons[14].get_global_rect().intersects(charge_buttons[18].get_global_rect()))
+	assert(not charge_buttons[14].get_global_rect().intersects(tablet_side_panel.get_global_rect()))
 	select_discovered()
 	assert(charges.size()==2)
-	catalog_filter=2
-	refresh_tablet()
+	assert(tablet_case_summary.text.contains("Нечитаемый номер"))
+	set_catalog_filter(2)
 	assert(charge_buttons[14].visible and charge_buttons[18].visible)
 	toggle_charge(14)
 	assert(not charges.has("plate_unreadable"))
 	toggle_charge(14)
-	# Restore the full catalog for legacy page assertions.
-	catalog_filter=0
-	catalog_page=1
+	# Clear, then restore confirmed selection using the right-hand case panel.
+	clear_catalog_selection()
+	assert(charges.is_empty() and catalog_clear_button.disabled)
+	set_catalog_filter(1)
+	select_discovered()
+	set_catalog_filter(0)
+	catalog_page=2
 	refresh_tablet()
 	assert(charges.has("plate_unreadable") and charges.has("brake_fault"))
 	assert(tablet_sum.text.contains("140 AZN"))
@@ -3257,6 +3511,7 @@ func tablet_smoke() -> int:
 	var before:=fine_total
 	conclude(true)
 	assert(fine_total==before+140 and protocols.back()["correct"])
+	print("TABLET_LAYOUT_SMOKE_OK explicit_filters=true side_summary=true cards_separated=true clear_selection=true")
 	print("FIELD_TABLET_SMOKE_OK discovered_filter=true selected_filter=true batch_selection=true")
 	print("TABLET_SMOKE_OK categories=",Rulebook.CATALOG.size()," pages=",catalog_pages()," selected_total=140 prior_debt=80")
 	return 45
