@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.0 candidate
+Bounded manual steering/acceleration, animated patrol wheels, visual body lean, brake and reverse lamps, procedural motion/traffic/contact audio, bounded night beacon, dynamic FOV and speed-sensitive rain. Code 28, native/Android CI pending.
+
 ## 0.16.3 combined candidate (0.16.1–0.16.3)
 Six permanent awards and one-time premiums, service statistics, four specializations with gated next-shift allowances and tasks, six fleet variants and four upgrades, finance/awards/specialization screens, legacy compatibility. Code 27. CI pending.
 

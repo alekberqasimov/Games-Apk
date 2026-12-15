@@ -24,6 +24,25 @@ var blue_material: StandardMaterial3D
 var red_material: StandardMaterial3D
 var siren_audio: AudioStreamPlayer3D
 var wheel: Node3D
+var chassis: Node3D
+var wheel_rigs: Array[Node3D]=[]
+var beacon_light: OmniLight3D
+var brake_material: StandardMaterial3D
+var reverse_material: StandardMaterial3D
+var engine_audio: AudioStreamPlayer3D
+var tire_audio: AudioStreamPlayer3D
+var impact_audio: AudioStreamPlayer3D
+var traffic_audio: AudioStreamPlayer
+var fx_ready := false
+var fx_position := Vector3.ZERO
+var fx_heading := 0.0
+var fx_speed := 0.0
+var wheel_phase := 0.0
+var brake_command := false
+var body_pitch := 0.0
+var body_roll := 0.0
+var motion_decel := 0.0
+var beacon_enabled := false
 
 func axes(angle: float) -> Array[Vector2]:
 	return [Vector2(cos(angle),-sin(angle)),Vector2(-sin(angle),-cos(angle))]
@@ -79,7 +98,18 @@ static func footprint_hits_point(pos: Vector3,angle: float,point: Vector3) -> bo
 	var forward:=Vector2(-sin(angle),-cos(angle))
 	return absf(delta.dot(side))<HALF_WIDTH+0.34 and absf(delta.dot(forward))<HALF_LENGTH+0.34
 
+# Preserve swept collision checks and reverse recovery. Bound high-speed cornering
+# by available lateral acceleration and gradually reduce acceleration near top speed.
+func steering_limit_at(velocity: float) -> float:
+	var original:=lerpf(0.51,0.16,clampf(absf(velocity)/maxf(1.0,max_forward),0.0,1.0))
+	var lateral:=lerpf(3.0,5.2,clampf(traction,0.0,1.0))
+	return minf(original,atan(lateral*WHEELBASE/maxf(1.0,velocity*velocity)))
+
+func acceleration_factor(velocity: float) -> float:
+	return 1.0-0.22*smoothstep(0.55,1.0,absf(velocity)/maxf(1.0,max_forward))
+
 func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Array[Node3D], pedestrians: Array[Node3D]=[]) -> bool:
+	brake_command=brake
 	var time:=clampf(dt,0.0,0.2)
 	var count:=maxi(1,ceili(time/0.02))
 	var sub:=time/float(count)
@@ -94,8 +124,8 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 			speed=move_toward(speed,0.0,9.5*traction*sub)
 		else:
 			var target:=max_forward*throttle if throttle>0.0 else MAX_REVERSE*throttle
-			speed=move_toward(speed,target,(acceleration if throttle>0.0 else 2.8)*traction*sub)
-		var limit:=lerpf(0.51,0.16,clampf(absf(speed)/max_forward,0.0,1.0))
+			speed=move_toward(speed,target,(acceleration*acceleration_factor(speed) if throttle>0.0 else 2.8)*traction*sub)
+		var limit:=steering_limit_at(speed)
 		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit*lerpf(0.78,1.0,traction))*sub,-PI,PI)
 		var forward:=Vector3(-sin(angle),0,-cos(angle))
 		var pos:=position+forward*speed*sub
@@ -147,7 +177,13 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -
 		shell.queue_free()
 	shell=Node3D.new()
 	add_child(shell)
-	art.make_vehicle(shell,paint,style,true,plate)
+	art.make_vehicle(shell,paint,style,true,plate,true)
+	chassis=shell.get_meta("chassis") as Node3D
+	wheel_rigs.assign(shell.get_meta("wheel_rigs",[]))
+	fx_ready=false
+	wheel_phase=0.0
+	body_pitch=0.0
+	body_roll=0.0
 	blue_material=StandardMaterial3D.new()
 	blue_material.albedo_color=Color("#2048a0")
 	blue_material.emission_enabled=true
@@ -156,8 +192,24 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -
 	red_material.albedo_color=Color("#9d2535")
 	red_material.emission_enabled=true
 	red_material.emission=Color("#ff3344")
-	blue=art.cube(shell,Vector3(-0.27,2.05,0.12),Vector3(0.48,0.12,0.32),blue_material)
-	red=art.cube(shell,Vector3(0.27,2.05,0.12),Vector3(0.48,0.12,0.32),red_material)
+	blue=shell.get_meta("blue_lens") as MeshInstance3D
+	red=shell.get_meta("red_lens") as MeshInstance3D
+	blue.material_override=blue_material
+	red.material_override=red_material
+	brake_material=StandardMaterial3D.new()
+	brake_material.albedo_color=Color("#8f2934")
+	brake_material.emission_enabled=true
+	brake_material.emission=Color("#ff333c")
+	reverse_material=StandardMaterial3D.new()
+	reverse_material.albedo_color=Color("#b8b5aa")
+	reverse_material.emission_enabled=true
+	reverse_material.emission=Color("#fff5df")
+	var tall:=0.23 if style==1 else 0.0
+	for side in [-1,1]:
+		art.cube(chassis,Vector3(side*0.64,0.91+tall*0.5,2.08),Vector3(0.27,0.065,0.085),brake_material)
+		art.cube(chassis,Vector3(side*0.37,0.81+tall*0.5,2.09),Vector3(0.13,0.065,0.08),reverse_material)
+	brake_material.emission_energy_multiplier=0.0
+	reverse_material.emission_energy_multiplier=0.0
 	update_lights(0.0)
 
 func setup_visuals(art) -> void:
@@ -193,6 +245,23 @@ func setup_visuals(art) -> void:
 	siren_audio.unit_size=5.0
 	siren_audio.max_distance=60.0
 	add_child(siren_audio)
+	engine_audio=make_spatial_loop(0,8.0)
+	tire_audio=make_spatial_loop(1,6.0)
+	impact_audio=AudioStreamPlayer3D.new()
+	impact_audio.stream=make_motion_sound(3)
+	impact_audio.volume_db=-18.0
+	impact_audio.unit_size=6.0
+	add_child(impact_audio)
+	traffic_audio=AudioStreamPlayer.new()
+	traffic_audio.stream=make_motion_sound(2)
+	traffic_audio.volume_db=-50.0
+	add_child(traffic_audio)
+	beacon_light=OmniLight3D.new()
+	beacon_light.position=Vector3(0,1.85,0.12)
+	beacon_light.omni_range=7.0
+	beacon_light.shadow_enabled=false
+	beacon_light.visible=false
+	add_child(beacon_light)
 	head_beam=SpotLight3D.new()
 	add_child(head_beam)
 	head_beam.position=Vector3(0,0.92,-2.12)
@@ -207,6 +276,107 @@ func setup_visuals(art) -> void:
 	cockpit.visible=false
 	set_siren(false,false)
 
+# Small original procedural PCM loops: no asset download, no per-car emitters.
+func make_motion_sound(kind: int) -> AudioStreamWAV:
+	var rate:=22050
+	var frames:=rate
+	var samples:=PackedByteArray()
+	samples.resize(frames*2)
+	for k in range(frames):
+		var t:=float(k)/float(rate)
+		var sample:=0.0
+		match kind:
+			0:
+				sample=0.55*sin(TAU*46.0*t)+0.22*sin(TAU*92.0*t)+0.12*sin(TAU*138.0*t)+0.06*sin(TAU*231.0*t)
+			1:
+				sample=(sin(TAU*89.0*t)+sin(TAU*157.0*t+0.6*sin(TAU*13.0*t))+sin(TAU*271.0*t)+sin(TAU*409.0*t))/5.0
+			2:
+				sample=0.32*sin(TAU*38.0*t)+0.25*sin(TAU*53.0*t)+0.13*sin(TAU*107.0*t)+0.07*sin(TAU*197.0*t)
+			_:
+				sample=(sin(TAU*51.0*t)+0.35*sin(TAU*137.0*t))*exp(-t*18.0)*minf(1.0,t*200.0)
+		samples.encode_s16(k*2,clampi(int(sample*10000.0),-32760,32760))
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=rate
+	stream.data=samples
+	stream.loop_mode=AudioStreamWAV.LOOP_DISABLED if kind==3 else AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin=0
+	stream.loop_end=frames
+	return stream
+
+func make_spatial_loop(kind: int,unit: float) -> AudioStreamPlayer3D:
+	var player:=AudioStreamPlayer3D.new()
+	player.stream=make_motion_sound(kind)
+	player.volume_db=-50.0
+	player.unit_size=unit
+	player.max_distance=40.0
+	add_child(player)
+	return player
+
+func update_motion_fx(dt: float,autopilot: bool,driving: bool) -> void:
+	if not is_instance_valid(chassis):
+		return
+	var safe_dt:=clampf(dt,0.001,0.2)
+	var travel:=position-fx_position
+	var turn:=wrapf(rotation.y-fx_heading,-PI,PI)
+	var magnitude:=absf(speed)
+	var acceleration_now: float=0.0
+	var yaw_rate: float=0.0
+	if fx_ready and travel.length()<maxf(4.0,magnitude*safe_dt*2.0+0.5):
+		var forward:=Vector3(-sin(rotation.y),0,-cos(rotation.y))
+		wheel_phase=fposmod(wheel_phase-travel.dot(forward)/0.34,TAU)
+		acceleration_now=clampf((magnitude-absf(fx_speed))/safe_dt,-16.0,8.0)
+		yaw_rate=clampf(turn/safe_dt,-2.0,2.0)
+	else:
+		fx_ready=true
+	fx_position=position
+	fx_heading=rotation.y
+	fx_speed=speed
+	motion_decel=maxf(0.0,-acceleration_now)
+	var target_pitch:=clampf(acceleration_now*0.0028,-0.045,0.028) if driving else 0.0
+	var target_roll:=clampf(-yaw_rate*magnitude*0.004,-0.045,0.045) if driving else 0.0
+	var response:=1.0-exp(-safe_dt*9.0)
+	body_pitch=lerpf(body_pitch,target_pitch,response)
+	body_roll=lerpf(body_roll,target_roll,response)
+	chassis.rotation.x=body_pitch
+	chassis.rotation.z=body_roll
+	var steer_angle: float=steering*steering_limit_at(speed)
+	if autopilot:
+		steer_angle=atan(-yaw_rate*WHEELBASE/maxf(1.0,magnitude))
+	for mount in wheel_rigs:
+		mount.rotation.y=clampf(-steer_angle,-0.51,0.51) if bool(mount.get_meta("front",false)) and driving else 0.0
+		var spin:=mount.get_meta("spin") as Node3D
+		spin.rotation.x=wheel_phase
+	if is_instance_valid(wheel):
+		wheel.rotation.z=-clampf(steer_angle/0.51,-1.0,1.0)*0.95
+	brake_material.emission_energy_multiplier=3.2 if driving and (motion_decel>1.2 or (brake_command and not autopilot)) else 0.0
+	reverse_material.emission_energy_multiplier=1.7 if driving and speed<-0.15 else 0.0
+
+func update_motion_audio(driving: bool,audible: bool,wetness: float,nearby: float) -> void:
+	if not is_instance_valid(engine_audio):
+		return
+	var ratio:=clampf(absf(speed)/maxf(1.0,max_forward),0.0,1.0)
+	engine_audio.pitch_scale=lerpf(0.85,2.1,ratio)
+	engine_audio.volume_db=lerpf(-29.0,-15.0,ratio)
+	tire_audio.pitch_scale=lerpf(0.72,1.5,ratio)
+	tire_audio.volume_db=clampf(-43.0+ratio*21.0+wetness*4.0+minf(6.0,motion_decel*0.55),-48.0,-13.0)
+	traffic_audio.volume_db=lerpf(-48.0,-29.0,clampf(nearby/8.0,0.0,1.0))
+	for player in [engine_audio,tire_audio]:
+		var enabled: bool=audible and driving and (player==engine_audio or ratio>0.06)
+		if enabled and not player.playing:
+			player.play()
+		elif not enabled and player.playing:
+			player.stop()
+	if audible and nearby>0.0:
+		if not traffic_audio.playing:
+			traffic_audio.play()
+	elif traffic_audio.playing:
+		traffic_audio.stop()
+
+func play_impact() -> void:
+	if is_instance_valid(impact_audio):
+		impact_audio.play()
+
 func set_siren(enabled: bool, audible: bool=true) -> void:
 	siren_on=enabled
 	if is_instance_valid(siren_audio):
@@ -220,8 +390,13 @@ func set_siren(enabled: bool, audible: bool=true) -> void:
 func update_lights(dt: float) -> void:
 	flash_phase=fmod(flash_phase+dt,0.8)
 	if is_instance_valid(blue_material):
-		blue_material.emission_energy_multiplier=3.5 if siren_on and flash_phase<0.4 else 0.0
-		red_material.emission_energy_multiplier=3.5 if siren_on and flash_phase>=0.4 else 0.0
+		var pulse:=3.5 if fposmod(flash_phase,0.2)<0.10 else 1.4
+		blue_material.emission_energy_multiplier=pulse if siren_on and flash_phase<0.4 else 0.0
+		red_material.emission_energy_multiplier=pulse if siren_on and flash_phase>=0.4 else 0.0
+	if is_instance_valid(beacon_light):
+		beacon_light.visible=siren_on and beacon_enabled
+		beacon_light.light_color=Color("#3779ff") if flash_phase<0.4 else Color("#ff3448")
+		beacon_light.light_energy=0.65 if fposmod(flash_phase,0.2)<0.10 else 0.22
 
 func set_inside(inside: bool) -> void:
 	shell.visible=not inside

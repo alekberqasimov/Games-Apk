@@ -45,3 +45,7 @@ Three rotating shift assignments reward correct decisions and completed calls wi
 
 ## v0.16.3 combined career expansion candidate
 Six permanent service medals with one-time premiums paid on shift settlement; service counters start with this update and do not invent historical achievements. Four specialization paths, selected between shifts subject to rank and reputation, with fixed next-shift allowances and quality-based tasks. Six fleet variants reuse existing three body geometries, with new liveries/specifications; four wallet-funded upgrades including tires and steering response. All money is fictional. Requires prior regression checks and CAREER_EXPANSION_SMOKE_OK; phone acceptance pending.
+
+
+## v0.17.0 Realistic Experience candidate
+Player-only animated wheel rigs and visual chassis lean, bounded manual cornering and acceleration, brake/reverse lighting, original procedural audio, quality-gated night beacon and speed-sensitive camera/rain. NPC geometry batching and collision guards preserved. CI and device acceptance pending.
