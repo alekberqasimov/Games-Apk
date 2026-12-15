@@ -7,6 +7,15 @@ on:
         type: boolean
         required: true
         default: false
+      private_distribution_reviewed:
+        description: 'Private distribution and authorized tester access approved'
+        type: boolean
+        required: true
+        default: false
+      expected_source_sha:
+        description: 'Exact independently validated release commit (40 hex characters)'
+        type: string
+        required: true
 permissions:
   contents: read
   actions: read
@@ -14,8 +23,30 @@ concurrency:
   group: finpocket-phone-test
   cancel-in-progress: false
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reject public repositories, unapproved distribution and stale source
+        env:
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+          WARNING_REVIEWED: ${{ inputs.warning_reviewed }}
+          DISTRIBUTION_REVIEWED: ${{ inputs.private_distribution_reviewed }}
+          APPROVED_SHA: ${{ inputs.expected_source_sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PRIVATE_REPO" = true || { echo "Private repository required for owner-signed UAT"; exit 1; }
+          test "$GITHUB_REF" = refs/heads/finpocket/release-0.3.0-rc1
+          test "$WARNING_REVIEWED" = true && test "$DISTRIBUTION_REVIEWED" = true
+          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -Fx true
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/finpocket-android.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .head_branch == "finpocket/release-0.3.0-rc1" and .conclusion == "success") | .id' > "$RUNNER_TEMP/approved-runs.txt"
+          test -s "$RUNNER_TEMP/approved-runs.txt"
   build:
-    if: github.ref == 'refs/heads/finpocket/release-0.3.0-rc1' && inputs.warning_reviewed == true
+    needs: preflight
     environment: finpocket-uat
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -52,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintUserAcceptance :app:assembleUserAcceptance 2>&1 | tee "$RUNNER_TEMP/finpocket-phone.log"; then exit 0; fi
+            if gradle --no-daemon --max-workers=1 --no-parallel --console=plain :app:testDebugUnitTest :app:lintUserAcceptance :app:assembleUserAcceptance 2>&1 | tee "$RUNNER_TEMP/finpocket-phone.log"; then exit 0; fi
             if ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/finpocket-phone.log" || [ "$attempt" -eq 3 ]; then exit 1; fi
             sleep "$((attempt * 90))"
           done
@@ -81,12 +112,12 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist
           "$TOOLS/aapt" dump badging "$INPUT" > dist/manifest.txt
-          grep -F "package: name='com.finpocket.budget.uat' versionCode='8' versionName='0.3.0-rc1'" dist/manifest.txt
+          grep -F "package: name='com.finpocket.budget.uat' versionCode='24' versionName='0.3.16-rc1'" dist/manifest.txt
           grep -F "targetSdkVersion:'36'" dist/manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" dist/manifest.txt; then exit 1; fi
           "$TOOLS/zipalign" -c -P 16 -v 4 "$INPUT" > dist/alignment.txt
-          APK=FinPocket_v0.3.0-rc1_UAT.apk
-          ZIP=FinPocket_v0.3.0-rc1_UAT.zip
+          APK=FinPocket_v0.3.16-rc1_UAT.apk
+          ZIP=FinPocket_v0.3.16-rc1_UAT.zip
           "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "dist/$APK" "$INPUT"
           unset STORE_PASSWORD KEY_PASSWORD
           cd dist
@@ -96,6 +127,7 @@ jobs:
           grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' signature.txt
           "$TOOLS/aapt" dump badging "$APK" > signed-manifest.txt
           cmp manifest.txt signed-manifest.txt
+          "$TOOLS/zipalign" -c -P 16 -v 4 "$APK" > signed-alignment.txt
           unzip -t "$APK" > crc.txt
           unzip -Z1 "$APK" > entries.txt
           grep -Fx AndroidManifest.xml entries.txt
@@ -106,9 +138,16 @@ jobs:
           sha256sum "$APK" "$ZIP" > SHA256SUMS.txt
           printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
           printf 'Non-debuggable end-user-mode closed UAT; owner test certificate; encrypted local records; fictional data only; no Play or public release approval.\n' > SIGNING.txt
+      - name: Recheck repository privacy before signed artifact upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -Fx true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-v0.3.0-rc1-owner-UAT
+          name: FinPocket-v0.3.16-rc1-owner-UAT
           path: dist/
           if-no-files-found: error
           retention-days: 30
