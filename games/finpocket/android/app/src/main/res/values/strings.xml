@@ -279,4 +279,16 @@
     <string name="fp_lock_setup_required">Set up a secure screen lock in Android settings, then try again.</string>
     <string name="fp_lock_auth_failed">Authentication was not completed. No lock setting was changed.</string>
     <string name="fp_lock_save_failed">The lock policy could not be saved. Try again.</string>
+    <string name="fp_backup_title">Encrypted backup</string>
+    <string name="fp_backup_explain">Choose a file, then enter a separate strong passphrase. Export includes financial records and history, not device keys or app settings. Inspection does not restore records. Keep your passphrase safe; it cannot be recovered by FinPocket.</string>
+    <string name="fp_backup_create">Create backup</string>
+    <string name="fp_backup_inspect">Check backup file</string>
+    <string name="fp_backup_export_ready">Destination selected. Set a separate passphrase (12–128 characters).</string>
+    <string name="fp_backup_inspect_ready">File selected. Enter its backup passphrase.</string>
+    <string name="fp_backup_password">Backup passphrase</string>
+    <string name="fp_backup_confirm">Repeat passphrase</string>
+    <string name="fp_backup_failed">Backup operation failed or could not be verified. The ledger is unchanged. An incomplete file may remain; do not rely on it.</string>
+    <string name="fp_backup_verified">Encrypted backup written and read back successfully.</string>
+    <string name="fp_backup_inspected">Password, authentication tag and file structure verified. Restore compatibility and financial links are not yet verified; no records were changed.</string>
+    <string name="fp_backup_summary">Wallets: %1$d · Entries: %2$d · Budgets: %3$d · Goals: %4$d · Plans: %5$d</string>
 </resources>

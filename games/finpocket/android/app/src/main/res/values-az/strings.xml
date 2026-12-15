@@ -279,4 +279,16 @@
     <string name="fp_lock_setup_required">Android parametrlərində təhlükəsiz ekran kilidi qurun, sonra yenidən cəhd edin.</string>
     <string name="fp_lock_auth_failed">Kimlik təsdiqlənmədi. Kilid parametri dəyişməyib.</string>
     <string name="fp_lock_save_failed">Kilid parametri saxlanmadı. Yenidən cəhd edin.</string>
+    <string name="fp_backup_title">Şifrələnmiş ehtiyat nüsxə</string>
+    <string name="fp_backup_explain">Faylı seçin, sonra ayrıca güclü parol daxil edin. Maliyyə qeydləri və tarixçə ixrac olunur, cihaz açarları və tətbiq parametrləri daxil edilmir. Yoxlama məlumatları bərpa etmir. Parolu qoruyun: FinPocket onu bərpa edə bilməz.</string>
+    <string name="fp_backup_create">Ehtiyat nüsxə yarat</string>
+    <string name="fp_backup_inspect">Ehtiyat nüsxəni yoxla</string>
+    <string name="fp_backup_export_ready">Faylın yeri seçilib. Ayrıca parol təyin edin (12–128 simvol).</string>
+    <string name="fp_backup_inspect_ready">Fayl seçilib. Ehtiyat nüsxənin parolunu daxil edin.</string>
+    <string name="fp_backup_password">Ehtiyat nüsxənin parolu</string>
+    <string name="fp_backup_confirm">Parolu təkrarlayın</string>
+    <string name="fp_backup_failed">Əməliyyat uğursuz oldu və ya yoxlanılmadı. Maliyyə bazası dəyişməyib. Natamam fayl qala bilər; ona etibar etməyin.</string>
+    <string name="fp_backup_verified">Şifrələnmiş nüsxə yazıldı və təkrar oxunaraq yoxlanıldı.</string>
+    <string name="fp_backup_inspected">Parol, autentifikasiya nişanı və fayl strukturu yoxlanıldı. Bərpa uyğunluğu və maliyyə əlaqələri hələ yoxlanılmayıb; qeydlər dəyişməyib.</string>
+    <string name="fp_backup_summary">Cüzdanlar: %1$d · Əməliyyatlar: %2$d · Büdcələr: %3$d · Hədəflər: %4$d · Planlar: %5$d</string>
 </resources>

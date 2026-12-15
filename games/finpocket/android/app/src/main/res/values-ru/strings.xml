@@ -279,4 +279,16 @@
     <string name="fp_lock_setup_required">Настройте защищённую блокировку экрана Android и повторите попытку.</string>
     <string name="fp_lock_auth_failed">Проверка личности не завершена. Настройка не изменена.</string>
     <string name="fp_lock_save_failed">Не удалось сохранить настройку блокировки. Повторите попытку.</string>
+    <string name="fp_backup_title">Зашифрованная резервная копия</string>
+    <string name="fp_backup_explain">Выберите файл, затем задайте отдельную надёжную парольную фразу. Экспорт включает финансовые записи и историю, но не ключи устройства и настройки приложения. Проверка не восстанавливает записи. Храните пароль: FinPocket не сможет его восстановить.</string>
+    <string name="fp_backup_create">Создать копию</string>
+    <string name="fp_backup_inspect">Проверить копию</string>
+    <string name="fp_backup_export_ready">Место выбрано. Задайте отдельную парольную фразу (12–128 символов).</string>
+    <string name="fp_backup_inspect_ready">Файл выбран. Введите парольную фразу копии.</string>
+    <string name="fp_backup_password">Парольная фраза копии</string>
+    <string name="fp_backup_confirm">Повторите парольную фразу</string>
+    <string name="fp_backup_failed">Операция не выполнена или не проверена. База не изменена. Может остаться неполный файл; не полагайтесь на него.</string>
+    <string name="fp_backup_verified">Зашифрованная копия записана и проверена повторным чтением.</string>
+    <string name="fp_backup_inspected">Пароль, тег аутентификации и структура проверены. Совместимость восстановления и финансовые связи пока не проверены; записи не изменены.</string>
+    <string name="fp_backup_summary">Кошельки: %1$d · Операции: %2$d · Бюджеты: %3$d · Цели: %4$d · Планы: %5$d</string>
 </resources>
