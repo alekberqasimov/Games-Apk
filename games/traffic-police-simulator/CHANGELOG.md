@@ -53,4 +53,4 @@ Verified prior builds; v0.4.0 owner-tested.
 
 
 ### v0.13.3 publication control
-Require fixed owner-managed APK signing, certificate continuity checks and fail-closed publication. Windows setup helper provided. First permanent release is blocked until secrets are configured.
+Owner-approved stable public test signer, independent test package and direct APK publication. Separate protected official release channel, certificate continuity and version-code checks; first test install creates a separate save profile.

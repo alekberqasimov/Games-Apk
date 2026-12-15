@@ -4,8 +4,9 @@
 - CI required: native LANE_RESET_SMOKE_OK and TABLET_LAYOUT_SMOKE_OK plus prior smoke, signed APK publication. Physical device and tablet acceptance pending.
 - Next: v0.14.0 police operations after owner acceptance.
 
-## Permanent Android signing gate
-- Owner requested installation of new APKs over previous versions without uninstalling. v0.13.2 was signed with a disposable CI key; its private key was not retained by the workflow. A matching update cannot be produced from the published APK alone.
-- v0.13.3 gameplay source passed native smoke, export and signature checks in branch run 49520318145 (disposable CI-only signer). Main publication now requires a persistent owner-controlled keystore and pinned SHA-256 certificate; no temporary fallback for main.
-- BLOCKED: repository Actions secrets must be configured once by owner/admin. The connector has no secret-management endpoint. Use tools/setup-signing.ps1 outside repository, retain encrypted keystore and password offline. No private signing material committed.
-- First permanent-signed installation will require one-time migration/reinstall from incompatible temporary builds; future updates preserve app data if same package ID/certificate and ascending version code. Actual device upgrade test required.
+## Test APK update channel (owner approved)
+- Native gameplay v0.13.3 passed CI (runs 49520318145 and 49523360494). Owner requested a fixed test signer until production signing is configured.
+- Default push builds use Android Test preset, package az.demo.trafficpolice.test, code 20, pinned public test fixture blob af8bab9be9fa2a143a857e6abb4724ad5501647a. Separate app data and no overwrite of legacy app or official package. First installation creates a new test profile; later test updates require identical signer and ascending version code. Never trust unofficial third-party test APKs: the test signing key is public.
+- Official Android preset remains az.demo.trafficpolice; manual release channel requires four owner secrets, rejects public fixture certificate, checks previous release certificate and version. Official releases publish separately under builds/release/.
+- CI publishes only direct verified APK and checksum/metadata. Do not claim publication before verifying binary exists on main. Device install/update acceptance remains pending.
+- Next gameplay milestone v0.14.0 after acceptance.

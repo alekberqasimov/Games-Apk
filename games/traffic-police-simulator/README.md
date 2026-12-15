@@ -20,4 +20,4 @@ Manual “На полосу” action at near-zero speed searches the nearby dir
 
 
 ### Android installation and updates
-Public APK publication requires a persistent signing certificate. See [Android signing](docs/ANDROID_SIGNING.md). Temporary branch artifacts are not compatible with updates and must not be published as direct public APKs.
+Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download verified APK directly from builds/vX.Y.Z; no ZIP publication. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
