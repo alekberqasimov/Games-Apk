@@ -4,6 +4,10 @@ extends RefCounted
 const Vehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const WALK_SPEED := 1.85
+const WALK_PROFILES := [1.48,1.85,2.12]
+const WAIT_PROFILES := [1.25,1.0,0.82]
+var varied_behavior := false
+var priority_deferrals := 0
 var people: Array[Dictionary]=[]
 var bodies: Array[Node3D]=[]
 var active_nodes: Dictionary={}
@@ -92,7 +96,26 @@ func blocks_vehicle(pos: Vector3,angle: float) -> bool:
 			return true
 	return false
 
-func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D) -> void:
+func walking_speed(person: Dictionary,weather_factor: float=1.0) -> float:
+	if not varied_behavior:
+		return WALK_SPEED
+	return float(WALK_PROFILES[posmod(int(person.get("id",0)),3)])*clampf(weather_factor,0.80,1.0)
+
+func crossing_wait(person: Dictionary) -> float:
+	var base:=29.0+float((int(person["id"])*11+completed)%25)
+	return base*float(WAIT_PROFILES[posmod(int(person["id"]),3)]) if varied_behavior else base
+
+func priority_near_crossing(center: Vector3,units: Array[Node3D]) -> bool:
+	for unit in units:
+		if not is_instance_valid(unit):
+			continue
+		var delta:=center-unit.position
+		var heading:=Vector3(-sin(unit.rotation.y),0,-cos(unit.rotation.y))
+		if delta.length_squared()<784.0 and (delta.length_squared()<100.0 or delta.dot(heading)>0.0):
+			return true
+	return false
+
+func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,priority_units: Array[Node3D]=[],weather_factor: float=1.0) -> void:
 	for person in people:
 		var junction: int=person["junction"]
 		var body:=person["body"] as Node3D
@@ -103,15 +126,23 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D) -
 				continue
 			if not roads.junction_available(junction) or roads.green(junction,0,clock):
 				continue
+			if varied_behavior and priority_near_crossing((a+b)*0.5,priority_units):
+				priority_deferrals+=1
+				person["ready"]=clock+0.65
+				continue
 			if not path_clear(a,b,cars,patrol):
 				continue
 			person["crossing"]=true
 			person["progress"]=0.0
 			active_nodes[junction]=int(person["id"])
 			started+=1
-		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*WALK_SPEED)
+		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*walking_speed(person,weather_factor))
 		var candidate:=a.lerp(b,progress/a.distance_to(b))
 		if not point_clear(candidate,cars,patrol):
+			for limb in person["legs"]:
+				(limb as Node3D).rotation.x=0.0
+			for limb in person["arms"]:
+				(limb as Node3D).rotation.x=0.0
 			continue
 		person["progress"]=progress
 		body.position=candidate
@@ -129,7 +160,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D) -
 			person["b"]=a
 			person["progress"]=0.0
 			# Space out repeat crossings; alternating walkers can use the same zebra.
-			person["ready"]=clock+29.0+float((int(person["id"])*11+completed)%25)
+			person["ready"]=clock+crossing_wait(person)
 			active_nodes.erase(junction)
 			completed+=1
 			for i in range(2):

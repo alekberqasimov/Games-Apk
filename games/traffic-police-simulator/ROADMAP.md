@@ -8,6 +8,7 @@
 - 0.15.0 living city: medical/fire response, priority and expanded dispatcher candidate; multi-vehicle incidents, ambient patrols, roadworks and richer behavior follow in additional batches.
 - 0.15.1 multi-vehicle dispatch scenes and temporary roadwork obstruction candidate; physical crash dynamics and ambient patrols remain open.
 - 0.15.2 ambient independent patrols, bounded driver profiles and incident detours candidate.
+- 0.15.3 pedestrian priority and integrated Living City regression (combined final stability batch), CI pending.
 - 0.16.0 career economy.
 - 0.17.0 realistic experience.
 - 0.18.0 map and districts.

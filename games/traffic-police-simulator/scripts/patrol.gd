@@ -265,6 +265,7 @@ func _ready() -> void:
 	if not test_mode:
 		configure_city_traffic()
 	population.build(self,roads,art)
+	population.varied_behavior=not test_mode
 	build_incident_scene()
 	build_hud()
 	if not test_mode and not preview_mode:
@@ -752,14 +753,20 @@ func patrol_priority_at(junction: int) -> bool:
 	var unit:=active_emergency_body()
 	return is_instance_valid(unit) and body_priority_at(unit,junction)
 
-func priority_oncoming(c: Dictionary) -> bool:
-	if not patrol_car.siren_on or (c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or c["turning"]:
-		return false
+func oncoming_body(c: Dictionary,unit: Node3D) -> bool:
 	var node:=c["node"] as Node3D
-	var delta:=patrol_car.position-node.position
+	var delta:=unit.position-node.position
 	var direction:=roads.direction_vector(int(roads.edges[int(c["edge"])]["dir"]))
-	var heading:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
-	return delta.length_squared()<25.0*25.0 and delta.dot(direction)>0.0 and absf(delta.dot(roads.right_vector(int(roads.edges[int(c["edge"])]["dir"]))))<8.0 and heading.dot(direction)<-0.55
+	var heading:=Vector3(-sin(unit.rotation.y),0,-cos(unit.rotation.y))
+	return delta.length_squared()<625.0 and delta.dot(direction)>0.0 and absf(delta.dot(roads.right_vector(int(roads.edges[int(c["edge"])]["dir"]))))<8.0 and heading.dot(direction)<-0.55
+
+func priority_oncoming(c: Dictionary) -> bool:
+	if (c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or c["turning"]:
+		return false
+	if patrol_car.siren_on and oncoming_body(c,patrol_car):
+		return true
+	var unit:=active_emergency_body()
+	return is_instance_valid(unit) and oncoming_body(c,unit)
 
 func may_run_red(c: Dictionary) -> bool:
 	return not c.has("service_role") and int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
@@ -854,7 +861,13 @@ func advance_car(c: Dictionary,dt: float) -> void:
 func advance_traffic(dt: float) -> void:
 	var started_usec:=Time.get_ticks_usec()
 	clock+=dt
-	population.tick(dt,clock,roads,cars,patrol_car)
+	var priority_units: Array[Node3D]=[]
+	if patrol_car.siren_on:
+		priority_units.append(patrol_car)
+	var emergency:=active_emergency_body()
+	if is_instance_valid(emergency):
+		priority_units.append(emergency)
+	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(climate.traffic_factor(),0.85,1.0))
 	# Finish reserved crossings first, then process each lane front-to-back.
 	var ordered: Array[Dictionary]=[]
 	ordered.assign(cars)
@@ -2117,6 +2130,7 @@ func smoke_test() -> void:
 	checks+=emergency_services_smoke()
 	checks+=multi_incident_smoke()
 	checks+=ambient_patrol_smoke()
+	checks+=living_city_closure_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -5026,6 +5040,88 @@ func ambient_patrol_smoke() -> int:
 	assert(cars.size()==count and response_id<0)
 	print("AMBIENT_PATROL_SMOKE_OK units=2 cap=",count," driver_styles=3 detour=true ticks=",steps)
 	return steps+17
+
+func living_city_closure_smoke() -> int:
+	var probe:=PedestrianPopulation.new()
+	probe.varied_behavior=true
+	assert(probe.walking_speed({"id":0})<probe.walking_speed({"id":1}))
+	assert(probe.walking_speed({"id":1})<probe.walking_speed({"id":2}))
+	assert(probe.walking_speed({"id":2},0.85)<probe.walking_speed({"id":2}))
+	assert(probe.crossing_wait({"id":0})>29.0)
+	var graph:=RoadNetwork.new()
+	graph.prepare()
+	var walker:=Node3D.new()
+	var limb_a:=Node3D.new()
+	var limb_b:=Node3D.new()
+	add_child(walker)
+	walker.add_child(limb_a)
+	walker.add_child(limb_b)
+	var start:=Vector3(0,0.16,0)
+	var goal:=start+Vector3(16.6,0,0)
+	walker.position=start
+	probe.bodies.append(walker)
+	probe.people.append({"id":0,"junction":0,"body":walker,"a":start,"b":goal,"progress":0.0,"crossing":false,"ready":0.0,"arms":[limb_a,limb_b],"legs":[limb_a,limb_b]})
+	var emergency:=Node3D.new()
+	var far_patrol:=Node3D.new()
+	add_child(emergency)
+	add_child(far_patrol)
+	far_patrol.position=Vector3(500,0,500)
+	emergency.position=(start+goal)*0.5+Vector3(0,0,18.0)
+	emergency.rotation.y=0.0
+	var priorities: Array[Node3D]=[emergency]
+	var empty: Array[Dictionary]=[]
+	var time:=0.0
+	while graph.green(0,0,time):
+		time+=0.5
+	probe.tick(0.05,time,graph,empty,far_patrol,priorities)
+	assert(probe.priority_deferrals==1 and not probe.people[0]["crossing"] and walker.position==start)
+	emergency.rotation.y=PI
+	probe.people[0]["ready"]=time
+	probe.tick(0.05,time,graph,empty,far_patrol,priorities)
+	assert(probe.people[0]["crossing"] and probe.junction_blocked(0))
+	emergency.rotation.y=0.0
+	for k in range(260):
+		if not probe.people[0]["crossing"]:
+			break
+		probe.tick(0.05,time+0.05+float(k)*0.05,graph,empty,far_patrol,priorities)
+	assert(probe.completed==1 and not probe.junction_blocked(0) and walker.position.distance_to(goal)<0.001)
+	var motorist:=Node3D.new()
+	add_child(motorist)
+	var pose:=roads.edge_pose(0,24.0)
+	motorist.position=pose["position"]
+	motorist.rotation.y=pose["yaw"]
+	var direction:=roads.direction_vector(int(roads.edges[0]["dir"]))
+	emergency.position=motorist.position+direction*14.0
+	emergency.rotation.y=motorist.rotation.y+PI
+	var sample: Dictionary={"edge":0,"node":motorist}
+	assert(oncoming_body(sample,emergency))
+	emergency.rotation.y=motorist.rotation.y
+	assert(not oncoming_body(sample,emergency))
+	for n in [walker,motorist,emergency,far_patrol]:
+		n.queue_free()
+	print("PEDESTRIAN_PRIORITY_SMOKE_OK profiles=3 weather=true defer=true crossing_preserved=true oncoming=true")
+	population.varied_behavior=true
+	var count:=cars.size()
+	var previous_hops:=route_transitions
+	var checks:=0
+	for k in range(800):
+		advance_traffic(0.05)
+		if k%20!=0:
+			continue
+		assert(cars.size()==count and not dispatch.active() and response_id<0)
+		for car in cars:
+			assert(is_finite(float(car["s"])) and is_finite(float(car["speed"])))
+			assert(float(car["speed"])>=0.0 and float(car["speed"])<22.0)
+			if car["state"]!="impounded":
+				var n:=car["node"] as Node3D
+				var frame:=car_pose(car,float(car["s"]))
+				assert(n.position.distance_to(frame["position"])<0.02)
+			if is_ambient_patrol(car):
+				assert(not car["red_light"])
+			checks+=3
+	assert(ambient_patrol_ids.size()==2 and route_transitions>previous_hops)
+	print("LIVING_CITY_STABILITY_SMOKE_OK ticks=800 vehicles=",count," transitions=",route_transitions-previous_hops)
+	return checks+10
 
 func isolate_service_fixture(target_index: int) -> Dictionary:
 	# Test/preview fixture only: isolate unrelated traffic and place the incident on a long lane.

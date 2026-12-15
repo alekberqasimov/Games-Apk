@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.3 candidate
+Pedestrian profiles, weather pace, emergency crossing deferral, opposing emergency response and integrated city regression. Code 25; combines planned 0.15.4 stability batch. CI pending.
+
 ## 0.15.2 candidate
 Autonomous police patrols (two of 48 traffic slots), three bounded driver styles, active-incident junction detours, blue map markers. Code 24. CI pending.
 
