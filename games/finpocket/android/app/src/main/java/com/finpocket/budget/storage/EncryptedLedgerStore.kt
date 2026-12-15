@@ -109,16 +109,18 @@ internal class EncryptedLedgerStore private constructor(
         val dao=db.dao()
         val existing=dao.entries()
         val prior=existing.firstOrNull{it.id==entry.id}
+        require(prior?.kind!=EntryKind.REFUND.name && existing.none{it.refundOf==entry.id})
+        if(entry.kind==EntryKind.REFUND){require(!linked&&!scheduled&&prior==null&&dao.audit().none{it.entryId==entry.id});require(entry.date<=LocalDate.now())}
         require(existing.size<500 || prior!=null)
         val categories=dao.categories().map{it.domain()}
         val category=categories.firstOrNull{it.id==entry.categoryId}
-        if(category?.archived==true) require(prior?.categoryId==entry.categoryId)
+        if(category?.archived==true && entry.kind!=EntryKind.REFUND) require(prior?.categoryId==entry.categoryId)
         val accounts=dao.accounts().map{it.domain()}
         val next=Ledger(accounts,categories,existing.filterNot{it.id==entry.id}.map{it.domain()}+entry)
         accounts.forEach { next.balance(it.id) }
         accounts.map{it.currency}.distinct().forEach { next.totals(it,LocalDate.of(1900,1,1),LocalDate.of(2101,1,1)) }
         val fields=readFields()
-        val active=fields.filter{it.categoryId==entry.categoryId && !it.archived}
+        val active=fields.filter{entry.kind!=EntryKind.REFUND && it.categoryId==entry.categoryId && !it.archived}
         val activeIds=active.map{it.id}.toSet()
         require(input.keys.all{it in activeIds})
         val normalized=input.mapValues{(id,value)->FieldValidation.normalize(active.first{it.id==id},value)}
@@ -142,6 +144,7 @@ internal class EncryptedLedgerStore private constructor(
         require(db.goalLinkDao().transfers().none{it.entryId==id})
         require(db.scheduleDao().resolutions().none{it.entryId==id})
         val prior=requireNotNull(dao.entries().firstOrNull{it.id==id})
+        require(prior.kind!=EntryKind.REFUND.name && dao.entries().none{it.refundOf==id})
         require(dao.auditCount()<2000)
         val beforeFields=fieldSnapshot(dao.values(id).associate{it.fieldId to it.value},readFields())
         // Field values cascade with the entry; historical snapshots remain.
@@ -222,6 +225,7 @@ internal class EncryptedLedgerStore private constructor(
             is JournalCommand.ArchiveField -> check(dao.archiveField(command.id)==1)
             is JournalCommand.DeleteField -> check(dao.deleteField(command.id)==1)
             is JournalCommand.PutEntry -> put(command.entry,command.values)
+            is JournalCommand.AddRefund -> put(current.refundEntry(command),emptyMap())
             is JournalCommand.DeleteEntry -> delete(command.id)
             is JournalCommand.CorrectFromAudit -> {
                 val (entry,fields)=current.correctionInput(command.index,command.id)
@@ -476,7 +480,7 @@ internal class EncryptedLedgerStore private constructor(
             try {
                 val database=Room.databaseBuilder(context.applicationContext,StorageDatabase::class.java,LedgerKeyVault.DB_NAME)
                     .openHelperFactory(PreservingCipherFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6)
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .build()
                 opened=database
@@ -495,7 +499,7 @@ internal class EncryptedLedgerStore private constructor(
 private fun StoredEntry.snapshot():String = JSONObject()
     .put("id",id).put("kind",kind).put("accountId",accountId).put("minor",minor)
     .put("currency",currency).put("epochDay",epochDay)
-    .put("categoryId",categoryId ?: JSONObject.NULL).put("destinationId",destinationId ?: JSONObject.NULL)
+    .put("categoryId",categoryId ?: JSONObject.NULL).put("destinationId",destinationId ?: JSONObject.NULL).put("refundOf",refundOf ?: JSONObject.NULL)
     .toString()
 
 private fun String?.entrySnapshot():Entry? {
@@ -504,7 +508,7 @@ private fun String?.entrySnapshot():Entry? {
     fun optional(key:String):String?=if(j.isNull(key)) null else j.getString(key)
     return Entry(j.getString("id"),EntryKind.valueOf(j.getString("kind")),j.getString("accountId"),
         Money(j.getLong("minor"),j.getString("currency")),LocalDate.ofEpochDay(j.getLong("epochDay")),
-        optional("categoryId"),optional("destinationId"))
+        optional("categoryId"),optional("destinationId"),optional("refundOf"))
 }
 
 private fun String?.fieldValues():Map<String,String> {

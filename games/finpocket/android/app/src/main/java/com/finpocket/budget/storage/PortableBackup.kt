@@ -58,14 +58,14 @@ internal object PortableBackup {
     }
 }
 
-/** Schema-5 logical data only; never serialize keys, SQLite files or preferences. */
+/** Schema-5/6 logical data only; never serialize keys, SQLite files or preferences. */
 internal object LogicalBackup {
     data class Column(val name:String,val integer:Boolean,val nullable:Boolean)
     data class Table(val name:String,val columns:List<Column>,val keys:List<String>,val maxRows:Int)
     val tables=listOf(
         Table("accounts",listOf(Column("id",false,false),Column("currency",false,false),Column("openingMinor",true,false),Column("label",false,true)),listOf("id"),30),
         Table("categories",listOf(Column("id",false,false),Column("kind",false,false),Column("parentId",false,true),Column("archived",true,false),Column("label",false,true)),listOf("id"),80),
-        Table("entries",listOf(Column("id",false,false),Column("kind",false,false),Column("accountId",false,false),Column("minor",true,false),Column("currency",false,false),Column("epochDay",true,false),Column("categoryId",false,true),Column("destinationId",false,true)),listOf("id"),500),
+        Table("entries",listOf(Column("id",false,false),Column("kind",false,false),Column("accountId",false,false),Column("minor",true,false),Column("currency",false,false),Column("epochDay",true,false),Column("categoryId",false,true),Column("destinationId",false,true),Column("refundOf",false,true)),listOf("id"),500),
         Table("entry_audit",listOf(Column("sequence",true,false),Column("entryId",false,false),Column("action",false,false),Column("atMillis",true,false),Column("beforeJson",false,true),Column("afterJson",false,true),Column("beforeFieldsJson",false,true),Column("afterFieldsJson",false,true)),listOf("sequence"),2000),
         Table("field_definitions",listOf(Column("id",false,false),Column("categoryId",false,false),Column("label",false,false),Column("type",false,false),Column("required",true,false),Column("archived",true,false)),listOf("id"),1000),
         Table("field_options",listOf(Column("fieldId",false,false),Column("position",true,false),Column("value",false,false)),listOf("fieldId","position"),10000),
@@ -89,7 +89,7 @@ internal object LogicalBackup {
         val buffer=BoundedOutput()
         try{
             val out=DataOutputStream(buffer)
-            out.writeInt(5)
+            out.writeInt(6)
             tables.forEach{table->
                 val records=rows.getValue(table.name)
                 require(records.size<=table.maxRows)
@@ -118,9 +118,11 @@ internal object LogicalBackup {
     fun inspect(payload:ByteArray):Summary{
         require(payload.size in 1..PortableBackup.MAX_PAYLOAD)
         val input=DataInputStream(ByteArrayInputStream(payload))
-        require(input.readInt()==5)
+        val version=input.readInt()
+        require(version==5||version==6)
+        val layout=if(version==5)tables.map{if(it.name=="entries")it.copy(columns=it.columns.filterNot{c->c.name=="refundOf"})else it}else tables
         val counts=mutableMapOf<String,Int>()
-        tables.forEach{table->
+        layout.forEach{table->
             val count=input.readInt()
             require(count in 0..table.maxRows)
             counts[table.name]=count

@@ -16,11 +16,11 @@ internal data class StoredCategory(@PrimaryKey val id:String,val kind:String,val
     ForeignKey(entity=StoredAccount::class,parentColumns=["id"],childColumns=["accountId"],onDelete=ForeignKey.RESTRICT),
     ForeignKey(entity=StoredAccount::class,parentColumns=["id"],childColumns=["destinationId"],onDelete=ForeignKey.RESTRICT),
     ForeignKey(entity=StoredCategory::class,parentColumns=["id"],childColumns=["categoryId"],onDelete=ForeignKey.RESTRICT)
-],indices=[Index("accountId"),Index("destinationId"),Index("categoryId"),Index(value=["currency","epochDay"])])
-internal data class StoredEntry(@PrimaryKey val id:String,val kind:String,val accountId:String,val minor:Long,val currency:String,val epochDay:Long,val categoryId:String?,val destinationId:String?) {
-    fun domain()=Entry(id,EntryKind.valueOf(kind),accountId,Money(minor,currency),LocalDate.ofEpochDay(epochDay),categoryId,destinationId)
+],indices=[Index("accountId"),Index("destinationId"),Index("categoryId"),Index(value=["currency","epochDay"]),Index("refundOf")])
+internal data class StoredEntry(@PrimaryKey val id:String,val kind:String,val accountId:String,val minor:Long,val currency:String,val epochDay:Long,val categoryId:String?,val destinationId:String?,val refundOf:String?=null) {
+    fun domain()=Entry(id,EntryKind.valueOf(kind),accountId,Money(minor,currency),LocalDate.ofEpochDay(epochDay),categoryId,destinationId,refundOf)
     companion object {
-        fun from(e:Entry)=StoredEntry(e.id,e.kind.name,e.accountId,e.amount.minor,e.amount.currency,e.date.toEpochDay(),e.categoryId,e.destinationId)
+        fun from(e:Entry)=StoredEntry(e.id,e.kind.name,e.accountId,e.amount.minor,e.amount.currency,e.date.toEpochDay(),e.categoryId,e.destinationId,e.refundOf)
     }
 }
 @Entity(tableName="entry_audit",indices=[Index("entryId")])
@@ -67,7 +67,7 @@ internal interface StorageDao {
     @Query("DELETE FROM field_definitions WHERE id=:id") fun deleteField(id:String):Int
 }
 
-@Database(entities=[StoredAccount::class,StoredCategory::class,StoredEntry::class,StoredAudit::class,StoredField::class,StoredOption::class,StoredValue::class,StoredBudget::class,StoredGoal::class,StoredGoalMovement::class,StoredGoalWallet::class,StoredGoalTransfer::class,StoredPayment::class,StoredResolution::class],version=5,exportSchema=true)
+@Database(entities=[StoredAccount::class,StoredCategory::class,StoredEntry::class,StoredAudit::class,StoredField::class,StoredOption::class,StoredValue::class,StoredBudget::class,StoredGoal::class,StoredGoalMovement::class,StoredGoalWallet::class,StoredGoalTransfer::class,StoredPayment::class,StoredResolution::class],version=6,exportSchema=true)
 internal abstract class StorageDatabase:RoomDatabase() {
     abstract fun dao():StorageDao
     abstract fun plannerDao():PlannerDao
