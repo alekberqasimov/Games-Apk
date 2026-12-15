@@ -58,12 +58,12 @@ jobs:
           mapfile -t candidates < <(find games/finpocket/android/app/build/outputs/apk/quickTest -name '*.apk' -type f)
           test "${#candidates[@]}" -eq 1
           mkdir -p dist
-          APK=FinPocket_v0.3.5-rc1_devtest.apk
-          ZIP=FinPocket_v0.3.5-rc1_devtest.zip
+          APK=FinPocket_v0.3.6-rc1_devtest.apk
+          ZIP=FinPocket_v0.3.6-rc1_devtest.zip
           cp "${candidates[0]}" "dist/$APK"
           cd dist
           "$TOOLS/aapt" dump badging "$APK" > manifest.txt
-          grep -F "package: name='com.finpocket.budget.devtest' versionCode='13' versionName='0.3.5-rc1-devtest'" manifest.txt
+          grep -F "package: name='com.finpocket.budget.devtest' versionCode='14' versionName='0.3.6-rc1-devtest'" manifest.txt
           grep -F "targetSdkVersion:'36'" manifest.txt
           grep -F 'application-debuggable' manifest.txt
           if grep -E "uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" manifest.txt; then exit 1; fi
@@ -83,7 +83,7 @@ jobs:
           printf 'Owner-approved debug-signed development APK. Fictional records only. No emulator/physical-device acceptance or Play approval. Fresh runner signing key may not allow future upgrades. Separate .devtest application ID.\n' > STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-v0.3.5-rc1-devtest
+          name: FinPocket-v0.3.6-rc1-devtest
           path: dist/
           if-no-files-found: error
           retention-days: 14

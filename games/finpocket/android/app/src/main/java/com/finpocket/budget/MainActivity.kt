@@ -48,6 +48,7 @@ private val supported = setOf("az", "en", "ru")
 
 class MainActivity : ComponentActivity() {
     private lateinit var deviceLock:DeviceLockController
+    private lateinit var backupSelection:BackupSelection
     override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume()}
     override fun onPause(){if(::deviceLock.isInitialized)deviceLock.pause();super.onPause()}
     override fun onStop(){if(::deviceLock.isInitialized)deviceLock.stop();super.onStop()}
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         deviceLock=DeviceLockController(this)
+        backupSelection=BackupSelection(this)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
@@ -245,6 +247,16 @@ class MainActivity : ComponentActivity() {
                                             Button(onClick={deviceLock.request(if(lockState.enabled)LockPurpose.DISABLE else LockPurpose.ENABLE)},enabled=lockState.foreground && lockState.challenge==null && !SyntheticJournalSession.journalWriteInFlight,modifier=Modifier.fillMaxWidth().testTag("device-lock-toggle")){Text(stringResource(if(lockState.enabled)R.string.fp_lock_disable else R.string.fp_lock_enable))}
                                             if(lockState.enabled)OutlinedButton(onClick={deviceLock.lockNow()},modifier=Modifier.fillMaxWidth().testTag("device-lock-now")){Text(stringResource(R.string.fp_lock_now))}
                                         }
+                                    }
+                                    if(persistent)BackupSettings(backupSelection){target,password->
+                                        if(deviceLock.state.canAccess){
+                                            try{
+                                                SyntheticJournalSession.backup(applicationContext,target.uri,password,target.export){result->
+                                                    if(deviceLock.state.canAccess)backupSelection.finish(result,target.export)
+                                                    else backupSelection.clear()
+                                                }
+                                            }catch(_:IllegalArgumentException){backupSelection.finish(null,target.export)}
+                                        }else backupSelection.clear()
                                     }
                                     InterfaceModeSettings(layout) { next ->
                                         layout=next

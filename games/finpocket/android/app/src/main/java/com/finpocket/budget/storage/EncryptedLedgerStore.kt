@@ -425,6 +425,30 @@ internal class EncryptedLedgerStore private constructor(
         actual
     }
 
+    /** One consistent validated logical snapshot; schema-specific allowlist. */
+    fun portablePayload(expected:CalendarSnapshot):ByteArray=tx {
+        require(readCalendar()==expected) { "Stale backup snapshot" }
+        val sql=db.openHelper.writableDatabase
+        val rows=LogicalBackup.tables.associate{table->
+            val values=mutableListOf<List<Any?>>()
+            val columns=table.columns.joinToString(","){it.name}
+            val keys=table.keys.joinToString(",")
+            sql.query("SELECT $columns FROM ${table.name} ORDER BY $keys").use{cursor->
+                while(cursor.moveToNext()){
+                    require(values.size<table.maxRows)
+                    values+=table.columns.mapIndexed{index,column->
+                        when{
+                            cursor.isNull(index)->null
+                            column.integer->cursor.getLong(index)
+                            else->cursor.getString(index)
+                        }
+                    }
+                }
+            }
+            table.name to values
+        }
+        LogicalBackup.encode(rows)
+    }
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
     fun entries():List<Entry> = tx { db.dao().entries().map{it.domain()} }
     fun audit():List<StoredAudit> = tx { db.dao().audit() }

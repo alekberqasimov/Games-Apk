@@ -3,6 +3,10 @@ package com.finpocket.budget
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
+import com.finpocket.budget.storage.PortableBackup
+import com.finpocket.budget.storage.LogicalBackup
+import java.security.MessageDigest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -108,6 +112,45 @@ internal object SyntheticJournalSession {
                 journalWriteInFlight=false
                 onResult(outcome)
             }
+        }
+    }
+
+    /** Explicit selected URI, bounded authenticated data; never replay or modify ledger. */
+    fun backup(context:Context,uri:Uri,password:CharArray,export:Boolean,onResult:(LogicalBackup.Summary?)->Unit){
+        assertUi(context)
+        require(!journalWriteInFlight)
+        require(PortableBackup.validPassword(password))
+        val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Storage unavailable")
+        journalWriteInFlight=true
+        val app=context.applicationContext
+        val secret=password.copyOf()
+        worker.execute{
+            var payload:ByteArray?=null
+            var sealed:ByteArray?=null
+            val summary=try{
+                val resolver=app.contentResolver
+                if(export){
+                    val data=EncryptedLedgerStore.open(app).use{it.portablePayload(before)}
+                    payload=data
+                    val file=PortableBackup.seal(data,secret)
+                    sealed=file
+                    requireNotNull(resolver.openOutputStream(uri,"wt")).use{it.write(file);it.flush()}
+                    val readback=requireNotNull(resolver.openInputStream(uri)).use{PortableBackup.readBounded(it)}
+                    try{
+                        check(MessageDigest.isEqual(file,readback))
+                        val reopened=PortableBackup.open(readback,secret)
+                        try{check(MessageDigest.isEqual(data,reopened));LogicalBackup.inspect(reopened)}finally{reopened.fill(0)}
+                    }finally{readback.fill(0)}
+                }else{
+                    val file=requireNotNull(resolver.openInputStream(uri)).use{PortableBackup.readBounded(it)}
+                    sealed=file
+                    val data=PortableBackup.open(file,secret)
+                    payload=data
+                    LogicalBackup.inspect(data)
+                }
+            }catch(_:Exception){null}catch(_:LinkageError){null}
+            finally{payload?.fill(0);sealed?.fill(0);secret.fill(0)}
+            handler.post{journalWriteInFlight=false;onResult(summary)}
         }
     }
 
