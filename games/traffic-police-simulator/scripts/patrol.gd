@@ -118,7 +118,7 @@ var dispatch_done := 0
 var dispatch_failed := 0
 var dispatch_bonus := 0
 var dispatch_log: Array[Dictionary]=[]
-var next_dispatch_at := 38.0
+var next_dispatch_at := 5.0
 var dispatch_request_button: Button
 var dispatch_action_button: Button
 var dispatch_cancel_button: Button
@@ -1545,7 +1545,7 @@ func request_stop() -> void:
 		c["refusal"]=true
 		c["fleeing"]=true
 		pursuit.start(selected)
-		notice="Отказ остановиться. Включите сирену и держитесь рядом."
+		notice="Отказ остановиться. Приблизьтесь пешком или на машине; сирена не обязательна."
 		update_hud()
 		return
 	park_target(selected)
@@ -1567,7 +1567,7 @@ func call_backup() -> void:
 	if pursuit.request_backup():
 		response_retry=2.0
 		spawn_response("backup",pursuit.target)
-		notice="Запрос принят. Поддержка через 20 сек.; экипаж направлен."
+		notice="Запрос принят. Поддержка через 5 сек.; экипаж направлен."
 		update_hud()
 
 func abort_pursuit() -> void:
@@ -1625,7 +1625,7 @@ func impound_vehicle(c: Dictionary) -> void:
 	c["next_edge"]=-1
 	c["yield_offset"]=0.0
 	clear_lane_change(c)
-	c["impound_until"]=clock+18.0
+	c["impound_until"]=clock+5.0
 	n.visible=false
 	n.position=Vector3(500.0,0,500.0)
 
@@ -1772,7 +1772,17 @@ func resolve_case(action: String) -> void:
 		tows_total+=1
 	var award:=5 if action=="warning" and correct else (15 if correct and action=="detain" else (10 if correct else -15))
 	score+=award
-	career.register_event("case_correct" if correct else "case_wrong",award)
+	var prior_rep:=career.reputation
+	var rep_points:=0
+	if correct:
+		for id in result["accepted"]:
+			rep_points+=career.claim_reputation(driver_key(c),"rule:"+String(id),Rulebook.reputation_points(c,String(id)))
+		if action=="detain":
+			rep_points+=career.claim_reputation(driver_key(c),"detention",15)
+		elif action=="release":
+			rep_points+=career.claim_reputation(driver_key(c),"clear",1)
+	career.register_event("case_correct" if correct else "case_wrong",award,rep_points)
+	var rep_delta:=career.reputation-prior_rep
 	cases+=1
 	fine_total+=total
 	if total>0:
@@ -1781,14 +1791,14 @@ func resolve_case(action: String) -> void:
 	var accepted_amounts: Dictionary={}
 	for id in result["accepted"]:
 		accepted_amounts[String(id)]=Rulebook.amount(c,String(id))
-	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"action":action,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"],"tariffs":accepted_amounts,"shift":career.shift_number,"district":RoadNetwork.district(officer.position),"radar_peak":float(c["peak"]),"red_light":bool(c.get("red_light",false))})
+	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"action":action,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"],"tariffs":accepted_amounts,"shift":career.shift_number,"district":RoadNetwork.district(officer.position),"radar_peak":float(c["peak"]),"red_light":bool(c.get("red_light",false)),"reputation_delta":rep_delta})
 	if protocols.size()>30:
 		protocols.pop_front()
 	if correct:
 		var verb: String={"warning":"Предупреждение","detain":"Задержание и передача авто","tow":"Передача на стоянку"}.get(action,"Протокол")
-		notice="%s: %d AZN, +%d."%[verb,total,award]
+		notice="%s: %d AZN, +%d XP, реп. +%d."%[verb,total,award,rep_delta]
 	else:
-		notice="Решение ошибочно. Пропущено: %d. Принято %d AZN, -15."%[result["missed"],total]
+		notice="Ошибка: пропущено %d. Принято %d AZN. Реп. %d."%[result["missed"],total,rep_delta]
 	if action in ["detain","tow"]:
 		if action=="detain":
 			protocols.back()["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
@@ -2272,6 +2282,7 @@ func smoke_test() -> void:
 	checks+=station_smoke()
 	checks+=citizen_contact_smoke()
 	checks+=debt_support_smoke()
+	checks+=fast_patrol_reputation_smoke()
 	checks+=climate_smoke()
 	checks+=realistic_motion_smoke()
 	checks+=city_stabilization_smoke()
@@ -2823,7 +2834,7 @@ func capture_visuals() -> void:
 		get_tree().quit(36)
 		return
 	request_or_handoff("citizen")
-	update_field_support(5.0)
+	update_field_support(2.0)
 	refresh_tablet()
 	for k in range(6):
 		await get_tree().process_frame
@@ -3540,6 +3551,8 @@ func protocol_detail(row: Dictionary) -> String:
 		"Решение: "+("верное" if row["correct"] else "с ошибками"),
 		"Пропущено: %d   |   Ошибочных: %d"%[int(row.get("missed",0)),int(row.get("incorrect",0))]
 	]
+	if row.has("reputation_delta"):
+		lines.append("Репутация: %+d"%int(row["reputation_delta"]))
 	if row.has("shift"):
 		lines.append("Смена %d · %s"%[int(row["shift"]),String(row.get("district",""))])
 	if row.has("radar_peak"):
@@ -3694,7 +3707,7 @@ func refresh_tablet() -> void:
 		b.add_theme_font_size_override("font_size",20)
 		var found:=checked and Rulebook.offense(c,id)
 		terminal_style(b,"selected" if chosen else ("evidence" if found else "default"))
-		b.text=("✓ " if chosen else ("! " if found else "□ "))+String(rule["label"])+"\n"+(str(price)+" AZN  ·  "+String(Rulebook.GROUPS[int(rule["group"])]) if checked else "Не проверено")
+		b.text=("✓ " if chosen else ("! " if found else "□ "))+String(rule["label"])+"\n"+("%d AZN · %s +%d"%[price,Rulebook.reputation_label(c,id),Rulebook.reputation_points(c,id)] if checked else "Не проверено")
 		if chosen:
 			total+=price
 	var summary: Array[String]=["Проверки: %d / %d"%[checked_groups.size(),Rulebook.GROUPS.size()],"Выявлено: %d"%discovered_indices().size(),"","ВЫБРАННЫЕ НАРУШЕНИЯ"]
@@ -3872,15 +3885,21 @@ func pursuit_smoke() -> int:
 	assert(session.active() and session.target==3)
 	assert(session.request_backup() and not session.request_backup())
 	var outcome:=""
-	assert(session.backup_eta==20.0)
-	for k in range(20):
-		outcome=session.tick(1.0,28.0,true,true)
+	assert(session.backup_eta==5.0)
+	for k in range(5):
+		outcome=session.tick(1.0,28.0,false,true)
 		assert(outcome=="")
 	for k in range(5):
-		outcome=session.tick(1.0,28.0,true,true)
+		outcome=session.tick(1.0,28.0,false,true)
 		if outcome!="":
 			break
 	assert(outcome=="surrender")
+	session.start(4)
+	assert(session.tick(0.05,8.0,false,true)=="surrender")
+	session.start(4)
+	assert(session.tick(0.05,6.0,false,false)=="surrender")
+	session.start(4)
+	assert(session.tick(0.05,25.0,false,false)=="")
 	session.start(7)
 	for k in range(18):
 		outcome=session.tick(1.0,70.0,false,false)
@@ -3915,7 +3934,7 @@ func pursuit_smoke() -> int:
 	assert(detentions_total==prior and c["state"]=="parked")
 	request_or_handoff("driver")
 	assert(field_support.matches("driver",driver_key(c)) and tablet_detain.disabled)
-	update_field_support(9.0)
+	update_field_support(4.0)
 	assert(not field_support.ready("driver",driver_key(c)))
 	resolve_case("detain")
 	assert(detentions_total==prior)
@@ -3927,10 +3946,10 @@ func pursuit_smoke() -> int:
 	var old_clock:=clock
 	try_replace_impounded(c)
 	assert(c["state"]=="impounded")
-	clock+=19.0
+	clock+=5.1
 	try_replace_impounded(c)
 	assert(c["state"]=="drive" and n.visible and c["generation"]==1)
-	clock=old_clock+19.0
+	clock=old_clock+5.1
 	print("PURSUIT_SMOKE_OK resolved=",pursuits_resolved," detained=",detentions_total," towed=",tows_total)
 	return 22
 
@@ -4104,7 +4123,7 @@ func offer_dispatch(kind: int=-1) -> bool:
 		candidates.append(i)
 	if candidates.is_empty():
 		notice="Диспетчер: сейчас нет свободных вызовов."
-		next_dispatch_at=clock+8.0
+		next_dispatch_at=clock+5.0
 		update_hud()
 		return false
 	var pair:=incident_pair(candidates)
@@ -4242,7 +4261,7 @@ func finish_dispatch(outcome: String) -> void:
 		dispatch_log.pop_front()
 	dispatch.reset()
 	incident_scene.visible=false
-	next_dispatch_at=clock+42.0
+	next_dispatch_at=clock+5.0
 	if not test_mode and not preview_mode:
 		save_profile()
 	update_hud()
@@ -4593,7 +4612,7 @@ func start_career_shift() -> void:
 		return
 	if not test_mode and not preview_mode:
 		sync_citizen_roles()
-	next_dispatch_at=clock+38.0
+	next_dispatch_at=clock+5.0
 	notice="Смена %d начата. Удачного патрулирования."%career.shift_number
 	if not test_mode and not preview_mode:
 		save_profile()
@@ -5139,7 +5158,10 @@ func finish_citizen(action: String) -> void:
 	if not bool(row["declined"]):
 		var correct:=bool(row["correct"])
 		var xp:=12 if action=="detain" else (5 if action=="warning" else 4)
-		career.register_event("case_correct" if correct else "case_wrong",xp if correct else 0)
+		var prior_rep:=career.reputation
+		var rep_points:=career.claim_reputation(int(row["key"]),"detention" if action=="detain" else ("contact_warning" if action=="warning" else "contact_clear"),15 if action=="detain" else (2 if action=="warning" else 1)) if correct else 0
+		career.register_event("case_correct" if correct else "case_wrong",xp if correct else 0,rep_points)
+		row["reputation_delta"]=career.reputation-prior_rep
 		score+=xp if correct else -10
 	notice=String(row["result"])
 	if action=="detain":
@@ -5236,7 +5258,10 @@ func collect_current_debt() -> void:
 		return
 	if kind=="driver":
 		cars[stopped_car]["old_debt"]=0
-	notice="Квитанция №%d: погашено %d AZN. Остаток 0."%[receipt["id"],receipt["amount"]]
+	var prior_rep:=career.reputation
+	career.register_event("debt_collected",0,career.claim_reputation(key,"debt_collection",3))
+	receipt["reputation_delta"]=career.reputation-prior_rep
+	notice="Квитанция №%d: %d AZN. Остаток 0. Реп. +%d."%[receipt["id"],receipt["amount"],receipt["reputation_delta"]]
 	if not test_mode and not preview_mode:
 		save_profile()
 	update_hud()
@@ -5264,7 +5289,7 @@ func field_button_text(kind: String,key: int) -> String:
 		return "Передать экипажу"
 	if field_support.matches(kind,key):
 		return "Экипаж: %d с"%ceili(field_support.remaining)
-	return "Подкрепление · 10 с"
+	return "Подкрепление · 5 с"
 
 func field_status() -> String:
 	return "Экипаж готов принять задержанного." if field_support.remaining<=0.00001 else "Подкрепление: %d сек."%ceili(field_support.remaining)
@@ -5284,7 +5309,7 @@ func request_or_handoff(kind: String) -> void:
 			finish_citizen("detain")
 		return
 	if field_support.request(kind,key):
-		notice="Экипаж направлен. Ожидание 10 секунд."
+		notice="Экипаж направлен. Ожидание 5 секунд."
 		update_hud()
 
 func cancel_field_support() -> void:
@@ -5364,7 +5389,7 @@ func debt_support_smoke() -> int:
 	assert(restored.balance(key)==0 and restored.collected==170 and restored.receipts.size()==2 and restored.serial==2)
 	var support:=FieldSupport.new()
 	assert(support.request("citizen",7) and not support.request("driver",7))
-	assert(not support.tick(9.0) and not support.ready("citizen",7))
+	assert(not support.tick(4.0) and not support.ready("citizen",7))
 	assert(support.tick(1.0) and support.ready("citizen",7) and not support.ready("driver",7))
 	assert(not support.tick(1.0))
 	support.reset()
@@ -5398,10 +5423,11 @@ func debt_support_smoke() -> int:
 	query_citizen("database")
 	assert(field_debt_button.visible and not field_debt_button.disabled)
 	var due:=debts.balance(7)
+	var before_rep:=career.reputation
 	collect_current_debt()
-	assert(debts.balance(7)==0 and debts.collected==due and field_debt_button.disabled)
+	assert(debts.balance(7)==0 and debts.collected==due and field_debt_button.disabled and career.reputation==before_rep+3)
 	collect_current_debt()
-	assert(debts.receipts.size()==1 and fine_total==old_fines and career.balance==0)
+	assert(debts.receipts.size()==1 and fine_total==old_fines and career.balance==0 and career.reputation==before_rep+3)
 	for viewport_size in [Vector2(1280,720),Vector2(1664,720),Vector2(1920,720)]:
 		layout_tablet(viewport_size)
 		assert(not field_debt_button.get_global_rect().intersects(citizen_log_button.get_global_rect()))
@@ -5409,12 +5435,12 @@ func debt_support_smoke() -> int:
 	assert(field_support.active() and citizen_detain_button.disabled)
 	finish_citizen("detain")
 	assert(citizen_target==chosen and detentions_total==old_detentions)
-	update_field_support(9.0)
+	update_field_support(4.0)
 	assert(not field_support.ready("citizen",7))
 	update_field_support(1.0)
 	assert(field_support.ready("citizen",7) and not citizen_detain_button.disabled)
 	request_or_handoff("citizen")
-	assert(citizen_target<0 and not field_support.active() and not field_officer.visible and detentions_total==old_detentions+1)
+	assert(citizen_target<0 and not field_support.active() and not field_officer.visible and detentions_total==old_detentions+1 and career.reputation==before_rep+18)
 	show_history()
 	show_debt_history()
 	assert(debt_history_view and tablet_title.text.contains("ВЗЫСКАНИЙ") and tablet_sum.text.contains(str(due)))
@@ -5427,8 +5453,35 @@ func debt_support_smoke() -> int:
 	detentions_total=old_detentions
 	score=old_score
 	update_hud()
-	print("DEBT_SUPPORT_SMOKE_OK shared=true persistent=true no_duplicate=true field=10s pursuit=20s")
+	print("DEBT_SUPPORT_SMOKE_OK shared=true persistent=true no_duplicate=true field=5s pursuit=5s")
 	return 32
+
+func fast_patrol_reputation_smoke() -> int:
+	assert(PursuitSession.BACKUP_DELAY==5.0 and FieldSupport.ARRIVAL_SECONDS==5.0 and DispatchMission.SERVICE_TIME==5.0)
+	var probe:=CareerState.new()
+	var c: Dictionary={"peak":55.0}
+	assert(Rulebook.reputation_points(c,"speed")==2)
+	c["peak"]=72.0
+	assert(Rulebook.reputation_points(c,"speed")==7)
+	c["peak"]=86.0
+	assert(Rulebook.reputation_points(c,"speed")==12)
+	assert(Rulebook.reputation_points(c,"insurance")==4 and Rulebook.reputation_points(c,"red_light")==7 and Rulebook.reputation_points(c,"alcohol")==12)
+	var initial:=probe.reputation
+	var gained:=probe.claim_reputation(8,"rule:insurance",4)+probe.claim_reputation(8,"rule:red_light",7)
+	assert(gained==11 and probe.claim_reputation(8,"rule:insurance",4)==0)
+	probe.register_event("case_correct",10,gained)
+	assert(probe.reputation==initial+11)
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.reputation==probe.reputation and restored.claim_reputation(8,"rule:insurance",4)==0)
+	assert(restored.claim_reputation(9,"rule:insurance",4)==4)
+	restored.register_event("case_wrong")
+	assert(restored.reputation==initial+6)
+	restored.tick(CareerState.SHIFT_SECONDS)
+	assert(not restored.settle(true).is_empty() and restored.start_shift())
+	assert(restored.claim_reputation(8,"rule:insurance",4)==4)
+	print("FAST_PATROL_REPUTATION_SMOKE_OK timers=5s silent_vehicle=true silent_foot=true severity=2/4/7/12 dedup=true persisted=true")
+	return 15
 
 func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
@@ -6000,7 +6053,7 @@ func depart_response(role: String) -> void:
 	response_target=-1
 	response_arrived=false
 	response_load=0.0
-	response_retire_at=clock+18.0
+	response_retire_at=clock+5.0
 
 func remove_response() -> void:
 	if response_id<0:

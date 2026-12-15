@@ -1,6 +1,6 @@
 extends RefCounted
 # Scripted field handoff independent of traffic routing.
-const ARRIVAL_SECONDS := 10.0
+const ARRIVAL_SECONDS := 5.0
 var source := ""
 var key := -1
 var remaining := 0.0

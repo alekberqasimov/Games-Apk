@@ -61,3 +61,7 @@ Restored urban-speed steering with corner-aware gas, validated tree footprints, 
 
 ## v0.18.2 Arrears & Backup candidate
 Shared persistent arrears across citizen/driver roles; separate collection receipts, journal, no duplicate payment; 10-second scripted on-foot support with explicit handoff; 20-second pursuit radio support, responder physically follows traffic. No detention for debt alone. Native and phone acceptance pending.
+
+
+## v0.18.3 Fast Patrol & Reputation candidate
+Five-second ordinary support/service waits, immediate close-range capture without siren, severity-weighted reputation with persistent per-shift duplicate protection. Deadlines and anti-repeat cooldowns unchanged. Physical prisoner transport is not yet implemented.

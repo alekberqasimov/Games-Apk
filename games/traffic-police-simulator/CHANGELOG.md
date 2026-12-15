@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.3 candidate — Fast Patrol & Reputation
+Five-second support and service waits, fast dispatch availability, close-range pursuit capture without siren on foot or by car, classification-specific reputation 2/4/7/12 with +15 for detention and +3 for debt recovery. Per-shift persisted deduplication, reputation changes in journal, code 32. Physical transport remains open; CI pending.
+
 ## 0.18.2 candidate — Arrears & Backup
 Persistent shared arrears and separate collection receipts, collection journal, 10-second scripted field handoff for citizens and stopped drivers, 20-second pursuit support with traffic-dependent responding vehicle. New fines add debt, debt alone never authorizes detention, no personal income from receipts. Code 31; CI pending.
 

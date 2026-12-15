@@ -54,6 +54,26 @@ static func amount(c: Dictionary,id: String) -> int:
 			return int(rule["amount"])
 	return 0
 
+# Explicit game severity, independent of the real-world legal classification.
+static func reputation_points(c: Dictionary,id: String) -> int:
+	match id:
+		"alcohol","suspended","refusal","brake_fault": return 12
+		"license","wrong_category","red_light","overload","tires_worn": return 7
+		"insurance","registration","phone","license_expired","inspection","tint_illegal": return 4
+		"speed":
+			var tariff:=amount(c,id)
+			return 12 if tariff>=150 else (7 if tariff>=80 else 2)
+		"belt","lights","plate_unreadable","kit_missing": return 2
+		_: return 0
+
+static func reputation_label(c: Dictionary,id: String) -> String:
+	match reputation_points(c,id):
+		2: return "Лёгкое"
+		4: return "Среднее"
+		7: return "Серьёзное"
+		12: return "Тяжёлое"
+	return "—"
+
 static func actual(c: Dictionary) -> Array[String]:
 	var ids: Array[String]=[]
 	for rule in CATALOG:

@@ -15,6 +15,7 @@
 - 0.18.0 Citizen Interaction & Career candidate (owner prioritized citizen checks): citizen contact, database, specialty queue and uniform improvements.
 - 0.18.1 mandatory stability gate: handling, citywide night light, vegetation and dispatch depth. Owner phone acceptance required before expansion.
 - 0.18.2 shared arrears and backup, requested by owner; mandatory stability acceptance remains open.
+- 0.18.3 fast patrol and reputation candidate; physical prisoner transport is the next integration stage.
 - Expanded map, personal economy, command and richer citizen events follow after stability acceptance.
 - 0.19.0 optimization and defect closure.
 - 1.0.0 validated release.

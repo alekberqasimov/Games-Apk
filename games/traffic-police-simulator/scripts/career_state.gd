@@ -51,6 +51,8 @@ var objective_kind := 0
 var wallet_history: Array[Dictionary]=[]
 var xp := 0
 var reputation := 60
+# Bounded to the current shift; survives save/reload to prevent repeat awards.
+var reputation_claims: Dictionary={}
 var rank_index := 0
 var balance := 0
 var shift_number := 1
@@ -87,7 +89,16 @@ func promote() -> void:
 			break
 		rank_index+=1
 
-func register_event(kind: String,value: int=0) -> void:
+func claim_reputation(person_key: int,reason: String,points: int) -> int:
+	if not active or person_key<0 or reason.is_empty() or points<=0:
+		return 0
+	var claim: String="%d:%s"%[person_key,reason]
+	if reputation_claims.has(claim):
+		return 0
+	reputation_claims[claim]=true
+	return points
+
+func register_event(kind: String,value: int=0,rep_points: int=1) -> void:
 	if not active:
 		return
 	match kind:
@@ -95,7 +106,7 @@ func register_event(kind: String,value: int=0) -> void:
 			correct_cases+=1
 			service_stats["cases"]=int(service_stats["cases"])+1
 			xp+=maxi(0,value)
-			reputation=mini(100,reputation+1)
+			reputation=mini(100,reputation+maxi(0,rep_points))
 		"dispatch_complete":
 			calls_done+=1
 			service_stats["calls"]=int(service_stats["calls"])+1
@@ -107,6 +118,8 @@ func register_event(kind: String,value: int=0) -> void:
 			service_stats["chases"]=int(service_stats["chases"])+1
 			xp+=12
 			reputation=mini(100,reputation+1)
+		"debt_collected":
+			reputation=mini(100,reputation+maxi(0,rep_points))
 		"case_wrong":
 			mistakes+=1
 			service_stats["mistakes"]=int(service_stats["mistakes"])+1
@@ -238,6 +251,7 @@ func start_shift() -> bool:
 	if active:
 		return false
 	shift_number+=1
+	reputation_claims.clear()
 	if not specialty_available(specialty):
 		specialty=0
 	shift_specialty=specialty
@@ -254,11 +268,17 @@ func start_shift() -> bool:
 	return true
 
 func serialize() -> Dictionary:
-	return {"rank_schema":2,"economy_schema":2,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
+	return {"rank_schema":2,"economy_schema":2,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
 	xp=maxi(0,int(data.get("xp",0)))
 	reputation=clampi(int(data.get("reputation",60)),0,100)
+	reputation_claims.clear()
+	var claims: Variant=data.get("reputation_claims",{})
+	if claims is Dictionary:
+		for claim in claims:
+			if claim is String and not String(claim).is_empty() and bool(claims[claim]):
+				reputation_claims[String(claim)]=true
 	if int(data.get("rank_schema",1))<2:
 		# Grandfather already awarded career tiers without granting extra XP or cash.
 		var old_map: Array[int]=[0,1,2,3,7,9]
