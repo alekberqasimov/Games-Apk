@@ -388,4 +388,17 @@
     <string name="fp_lab_rule_saved">Qayda saxlanıldı</string>
     <string name="fp_lab_confirmed">Uydurma əməliyyat təsdiqləndi</string>
     <string name="fp_lab_error">Əməliyyat tamamlanmadı və ya təsdiqlənmədi. Təkrar cəhddən əvvəl jurnalı yenidən yükləyib yoxlayın.</string>
+    <string name="fp_probe_title">Bildiriş bağlantısının sınağı</string>
+    <string name="fp_probe_disclosure">Android bildirişlərinə giriş digər tətbiqlərin bildirişlərini, o cümlədən həssas məlumatları əlçatan edə bilər. Bu development sınağı yalnız bağlantı vəziyyətini yoxlayır. Bütün bildirişlər məzmunu oxunmadan və saxlanılmadan kənarlaşdırılır. Bank bağlantısı və avtomatik əməliyyat yoxdur. Giriş könüllüdür; Android tənzimləmələrindən ləğv edin.</string>
+    <string name="fp_probe_unavailable">Bu cihazda bağlantı sınağı mövcud deyil.</string>
+    <string name="fp_probe_consent">Bağlantı sınağı üçün Android bildiriş icazəsi tənzimləmələrinin açılmasına razıyam.</string>
+    <string name="fp_probe_granted">Android icazəsi: verilib</string>
+    <string name="fp_probe_not_granted">Android icazəsi: verilməyib</string>
+    <string name="fp_probe_connected">Listener qoşulub</string>
+    <string name="fp_probe_disconnected">Listener qoşulmayıb</string>
+    <string name="fp_probe_no_capture">Maliyyə məlumatlarının aşkarlanması: SÖNÜLÜ (təsdiqlənmiş mənbə yoxdur)</string>
+    <string name="fp_probe_settings">Android icazə tənzimləmələrini aç</string>
+    <string name="fp_probe_revoke">Android tənzimləmələrində ləğv et</string>
+    <string name="fp_probe_refresh">İcazə vəziyyətini yenilə</string>
+    <string name="fp_probe_error">Tənzimləmələr açılmadı. İcazəni Android tənzimləmələrində idarə edin.</string>
 </resources>

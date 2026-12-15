@@ -12,6 +12,6 @@
     <string name="budget_count">%1$d büdcə planı</string>
     <string name="goal_allocation_notice">Müstəqil məqsədlərə ayırmalar hesab balanslarını və jurnal xərclərini dəyişmir.</string>
     <string name="balance">Qeyd edilmiş ümumi balans</string>
-    <string name="version">Versiya 0.3.19-rc1</string>
+    <string name="version">Versiya 0.3.20-rc1</string>
     <string name="fp_cal_schedule_notice">Dayandırma gələcək planları gizlədir. Qərarlar tarixçədə qalır. Redaktə və ləğv hələ mövcud deyil.</string>
 </resources>

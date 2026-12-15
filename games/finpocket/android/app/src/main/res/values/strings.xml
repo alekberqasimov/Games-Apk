@@ -388,4 +388,17 @@
     <string name="fp_lab_rule_saved">Rule saved</string>
     <string name="fp_lab_confirmed">Fictional entry confirmed</string>
     <string name="fp_lab_error">Could not complete or verify the action. Reload and check the ledger before retrying.</string>
+    <string name="fp_probe_title">Notification connection test</string>
+    <string name="fp_probe_disclosure">Android notification access can expose notifications from other apps, including sensitive information. This development probe checks connection status only. It discards every notification without reading or storing content. No bank connection or automatic entries. Access is optional; revoke it in Android settings.</string>
+    <string name="fp_probe_unavailable">Connection test unavailable on this device.</string>
+    <string name="fp_probe_consent">I agree to open Android notification-access settings for this connection test.</string>
+    <string name="fp_probe_granted">Android access: granted</string>
+    <string name="fp_probe_not_granted">Android access: not granted</string>
+    <string name="fp_probe_connected">Listener connected</string>
+    <string name="fp_probe_disconnected">Listener not connected</string>
+    <string name="fp_probe_no_capture">Financial capture: OFF (no approved sources)</string>
+    <string name="fp_probe_settings">Open Android access settings</string>
+    <string name="fp_probe_revoke">Revoke in Android settings</string>
+    <string name="fp_probe_refresh">Refresh access status</string>
+    <string name="fp_probe_error">Could not open settings. Manage access manually in Android settings.</string>
 </resources>

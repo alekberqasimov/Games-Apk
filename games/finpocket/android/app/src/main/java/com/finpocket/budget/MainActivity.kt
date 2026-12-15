@@ -53,7 +53,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var dataTransferSelection:DataTransferSelection
     private lateinit var reminderController:ReminderController
     private lateinit var resetController:ResetController
-    override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume();if(::reminderController.isInitialized){reminderController.refresh();LocalReminder.rearm(this)}}
+    private lateinit var notificationProbe:NotificationProbeController
+    override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume();if(::reminderController.isInitialized){reminderController.refresh();LocalReminder.rearm(this)};if(::notificationProbe.isInitialized)notificationProbe.refresh()}
     override fun onPause(){if(::deviceLock.isInitialized)deviceLock.pause();super.onPause()}
     override fun onStop(){if(::deviceLock.isInitialized)deviceLock.stop();super.onStop()}
     override fun onDestroy(){if(::deviceLock.isInitialized)deviceLock.destroy();super.onDestroy()}
@@ -73,11 +74,13 @@ class MainActivity : ComponentActivity() {
                 SyntheticJournalSession.revokeProtectedSession(applicationContext)
             if(::backupSelection.isInitialized)backupSelection.clear()
             if(::dataTransferSelection.isInitialized)dataTransferSelection.clear()
+            if(::notificationProbe.isInitialized)notificationProbe.revokeConsent()
         }
         backupSelection=BackupSelection(this)
         dataTransferSelection=DataTransferSelection(this)
         reminderController=ReminderController(this)
         resetController=ResetController(this)
+        notificationProbe=NotificationProbeController(this)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
@@ -281,6 +284,7 @@ class MainActivity : ComponentActivity() {
                                         }else dataTransferSelection.clear()
                                     }
                                     if(persistent){LocalReminderSettings(reminderController);ResetSettings(resetController)}
+                                    if(persistent&&captureLabAvailable(packageName))NotificationProbePanel(notificationProbe)
                                     if(persistent&&captureLabAvailable(packageName))CaptureLabPanel(currentFinance,SyntheticJournalSession.journalWriteInFlight){command,complete->
                                         require(deviceLock.state.canAccess)
                                         SyntheticJournalSession.captureLab(applicationContext,command,complete)
