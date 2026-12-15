@@ -17,7 +17,7 @@ import com.finpocket.budget.domain.DeviceLockState
 import com.finpocket.budget.domain.LockPurpose
 
 /** Optional OS-authenticated UI lock. Does not change or claim to bind the SQLCipher key. */
-internal class DeviceLockController(private val activity:ComponentActivity){
+internal class DeviceLockController(private val activity:ComponentActivity,private val onAccessRevoked:()->Unit={}){
     private val prefs=activity.getSharedPreferences("device_lock_policy",Context.MODE_PRIVATE)
     private val keyguard=activity.getSystemService(KeyguardManager::class.java)
     var state by mutableStateOf(DeviceLockState(enabled=prefs.getBoolean("enabled",false)))
@@ -47,11 +47,15 @@ internal class DeviceLockController(private val activity:ComponentActivity){
     fun pause(){
         state=state.copy(foreground=false)
     }
-    fun stop(){state=state.background()}
+    fun stop(){
+        state=state.background()
+        if(state.enabled)onAccessRevoked()
+    }
     fun lockNow(){invalidate()}
     fun destroy(){invalidate();legacyToken=null}
     private fun invalidate(){
         state=state.lockNow()
+        if(state.enabled)onAccessRevoked()
         signal?.cancel()
         signal=null
     }
@@ -60,6 +64,7 @@ internal class DeviceLockController(private val activity:ComponentActivity){
         if(state.challenge!=null)return
         val next=runCatching{state.begin(purpose)}.getOrElse{return}
         state=next
+        if(purpose==LockPurpose.DISABLE)onAccessRevoked()
         message=null
         val token=next.challenge!!.token
         try{

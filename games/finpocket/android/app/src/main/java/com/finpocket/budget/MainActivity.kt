@@ -68,7 +68,12 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        deviceLock=DeviceLockController(this)
+        deviceLock=DeviceLockController(this){
+            if(BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID)
+                SyntheticJournalSession.revokeProtectedSession(applicationContext)
+            if(::backupSelection.isInitialized)backupSelection.clear()
+            if(::dataTransferSelection.isInitialized)dataTransferSelection.clear()
+        }
         backupSelection=BackupSelection(this)
         dataTransferSelection=DataTransferSelection(this)
         reminderController=ReminderController(this)
@@ -97,8 +102,9 @@ class MainActivity : ComponentActivity() {
             val currentCalendar=if(persistent) (session as? SyntheticJournalSession.State.Ready)?.calendar else preview
             val currentFinance=currentCalendar?.finance
             BackHandler(enabled=accessAllowed && tab==0 && budgetOpen) { budgetOpen=false }
-            LaunchedEffect(onboarded,accessAllowed) {
-                if(accessAllowed && persistent && onboarded && SyntheticJournalSession.state==SyntheticJournalSession.State.Idle) {
+            val reloadReady=persistent && session==SyntheticJournalSession.State.Idle && !SyntheticJournalSession.journalWriteInFlight
+            LaunchedEffect(onboarded,accessAllowed,reloadReady) {
+                if(accessAllowed && onboarded && reloadReady) {
                     SyntheticJournalSession.load(applicationContext)
                 }
             }

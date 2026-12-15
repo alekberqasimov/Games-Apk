@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.finpocket.budget.domain.SessionEpoch
 import com.finpocket.budget.domain.CalendarSnapshot
 import com.finpocket.budget.domain.CalendarCommand
 import com.finpocket.budget.domain.applyPreview
@@ -41,6 +42,14 @@ internal object SyntheticJournalSession {
     var journalWriteInFlight by mutableStateOf(false)
         private set
     fun canReset()=!journalWriteInFlight && state !is State.Busy
+    private val epoch=SessionEpoch()
+    /** Revoke delivery from the old protected UI and discard its published snapshot.
+     * An already-started atomic DB write or provider write may finish. Never replay it. */
+    fun revokeProtectedSession(context:Context){
+        assertUi(context)
+        epoch.revoke()
+        if(state !is State.Busy)state=State.Idle
+    }
     private val handler=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadExecutor()
 
@@ -125,19 +134,22 @@ internal object SyntheticJournalSession {
     }
     private fun confirmWrite(context:Context,before:CalendarSnapshot,onResult:(JournalWriteOutcome)->Unit,action:(EncryptedLedgerStore)->CalendarSnapshot){
         val app=context.applicationContext
+        val ticket=epoch.capture()
         journalWriteInFlight=true
         worker.execute {
             val committed=try {
-                EncryptedLedgerStore.open(app).use(action)
+                check(epoch.isCurrent(ticket))
+                EncryptedLedgerStore.open(app).use{store->check(epoch.isCurrent(ticket));action(store)}
             }catch(_:Exception){null}catch(_:LinkageError){null}
-            val reloaded=committed ?: try {
+            val reloaded=committed ?: if(epoch.isCurrent(ticket))try {
                 EncryptedLedgerStore.open(app).use{it.loadCalendar()}
-            }catch(_:Exception){null}catch(_:LinkageError){null}
+            }catch(_:Exception){null}catch(_:LinkageError){null}else null
             val outcome=if(committed!=null)JournalWriteOutcome.COMMITTED else failedJournalWrite(before,reloaded)
             handler.post{
-                state=if(reloaded!=null)State.Ready(reloaded)else State.Failed
+                val current=epoch.isCurrent(ticket)
+                state=if(!current)State.Idle else if(reloaded!=null)State.Ready(reloaded)else State.Failed
                 journalWriteInFlight=false
-                onResult(outcome)
+                if(current)onResult(outcome)
             }
         }
     }
@@ -151,16 +163,19 @@ internal object SyntheticJournalSession {
         journalWriteInFlight=true
         val app=context.applicationContext
         val secret=password.copyOf()
+        val ticket=epoch.capture()
         worker.execute{
             var payload:ByteArray?=null
             var sealed:ByteArray?=null
             val summary=try{
+                check(epoch.isCurrent(ticket))
                 val resolver=app.contentResolver
                 if(export){
                     val data=EncryptedLedgerStore.open(app).use{it.portablePayload(before)}
                     payload=data
                     val file=PortableBackup.seal(data,secret)
                     sealed=file
+                    check(epoch.isCurrent(ticket))
                     requireNotNull(resolver.openOutputStream(uri,"wt")).use{it.write(file);it.flush()}
                     val readback=requireNotNull(resolver.openInputStream(uri)).use{PortableBackup.readBounded(it)}
                     try{
@@ -177,7 +192,10 @@ internal object SyntheticJournalSession {
                 }
             }catch(_:Exception){null}catch(_:LinkageError){null}
             finally{payload?.fill(0);sealed?.fill(0);secret.fill('\u0000')}
-            handler.post{journalWriteInFlight=false;onResult(summary)}
+            handler.post{
+                journalWriteInFlight=false
+                if(epoch.isCurrent(ticket))onResult(summary)else state=State.Idle
+            }
         }
     }
 
@@ -193,16 +211,19 @@ internal object SyntheticJournalSession {
         journalWriteInFlight=true
         val app=context.applicationContext
         val secret=password.copyOf()
+        val ticket=epoch.capture()
         worker.execute{
             var data:ByteArray?=null
             var plain:ByteArray?=null
             var mutationStarted=false
             var committed:CalendarSnapshot?=null
             val result=try{
+                check(epoch.isCurrent(ticket))
                 val resolver=app.contentResolver
                 if(target.mode==DataMode.CSV_EXPORT){
                     val bytes=EncryptedLedgerStore.open(app).use{it.csvExport(before)}
                     plain=bytes
+                    check(epoch.isCurrent(ticket))
                     requireNotNull(resolver.openOutputStream(target.uri,"wt")).use{it.write(bytes);it.flush()}
                     val readback=requireNotNull(resolver.openInputStream(target.uri)).use{com.finpocket.budget.storage.JournalCsv.readBounded(it)}
                     try{require(MessageDigest.isEqual(bytes,readback))}finally{readback.fill(0)}
@@ -220,8 +241,9 @@ internal object SyntheticJournalSession {
                         if(preview==null)DataResult(R.string.fp_data_restore_preview,DataPreview(digest,before,summary=summary))
                         else{
                             require(summary==preview.summary)
+                            check(epoch.isCurrent(ticket))
                             mutationStarted=true
-                            committed=EncryptedLedgerStore.open(app).use{it.restorePortable(before,payload)}
+                            committed=EncryptedLedgerStore.open(app).use{store->check(epoch.isCurrent(ticket));store.restorePortable(before,payload)}
                             DataResult(R.string.fp_data_restored)
                         }
                     }else{
@@ -229,24 +251,27 @@ internal object SyntheticJournalSession {
                         if(preview==null)DataResult(R.string.fp_data_csv_checked,DataPreview(digest,before,additions=plan.additions.size,duplicates=plan.duplicates,rows=plan.additions))
                         else{
                             require(plan.additions.size==preview.additions&&plan.duplicates==preview.duplicates)
+                            check(epoch.isCurrent(ticket))
                             mutationStarted=true
-                            committed=EncryptedLedgerStore.open(app).use{it.importCsv(before,bytes)}
+                            committed=EncryptedLedgerStore.open(app).use{store->check(epoch.isCurrent(ticket));store.importCsv(before,bytes)}
                             DataResult(R.string.fp_data_imported)
                         }
                     }
                 }
             }catch(_:Exception){DataResult(R.string.fp_data_failed)}catch(_:LinkageError){DataResult(R.string.fp_data_failed)}
             finally{data?.fill(0);plain?.fill(0);secret.fill('\u0000')}
-            val reloaded=if(mutationStarted&&committed==null)try{EncryptedLedgerStore.open(app).use{it.loadCalendar()}}catch(_:Exception){null}catch(_:LinkageError){null}else committed
+            val reloaded=if(mutationStarted&&committed==null&&epoch.isCurrent(ticket))try{EncryptedLedgerStore.open(app).use{it.loadCalendar()}}catch(_:Exception){null}catch(_:LinkageError){null}else committed
             val finalResult=if(mutationStarted&&committed==null)when(failedJournalWrite(before,reloaded)){
                 JournalWriteOutcome.UNCHANGED->result
                 JournalWriteOutcome.UNAVAILABLE->DataResult(R.string.fp_write_unavailable)
                 else->DataResult(R.string.fp_write_uncertain)
             }else result
             handler.post{
-                if(mutationStarted)state=if(reloaded!=null)State.Ready(reloaded)else State.Failed
+                val current=epoch.isCurrent(ticket)
+                if(!current)state=State.Idle
+                else if(mutationStarted)state=if(reloaded!=null)State.Ready(reloaded)else State.Failed
                 journalWriteInFlight=false
-                onResult(finalResult)
+                if(current)onResult(finalResult)
             }
         }
     }
@@ -261,17 +286,19 @@ internal object SyntheticJournalSession {
 
     private fun perform(context:Context,action:(EncryptedLedgerStore)->CalendarSnapshot) {
         val app=context.applicationContext
+        val ticket=epoch.capture()
         state=State.Busy
         worker.execute {
             val result:State=try {
-                State.Ready(EncryptedLedgerStore.open(app).use(action))
+                check(epoch.isCurrent(ticket))
+                State.Ready(EncryptedLedgerStore.open(app).use{store->check(epoch.isCurrent(ticket));action(store)})
             } catch(_:Exception) {
                 // Reload only on explicit retry. Never blindly replay an uncertain write.
                 State.Failed
             } catch(_:LinkageError) {
                 State.Failed
             }
-            handler.post{state=result}
+            handler.post{state=if(epoch.isCurrent(ticket))result else State.Idle}
         }
     }
 }
