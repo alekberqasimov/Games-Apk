@@ -254,4 +254,6 @@
     <string name="fp_icon_clothes">Geyim</string>
     <string name="fp_icon_refund">Geri ödəniş</string>
     <string name="fp_icon_other">Digər</string>
+    <string name="fp_category_search">Kateqoriya axtar</string>
+    <string name="fp_category_empty">Uyğun kateqoriya yoxdur</string>
 </resources>

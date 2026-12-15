@@ -254,4 +254,6 @@
     <string name="fp_icon_clothes">Clothes</string>
     <string name="fp_icon_refund">Refund</string>
     <string name="fp_icon_other">Other</string>
+    <string name="fp_category_search">Search categories</string>
+    <string name="fp_category_empty">No matching categories</string>
 </resources>
