@@ -2,14 +2,14 @@ name: FinPocket release validation
 on:
   workflow_dispatch:
   push:
-    branches: ['finpocket/release-0.3.0-rc1','finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged','finpocket/qa-i-isolation-staged']
+    branches: ['finpocket/release-0.3.0-rc1','finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged','finpocket/qa-i-isolation-staged','finpocket/qa-l-16kb-staged']
     paths:
       - 'games/finpocket/android/**'
       - '.github/workflows/finpocket-android.yml'
 permissions:
   contents: read
 concurrency:
-  group: finpocket-android
+  group: ${{ github.ref_name == 'finpocket/qa-l-16kb-staged' && 'finpocket-android-16kb' || 'finpocket-android' }}
   cancel-in-progress: false
 jobs:
   validate:
@@ -102,6 +102,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK" > validation/zipalign.txt
           python3 games/finpocket/android/ci/test_native_alignment.py
           python3 games/finpocket/android/ci/verify_native_alignment.py "$APK" "$AAB" > validation/elf-16kb.txt
+          python3 games/finpocket/android/ci/verify_native_alignment.py "$UAT" "$AAB" > validation/uat-elf-16kb.txt
           sha256sum "$APK" "$AAB" > validation/UNSIGNED_SHA256.txt
           printf 'Unsigned validation only. Do not distribute or install. Owner signing and Play verification pending.\n' > validation/STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -110,10 +111,11 @@ jobs:
           path: validation/
           if-no-files-found: error
           retention-days: 30
-      - name: Run Android storage instrumentation (synthetic API35 emulator)
+      - name: Run Android storage instrumentation and R8 smoke (synthetic API35 emulator)
         working-directory: games/finpocket/android
         shell: bash
         env:
+          FINPOCKET_EXPECTED_PAGE_SIZE: ${{ github.ref_name == 'finpocket/qa-l-16kb-staged' && '16384' || '4096' }}
           FINPOCKET_RC_SMOKE: '1'
           FINPOCKET_RC_VERSION_CODE: '24'
           FINPOCKET_RC_VERSION_NAME: '0.3.16-rc1'

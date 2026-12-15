@@ -8,7 +8,13 @@ bash "$CI_DIR/test_utp_retry_policy.sh"
 test -c /dev/kvm
 sudo chown "$(id -u):$(id -g)" /dev/kvm
 SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-IMAGE="system-images;android-35;google_apis;x86_64"
+EXPECTED_PAGE_SIZE="${FINPOCKET_EXPECTED_PAGE_SIZE:-4096}"
+case "$EXPECTED_PAGE_SIZE" in
+    4096) IMAGE_TAG=google_apis ;;
+    16384) IMAGE_TAG=google_apis_ps16k ;;
+    *) echo "Unsupported page-size test profile"; exit 1 ;;
+esac
+IMAGE="system-images;android-35;$IMAGE_TAG;x86_64"
 # Retry only a failed official SDK archive download before the emulator starts.
 # Keep the failure gate; never execute tests using a partially installed image.
 SDK_LOG="$RUNNER_TEMP/finpocket-sdk-install.log"
@@ -23,8 +29,8 @@ for attempt in 1 2 3; do
     cp "$SDK_LOG" "$RUNNER_TEMP/finpocket-sdk-install-attempt-$attempt.log"
     sleep "$((attempt * 30))"
 done
-test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img"
-test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/package.xml"
+test -s "$ANDROID_HOME/system-images/android-35/$IMAGE_TAG/x86_64/system.img"
+test -s "$ANDROID_HOME/system-images/android-35/$IMAGE_TAG/x86_64/package.xml"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 ADB="$ANDROID_HOME/platform-tools/adb"
 EMU="$ANDROID_HOME/emulator/emulator"
@@ -89,7 +95,15 @@ test "$ready" = true
     "$ADB" -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk
     "$ADB" -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi
     "$ADB" -s "$ANDROID_SERIAL" shell getconf PAGE_SIZE
+    printf "Expected page size: %s\n" "$EXPECTED_PAGE_SIZE"
 } | tee "$RUNNER_TEMP/finpocket-emulator-device.log"
+ACTUAL_PAGE_SIZE="$(timeout 10 "$ADB" -s "$ANDROID_SERIAL" shell getconf PAGE_SIZE | tr -d '\r[:space:]')"
+ACTUAL_API="$(timeout 10 "$ADB" -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
+ACTUAL_ABI="$(timeout 10 "$ADB" -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r[:space:]')"
+if [ "$ACTUAL_PAGE_SIZE" != "$EXPECTED_PAGE_SIZE" ] || [ "$ACTUAL_API" != 35 ] || [ "$ACTUAL_ABI" != x86_64 ]; then
+    echo "Unexpected emulator environment; refusing runtime acceptance (page=$ACTUAL_PAGE_SIZE API=$ACTUAL_API ABI=$ACTUAL_ABI)."
+    exit 1
+fi
 "$ADB" -s "$ANDROID_SERIAL" shell input keyevent 82
 "$ADB" -s "$ANDROID_SERIAL" shell settings put global window_animation_scale 0
 "$ADB" -s "$ANDROID_SERIAL" shell settings put global transition_animation_scale 0
