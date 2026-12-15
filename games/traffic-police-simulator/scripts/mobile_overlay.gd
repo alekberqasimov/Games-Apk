@@ -8,6 +8,7 @@ var map_rect:=Rect2(1100,82,144,144)
 var player_pos:=Vector2.ZERO
 var player_yaw:=0.0
 var car_positions: Array[Vector2]=[]
+var ambient_patrol_positions: Array[Vector2]=[]
 var pedestrian_positions: Array[Vector2]=[]
 var target_visible:=false
 var pursuit_active:=false
@@ -92,6 +93,9 @@ func _draw() -> void:
 	draw_line(base-Vector2(0,3),base+Vector2(0,3),Color.WHITE,1.8,true)
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
+	for pos in ambient_patrol_positions:
+		draw_rect(Rect2(map_point(pos)-Vector2(2.6,2.6),Vector2(5.2,5.2)),Color("#72aeff"))
+		draw_rect(Rect2(map_point(pos)-Vector2(3.6,3.6),Vector2(7.2,7.2)),Color("#d5ebff"),false,1.0)
 	for pos in pedestrian_positions:
 		draw_circle(map_point(pos),1.25,Color("#8fdca7"))
 	if response_visible:

@@ -1,6 +1,5 @@
 # Checkpoint
-- v0.14.0 published and verified at 175dbc1cadb859f4b6b7451bcd086bafdcd27869.
-- v0.15.0 emergency services candidate 3f8def52912fc2f7850628f5c00cb1a0c7e6c07b; branch CI 49594011607 pending at v0.15.1 branch creation. Preserve its independent verification/publication.
-- v0.15.1 candidate (versionCode 23): seven calls, two-car incident with existing same-lane positions (9–17m separation), no vehicle teleportation, both participants cleared or released together, visible temporary roadworks scene, two-column report layout, participant count and second plate in journal. No new persistent save schema required. Require all v0.15.0 tests plus MULTI_INCIDENT_SMOKE_OK. Keep test package and certificate unchanged.
-- Do not merge v0.15.1 until v0.15.0 is independently verified and published; reconcile any predecessor fixes first. Actual device upgrade acceptance pending.
-- Remaining living city scope: independent ambient patrols, deeper driver and pedestrian behavior, full physical collision and roadwork dynamics; economy follows.
+- v0.15.0 published 980f4969f237d799a0f9c02f3e58a7b98b9fd559. v0.15.1 source merged b37aef3fdff18f64fba829fbf3b8dd0792214656; branch tests passed, main publication run 49598476262 in progress at this checkpoint.
+- v0.15.2 candidate (code 24): two independent ambient police units replacing civilian slots within existing traffic cap of 48, distinct circular routes and map markers; driver following/acceleration profiles; legal junction detour around incident lanes. Preserve civilian enforcement, dispatched response ownership, signal and collision checks. AMBIENT_PATROL_SMOKE_OK required with prior tests.
+- Do not merge/publish before predecessor publication and all checks. Reconcile any predecessor fixes. Test package and public test certificate unchanged. Device acceptance pending.
+- Next: complete Living City with pedestrian/traffic enhancements or stability corrections before v0.16.0 economy.
