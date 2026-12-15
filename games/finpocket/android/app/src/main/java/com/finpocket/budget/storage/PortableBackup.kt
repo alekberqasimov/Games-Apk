@@ -115,36 +115,45 @@ internal object LogicalBackup {
             return buffer.toByteArray()
         }finally{buffer.wipe()}
     }
-    fun inspect(payload:ByteArray):Summary{
+    data class Decoded(val rows:Map<String,List<List<Any?>>>){
+        fun summary()=Summary(rows.getValue("accounts").size,rows.getValue("entries").size,rows.getValue("budgets").size,rows.getValue("saving_goals").size,rows.getValue("scheduled_payments").size)
+    }
+    fun inspect(payload:ByteArray):Summary=decode(payload).summary()
+    fun decode(payload:ByteArray):Decoded{
         require(payload.size in 1..PortableBackup.MAX_PAYLOAD)
         val input=DataInputStream(ByteArrayInputStream(payload))
         val version=input.readInt()
         require(version==5||version==6)
         val layout=if(version==5)tables.map{if(it.name=="entries")it.copy(columns=it.columns.filterNot{c->c.name=="refundOf"})else it}else tables
-        val counts=mutableMapOf<String,Int>()
+        val result=linkedMapOf<String,List<List<Any?>>>()
         layout.forEach{table->
             val count=input.readInt()
             require(count in 0..table.maxRows)
-            counts[table.name]=count
+            val records=ArrayList<List<Any?>>(count)
+            val keyIndexes=table.keys.map{key->table.columns.indexOfFirst{it.name==key}}
+            val seen=mutableSetOf<List<Any?>>()
             repeat(count){
-                table.columns.forEach{column->
+                val row=table.columns.map{column->
                     when(input.readUnsignedByte()){
-                        0->require(column.nullable)
-                        1->if(column.integer){input.readLong()}else{
+                        0->{require(column.nullable);null}
+                        1->if(column.integer)input.readLong()else{
                             val size=input.readInt()
                             require(size in 0..65536 && size<=input.available())
                             val bytes=ByteArray(size)
                             try{
                                 input.readFully(bytes)
-                                Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes))
+                                Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
                             }finally{bytes.fill(0)}
                         }
                         else->error("Unsupported value tag")
                     }
                 }
+                require(seen.add(keyIndexes.map{row[it]}))
+                records.add(if(version==5&&table.name=="entries")row+listOf(null)else row)
             }
+            result[table.name]=records
         }
-        require(input.read()==-1 && counts.getValue("accounts")>0)
-        return Summary(counts.getValue("accounts"),counts.getValue("entries"),counts.getValue("budgets"),counts.getValue("saving_goals"),counts.getValue("scheduled_payments"))
+        require(input.read()==-1 && result.getValue("accounts").isNotEmpty())
+        return Decoded(result)
     }
 }

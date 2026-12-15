@@ -471,6 +471,44 @@ internal class EncryptedLedgerStore private constructor(
         }
         LogicalBackup.encode(rows)
     }
+    /** One encrypted SQLite transaction. Only default empty destination is allowed.
+     * Any failed FK/domain/readback check rolls back all inserted rows and default deletion. */
+    fun restorePortable(expected:CalendarSnapshot,payload:ByteArray):CalendarSnapshot=tx{
+        val current=readCalendar()
+        require(current==expected&&current.isEmptyRestoreDestination())
+        val decoded=LogicalBackup.decode(payload)
+        val sql=db.openHelper.writableDatabase
+        LogicalBackup.tables.asReversed().forEach{table->sql.execSQL("DELETE FROM ${table.name}")}
+        LogicalBackup.tables.forEach{table->
+            val columns=table.columns.joinToString(","){it.name}
+            val placeholders=table.columns.joinToString(","){"?"}
+            decoded.insertionRows(table).forEach{row->
+                sql.execSQL("INSERT INTO ${table.name} ($columns) VALUES ($placeholders)",row.toTypedArray())
+            }
+        }
+        sql.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
+        val restored=readCalendar()
+        validateRestored(restored)
+        // Roundtrip every table, including audit, not just the account/entry counts.
+        val roundtrip=portablePayload(restored)
+        try{
+            val actual=LogicalBackup.decode(roundtrip)
+            require(LogicalBackup.tables.all{table->
+                actual.rows.getValue(table.name).toSet()==decoded.rows.getValue(table.name).toSet()
+            })
+        }finally{roundtrip.fill(0)}
+        restored
+    }
+    fun csvExport(expected:CalendarSnapshot):ByteArray=tx{
+        val current=readCalendar();require(current==expected);JournalCsv.export(current.finance.journal)
+    }
+    fun importCsv(expected:CalendarSnapshot,bytes:ByteArray):CalendarSnapshot=tx{
+        var current=readCalendar();require(current==expected)
+        val plan=JournalCsv.preview(current,bytes)
+        require(plan.additions.isNotEmpty())
+        plan.additions.forEach{entry->current=executeCalendar(current,JournalCommand.PutEntry(entry,emptyMap()))}
+        current
+    }
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
     fun entries():List<Entry> = tx { db.dao().entries().map{it.domain()} }
     fun audit():List<StoredAudit> = tx { db.dao().audit() }
