@@ -78,14 +78,32 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, initialSection:Int=0, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(),scheduledEntryIds:Set<String> = emptySet(), update: (JournalCommand) -> Unit) {
+@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, initialSection:Int=0, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(),scheduledEntryIds:Set<String> = emptySet(), confirmedUpdate:((JournalCommand,(JournalWriteOutcome)->Unit)->Unit)?=null, update: (JournalCommand) -> Unit) {
     var section by remember(initialSection) { mutableIntStateOf(initialSection.coerceIn(0,4)) }
     var editor by remember { mutableStateOf(initialKind != null) }
     var draftKind by remember { mutableStateOf(initialKind ?: EntryKind.EXPENSE) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var error by remember { mutableStateOf(false) }
+    var writeMessage by remember { mutableStateOf<Int?>(null) }
+    var pending by remember { mutableStateOf(false) }
     fun change(command:JournalCommand,after:()->Unit={}) {
-        try { update(command); after(); error = false } catch (_: IllegalArgumentException) { error = true } catch (_: ArithmeticException) { error = true }
+        if(pending)return
+        error=false;writeMessage=null
+        try {
+            if(confirmedUpdate==null){update(command);after()}
+            else{
+                pending=true
+                confirmedUpdate(command){outcome->
+                    pending=false
+                    when(outcome){
+                        JournalWriteOutcome.COMMITTED->after()
+                        JournalWriteOutcome.UNCHANGED->writeMessage=R.string.fp_write_unchanged
+                        JournalWriteOutcome.CHANGED_RELOAD->{editor=false;writeMessage=R.string.fp_write_uncertain}
+                        JournalWriteOutcome.UNAVAILABLE->{editor=false;writeMessage=R.string.fp_write_unavailable}
+                    }
+                }
+            }
+        }catch(_:IllegalArgumentException){pending=false;error=true}catch(_:ArithmeticException){pending=false;error=true}
     }
     if(!BuildConfig.END_USER_UI) Text(stringResource(if(persistent) R.string.persistent_notice else R.string.demo_notice), color = MaterialTheme.colorScheme.error)
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -93,7 +111,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             FilterChip(selected = section == i, onClick = { section = i; editor = false; error = false }, label = { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) })
         }
     }
-    if (error) Text(stringResource(R.string.demo_invalid), color = MaterialTheme.colorScheme.error)
+    if (error && !editor) Text(stringResource(R.string.demo_invalid), color = MaterialTheme.colorScheme.error)
+    if(!editor)writeMessage?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("journal-write-message"))}
     when(section) {
         0 -> {
             var search by remember { mutableStateOf("") }
@@ -105,19 +124,21 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     confirmButton={TextButton(onClick={change(JournalCommand.DeleteEntry(target.id)){deleteTarget=null;if(editing?.id==target.id)editor=false}},modifier=Modifier.testTag("entry-delete-confirm")){Text(stringResource(R.string.demo_delete),color=MaterialTheme.colorScheme.error)}},
                     dismissButton={TextButton(onClick={deleteTarget=null}){Text(stringResource(R.string.demo_cancel))}})
             }
-            Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE; editor = true }, modifier = Modifier.fillMaxWidth().heightIn(min=50.dp).testTag("journal-add")) {
+            Button(onClick = { editing = null; draftKind=EntryKind.EXPENSE;error=false;writeMessage=null; editor = true }, modifier = Modifier.fillMaxWidth().heightIn(min=50.dp).testTag("journal-add")) {
                 Icon(painterResource(R.drawable.fp_action_add),contentDescription=null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.demo_add_entry))
             }
             if(editor) key(editing?.id ?: "new") {
-                Dialog(onDismissRequest={editor=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+                Dialog(onDismissRequest={if(!pending)editor=false},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!pending,dismissOnClickOutside=!pending)){
                     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                         Column(Modifier.fillMaxSize().padding(16.dp)){
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                 Text(stringResource(if(editing==null)R.string.demo_add_entry else R.string.demo_edit),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                                TextButton(onClick={editor=false}){Text(stringResource(R.string.demo_cancel))}
+                                TextButton(onClick={editor=false},enabled=!pending){Text(stringResource(R.string.demo_cancel))}
                             }
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                EntryEditor(book,editing,draftKind,reserveIds,onCancel={editor=false},onSave={ e, fields ->
+                                if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+                                writeMessage?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("entry-write-message"))}
+                                EntryEditor(book,editing,draftKind,reserveIds,saving=pending,onCancel={editor=false},onSave={ e, fields ->
                                     change(JournalCommand.PutEntry(e,fields.toMap())) { editor=false }
                                 })
                             }
@@ -152,7 +173,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                             if(entry.id in linkedEntryIds)Text(stringResource(R.string.goal_managed))
                             else if(entry.id in scheduledEntryIds)Text(stringResource(R.string.fp_cal_managed))
                             else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
-                                TextButton(onClick={editing=entry;editor=true},modifier=Modifier.testTag("edit-${entry.id}")){Icon(painterResource(R.drawable.fp_action_edit),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_edit))}
+                                TextButton(onClick={editing=entry;error=false;writeMessage=null;editor=true},modifier=Modifier.testTag("edit-${entry.id}")){Icon(painterResource(R.drawable.fp_action_edit),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_edit))}
                                 TextButton(onClick={deleteTarget=entry},modifier=Modifier.testTag("delete-${entry.id}")){Icon(painterResource(R.drawable.fp_action_delete),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_delete))}
                             }
                         }
@@ -277,7 +298,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable private fun EntryEditor(book: DemoBook, editing: Entry?, defaultKind: EntryKind,reserveIds:Set<String>, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
+@Composable private fun EntryEditor(book: DemoBook, editing: Entry?, defaultKind: EntryKind,reserveIds:Set<String>, saving:Boolean=false, onCancel:()->Unit, onSave:(Entry,Map<String,String>)->Unit) {
+    val draftId=remember { editing?.id?:UUID.randomUUID().toString() }
     var kind by remember { mutableStateOf(editing?.kind ?: defaultKind) }
     val ordinary=book.accounts.filter{it.id !in reserveIds}
     if(ordinary.isEmpty()){
@@ -340,12 +362,12 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         Row {
             Button(onClick={
                 try {
-                    val e=Entry(editing?.id?:UUID.randomUUID().toString(),kind,account,DemoBook.parseAmount(amount,currency),LocalDate.parse(date),if(kind==EntryKind.TRANSFER)null else category,if(kind==EntryKind.TRANSFER)dest else null)
+                    val e=Entry(draftId,kind,account,DemoBook.parseAmount(amount,currency),LocalDate.parse(date),if(kind==EntryKind.TRANSFER)null else category,if(kind==EntryKind.TRANSFER)dest else null)
                     onSave(e,inputs.filterKeys{id->activeFields.any{it.id==id}})
                     invalid=false
                 } catch (_: Exception) {invalid=true}
-            },modifier=Modifier.weight(1f).heightIn(min=52.dp).testTag("entry-save")){Text(stringResource(R.string.demo_save))}
-            TextButton(onClick=onCancel){Text(stringResource(R.string.demo_cancel))}
+            },enabled=!saving,modifier=Modifier.weight(1f).heightIn(min=52.dp).testTag("entry-save")){Text(stringResource(R.string.demo_save))}
+            TextButton(onClick=onCancel,enabled=!saving){Text(stringResource(R.string.demo_cancel))}
         }
     } }
 }

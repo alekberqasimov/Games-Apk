@@ -261,4 +261,9 @@
     <string name="fp_no_results">Uyğun əməliyyat yoxdur</string>
     <string name="fp_more_entries">Daha çox göstər (%1$d)</string>
     <string name="fp_no_wallet">Əvvəlcə istifadə oluna bilən cüzdan yaradın.</string>
+    <string name="fp_write_pending">Dəyişikliklər saxlanılır</string>
+    <string name="fp_write_wait">Məlumat bazası yoxlanılır. Əməliyyatı təkrar göndərməyin.</string>
+    <string name="fp_write_unchanged">Saxlama uğursuz oldu. Məlumat bazası dəyişməyib. Yoxlayıb yenidən cəhd edə bilərsiniz.</string>
+    <string name="fp_write_uncertain">Xətadan sonra məlumat bazası yenidən oxundu. Təkrar göndərməzdən əvvəl qeydləri yoxlayın.</string>
+    <string name="fp_write_unavailable">Məlumat bazası yoxlanıla bilmədi. Dəyişiklikdən əvvəl yenidən yükləyin.</string>
 </resources>

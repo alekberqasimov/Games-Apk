@@ -29,6 +29,7 @@ import java.util.Locale
 import com.finpocket.budget.domain.DemoBook
 import com.finpocket.budget.domain.EntryKind
 import com.finpocket.budget.domain.JournalCommand
+import com.finpocket.budget.domain.JournalWriteOutcome
 import com.finpocket.budget.domain.applyTo
 import com.finpocket.budget.domain.isPristine
 import com.finpocket.budget.domain.PlanningBook
@@ -91,6 +92,16 @@ class MainActivity : ComponentActivity() {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.applyPreview(command)
                 journalStart=null
+            }
+            fun applyConfirmedJournal(command:JournalCommand,complete:(JournalWriteOutcome)->Unit){
+                if(persistent) SyntheticJournalSession.submitJournalConfirmed(applicationContext,command){outcome->
+                    if(outcome==JournalWriteOutcome.COMMITTED)journalStart=null
+                    complete(outcome)
+                }else{
+                    preview=preview.applyPreview(command)
+                    journalStart=null
+                    complete(JournalWriteOutcome.COMMITTED)
+                }
             }
             fun applyPlan(command:PlanningCommand) {
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
@@ -195,7 +206,7 @@ class MainActivity : ComponentActivity() {
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                     OutlinedButton(onClick={calendarMode=0;tab=3},modifier=Modifier.fillMaxWidth().testTag("home-calendar")){Text(stringResource(R.string.fp_cal_calendar))}
                                 }
-                                1 -> key(entryRequest){DemoJournal(book,initialKind=journalStart,initialSection=journalSection,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,update=::applyCommand)}
+                                1 -> key(entryRequest){DemoJournal(book,initialKind=journalStart,initialSection=journalSection,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,confirmedUpdate=::applyConfirmedJournal,update=::applyCommand)}
                                 2 -> GoalPlanner(currentFinance,persistent,::applyPlan,::applyLinkedGoal)
                                 3 -> FinanceCalendarScreen(currentCalendar,calendarMode,{calendarMode=it},
                                     boundedFinanceDay(LocalDate.ofEpochDay(calendarEpoch)),{calendarEpoch=it.toEpochDay()},::applyCalendar)
@@ -219,6 +230,12 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                     }
+                }
+                if(persistent && SyntheticJournalSession.journalWriteInFlight){
+                    AlertDialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),
+                        title={Text(stringResource(R.string.fp_write_pending))},
+                        text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text(stringResource(R.string.fp_write_wait))}},
+                        confirmButton={})
                 }
             }
         }

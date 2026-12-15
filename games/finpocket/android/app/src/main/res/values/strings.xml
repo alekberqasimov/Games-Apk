@@ -261,4 +261,9 @@
     <string name="fp_no_results">No matching transactions</string>
     <string name="fp_more_entries">Show more (%1$d)</string>
     <string name="fp_no_wallet">Create an available wallet first.</string>
+    <string name="fp_write_pending">Saving changes</string>
+    <string name="fp_write_wait">Checking the database. Please do not submit again.</string>
+    <string name="fp_write_unchanged">Save failed. The database is unchanged. You can review and try again.</string>
+    <string name="fp_write_uncertain">The database was reloaded after an error. Check your records before submitting again.</string>
+    <string name="fp_write_unavailable">The database could not be verified. Reload before making changes.</string>
 </resources>

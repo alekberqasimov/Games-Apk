@@ -261,4 +261,9 @@
     <string name="fp_no_results">Операции не найдены</string>
     <string name="fp_more_entries">Показать ещё (%1$d)</string>
     <string name="fp_no_wallet">Сначала создайте доступный кошелёк.</string>
+    <string name="fp_write_pending">Сохранение изменений</string>
+    <string name="fp_write_wait">Проверяется база данных. Не отправляйте операцию повторно.</string>
+    <string name="fp_write_unchanged">Сохранение не удалось. База не изменилась. Проверьте и повторите попытку.</string>
+    <string name="fp_write_uncertain">После ошибки база перечитана. Проверьте записи перед повторной отправкой.</string>
+    <string name="fp_write_unavailable">Не удалось проверить базу. Перезагрузите её перед изменениями.</string>
 </resources>

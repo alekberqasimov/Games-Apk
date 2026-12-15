@@ -10,6 +10,8 @@ import com.finpocket.budget.domain.CalendarSnapshot
 import com.finpocket.budget.domain.CalendarCommand
 import com.finpocket.budget.domain.applyPreview
 import com.finpocket.budget.domain.JournalCommand
+import com.finpocket.budget.domain.JournalWriteOutcome
+import com.finpocket.budget.domain.failedJournalWrite
 import com.finpocket.budget.domain.PlanningCommand
 import com.finpocket.budget.domain.GoalWalletCommand
 import com.finpocket.budget.storage.EncryptedLedgerStore
@@ -31,6 +33,8 @@ internal object SyntheticJournalSession {
     }
     var state:State by mutableStateOf(State.Idle)
         private set
+    var journalWriteInFlight by mutableStateOf(false)
+        private set
     private val handler=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadExecutor()
 
@@ -41,12 +45,13 @@ internal object SyntheticJournalSession {
 
     fun load(context:Context) {
         assertUi(context)
-        if(state is State.Busy || state is State.Ready) return
+        if(journalWriteInFlight || state is State.Busy || state is State.Ready) return
         perform(context){it.loadCalendar()}
     }
 
     fun submit(context:Context,command:JournalCommand) {
         assertUi(context)
+        require(!journalWriteInFlight) { "Journal write pending" }
         require(!BuildConfig.END_USER_UI || command !is JournalCommand.LoadSample) { "Sample data disabled in end-user mode" }
         val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Journal is busy")
         before.applyPreview(command) // Validate without mutating UI state.
@@ -54,6 +59,7 @@ internal object SyntheticJournalSession {
     }
     fun submit(context:Context,command:PlanningCommand) {
         assertUi(context)
+        require(!journalWriteInFlight) { "Journal write pending" }
         val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Planner is busy")
         before.applyPreview(command)
         perform(context){it.executeCalendar(before,command)}
@@ -61,6 +67,7 @@ internal object SyntheticJournalSession {
 
     fun submit(context:Context,command:GoalWalletCommand) {
         assertUi(context)
+        require(!journalWriteInFlight) { "Journal write pending" }
         val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Planner is busy")
         before.applyPreview(command)
         perform(context){it.executeCalendar(before,command)}
@@ -68,17 +75,47 @@ internal object SyntheticJournalSession {
 
     fun submit(context:Context,command:CalendarCommand) {
         assertUi(context)
+        require(!journalWriteInFlight) { "Journal write pending" }
         val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Calendar is busy")
         val now=java.time.Instant.now()
         before.applyPreview(command,now)
         perform(context){it.executeCalendar(before,command,now)}
     }
 
+    /**
+     * Confirmed journal write. Preserve the last committed UI snapshot and its in-memory
+     * editor during the write. No optimistic success, background retry or plaintext draft.
+     * A failed/uncertain commit is followed by a read, never by replaying the command.
+     */
+    fun submitJournalConfirmed(context:Context,command:JournalCommand,onResult:(JournalWriteOutcome)->Unit) {
+        assertUi(context)
+        require(!journalWriteInFlight) { "Journal write pending" }
+        require(!BuildConfig.END_USER_UI || command !is JournalCommand.LoadSample)
+        val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Journal unavailable")
+        before.applyPreview(command)
+        val app=context.applicationContext
+        journalWriteInFlight=true
+        worker.execute {
+            val committed=try {
+                EncryptedLedgerStore.open(app).use{it.executeCalendar(before,command)}
+            }catch(_:Exception){null}catch(_:LinkageError){null}
+            val reloaded=committed ?: try {
+                EncryptedLedgerStore.open(app).use{it.loadCalendar()}
+            }catch(_:Exception){null}catch(_:LinkageError){null}
+            val outcome=if(committed!=null)JournalWriteOutcome.COMMITTED else failedJournalWrite(before,reloaded)
+            handler.post{
+                state=if(reloaded!=null)State.Ready(reloaded)else State.Failed
+                journalWriteInFlight=false
+                onResult(outcome)
+            }
+        }
+    }
+
     /** Only instrumentation uses this to discard the process-local snapshot; DB stays untouched. */
     internal fun forgetSnapshotForInstrumentation(context:Context) {
         assertUi(context)
         check(BuildConfig.DEBUG && !BuildConfig.END_USER_UI)
-        check(state !is State.Busy)
+        check(state !is State.Busy && !journalWriteInFlight)
         state=State.Idle
     }
 
