@@ -8,6 +8,7 @@ const WALK_PROFILES := [1.48,1.85,2.12]
 const WAIT_PROFILES := [1.25,1.0,0.82]
 var varied_behavior := false
 var priority_deferrals := 0
+var contact_id := -1
 var people: Array[Dictionary]=[]
 var bodies: Array[Node3D]=[]
 var active_nodes: Dictionary={}
@@ -61,7 +62,7 @@ func build(root: Node3D,roads,art) -> void:
 			var dir:=b-a
 			body.rotation.y=atan2(-dir.x,-dir.z)
 			bodies.append(body)
-			people.append({"id":people.size(),"junction":junction,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
+			people.append({"id":people.size(),"citizen_id":1000+people.size(),"junction":junction,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
 
 func junction_blocked(node_id: int) -> bool:
 	return active_nodes.has(node_id)
@@ -122,6 +123,9 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 		var a: Vector3=person["a"]
 		var b: Vector3=person["b"]
 		if not person["crossing"]:
+			# Voluntary contact only on the sidewalk; never hold a crossing.
+			if int(person["id"])==contact_id:
+				continue
 			if clock<float(person["ready"]) or junction_blocked(junction):
 				continue
 			if not roads.junction_available(junction) or roads.green(junction,0,clock):

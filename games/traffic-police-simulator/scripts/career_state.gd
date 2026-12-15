@@ -167,7 +167,13 @@ func specialty_available(index: int) -> bool:
 	return rank_index>=int(spec["rank"]) and reputation>=int(spec["rep"])
 
 func choose_specialty(index: int) -> bool:
-	if active or not specialty_available(index):
+	if active:
+		return false
+	return plan_specialty(index)
+
+# Planning changes only the next shift, never the current assignment or pay.
+func plan_specialty(index: int) -> bool:
+	if not specialty_available(index):
 		return false
 	specialty=index
 	return true

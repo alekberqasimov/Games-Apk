@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.0 candidate — Citizen Interaction & Career
+Voluntary sidewalk citizen contact, local identity documents and wanted lookup, evidence-gated outcomes, per-shift history and role exchange, next-shift specialty selection, four uniforms and differentiated shoulder insignia. Code 29; CI pending. Map expansion and personal economy deferred to next packages.
+
 ## 0.17.0 candidate
 Bounded manual steering/acceleration, animated patrol wheels, visual body lean, brake and reverse lamps, procedural motion/traffic/contact audio, bounded night beacon, dynamic FOV and speed-sensitive rain. Code 28, native/Android CI pending.
 

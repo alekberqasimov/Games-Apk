@@ -19,6 +19,17 @@ const RoadNetwork = preload("res://scripts/road_network.gd")
 const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const PoliceRecords = preload("res://scripts/police_records.gd")
+const CitizenContact = preload("res://scripts/citizen_contact.gd")
+var citizens:=CitizenContact.new()
+var citizen_target := -1
+var citizen_button: Button
+var citizen_docs_button: Button
+var citizen_db_button: Button
+var citizen_release_button: Button
+var citizen_warning_button: Button
+var citizen_detain_button: Button
+var citizen_log_button: Button
+var citizen_log_view := false
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
@@ -40,7 +51,12 @@ const StationInterior = preload("res://scripts/station_interior.gd")
 var station: StationInterior=StationInterior.new()
 var indoors := false
 var station_return := Vector3.ZERO
+const UNIFORM_NAMES := ["Повседневная","Дорожный жилет","Оперативная","Парадная"]
 var uniform_variant := 0
+var operational_uniform: Node3D
+var ceremonial_uniform: Node3D
+var medal_rack: Node3D
+var shown_medals := -1
 var duty_vest: Node3D
 var rank_marks: Array[Node3D]=[]
 var shown_rank := -1
@@ -278,6 +294,7 @@ func _ready() -> void:
 	build_hud()
 	if not test_mode and not preview_mode:
 		load_profile()
+		sync_citizen_roles()
 	apply_fleet()
 	apply_quality()
 	apply_climate()
@@ -1456,7 +1473,7 @@ func pick_target() -> void:
 func request_stop() -> void:
 	if indoors or not career.can_accept():
 		return
-	if stopped_car>=0 or pursuit.active() or dispatch.active():
+	if stopped_car>=0 or pursuit.active() or dispatch.active() or citizen_target>=0:
 		return
 	if selected<0:
 		selected=closest()
@@ -1622,6 +1639,10 @@ func toggle_charge(index: int) -> void:
 	refresh_tablet()
 
 func close_tablet() -> void:
+	citizens.cancel()
+	citizen_target=-1
+	population.contact_id=-1
+	citizen_log_view=false
 	garage_view=false
 	ranks_view=false
 	career_finance_view=false
@@ -1724,6 +1745,7 @@ func save_profile() -> void:
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
+	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("station","uniform",uniform_variant)
 	cfg.set_value("climate","state",climate.serialize())
 	cfg.set_value("career","cases",cases)
@@ -1752,7 +1774,10 @@ func load_profile() -> void:
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
-		uniform_variant=clampi(int(cfg.get_value("station","uniform",0)),0,1)
+		uniform_variant=clampi(int(cfg.get_value("station","uniform",0)),0,UNIFORM_NAMES.size()-1)
+		var citizen_data: Variant=cfg.get_value("citizens","state",{})
+		if citizen_data is Dictionary:
+			citizens.restore(citizen_data)
 		var climate_data: Variant=cfg.get_value("climate","state",{})
 		if climate_data is Dictionary:
 			climate.restore(climate_data)
@@ -1845,6 +1870,8 @@ func build_hud() -> void:
 	reset_button=button_at("Центр",Rect2(0,0,125,46),reset_view)
 	sprint_button=button_at("Бег",Rect2(0,0,136,66),func(): sprint_enabled=not sprint_enabled; update_hud())
 	target_button=button_at("Выбрать авто",Rect2(0,0,244,60),pick_target)
+	citizen_button=button_at("Гражданин",Rect2(0,0,214,46),open_citizen_contact)
+	terminal_style(citizen_button,"primary")
 	radar_button=button_at("Радар нарушений",Rect2(0,0,214,46),scan_radar)
 	terminal_style(radar_button,"primary")
 	stop_button=button_at("Остановить",Rect2(0,0,244,60),request_stop)
@@ -1922,6 +1949,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
 	place_control(district_label,Rect2(258,185,minf(360.0,w-700.0),36))
 	place_control(radar_button,Rect2(258,232,214,46))
+	place_control(citizen_button,Rect2(258,286,214,46))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
 	place_control(auto_button,Rect2(16,208,210,48))
@@ -2050,6 +2078,10 @@ func update_hud() -> void:
 	for person in population.bodies:
 		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
 	refresh_station_hud()
+	var person_index:=near_citizen()
+	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
+	citizen_button.disabled=person_index<0
+	citizen_button.text="Проверить гражданина" if person_index>=0 else "Гражданин: подойдите"
 	radar_button.visible=target_button.visible and not indoors and career.can_accept() and not pursuit.active() and not dispatch.active()
 	refresh_climate_hud()
 	district_label.visible=not indoors
@@ -2158,6 +2190,7 @@ func smoke_test() -> void:
 	checks+=garage_smoke()
 	checks+=career_expansion_smoke()
 	checks+=station_smoke()
+	checks+=citizen_contact_smoke()
 	checks+=climate_smoke()
 	checks+=realistic_motion_smoke()
 	checks+=priority_smoke()
@@ -2969,6 +3002,14 @@ func build_tablet() -> void:
 	protocol_page_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	career_start_button=tablet_button("Начать смену",start_career_shift)
 	career_ranks_button=tablet_button("Все звания",toggle_rank_list)
+	citizen_docs_button=tablet_button("Документы",func(): query_citizen("documents"))
+	citizen_db_button=tablet_button("База розыска",func(): query_citizen("database"))
+	citizen_log_button=tablet_button("История контактов",toggle_citizen_log)
+	citizen_release_button=tablet_button("Завершить контакт",func(): finish_citizen("release"))
+	citizen_warning_button=tablet_button("Предупреждение",func(): finish_citizen("warning"))
+	citizen_detain_button=tablet_button("Передать дежурному",func(): finish_citizen("detain"))
+	terminal_style(citizen_release_button,"primary")
+	terminal_style(citizen_detain_button,"danger")
 	career_finance_button=tablet_button("Финансы",toggle_finance_view)
 	career_awards_button=tablet_button("Награды",func(): toggle_career_extra("awards"))
 	career_specialty_button=tablet_button("Специализация",func(): toggle_career_extra("specialty"))
@@ -3033,7 +3074,16 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_detain,Rect2(x+18,y+h-68,cw,49))
 	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
-	if history_open and garage_view:
+	if history_open and citizen_target>=0:
+		var citizen_top: Array[Button]=[citizen_docs_button,citizen_db_button,citizen_log_button]
+		for i in range(citizen_top.size()):
+			place_control(citizen_top[i],Rect2(x+18+float(i)*(cw+12),y+54,cw,48))
+		var citizen_bottom: Array[Button]=[citizen_release_button,citizen_warning_button,citizen_detain_button,tablet_close]
+		for i in range(citizen_bottom.size()):
+			place_control(citizen_bottom[i],Rect2(x+18+float(i)*(tw+8),y+h-68,tw,49))
+		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
+		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
+	elif history_open and garage_view:
 		place_control(tablet_result,Rect2(x+20,y+238,w-40,h-390))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and career_view:
@@ -3193,7 +3243,7 @@ func vehicle_history(c: Dictionary) -> String:
 
 
 func protocol_view_active() -> bool:
-	return history_open and not garage_view and not career_view and not dispatch_history_view
+	return history_open and citizen_target<0 and not garage_view and not career_view and not dispatch_history_view
 
 func protocol_action_name(action: String) -> String:
 	return {"fine":"Штраф","release":"Отпущен","warning":"Предупреждение","detain":"Задержан","tow":"Эвакуирован"}.get(action,"Протокол")
@@ -3299,6 +3349,9 @@ func refresh_tablet() -> void:
 		return
 	layout_tablet(get_viewport().get_visible_rect().size)
 	tablet_close.visible=true
+	if citizen_target>=0:
+		refresh_citizen_contact()
+		return
 	if history_open:
 		if garage_view:
 			refresh_garage()
@@ -3341,6 +3394,8 @@ func refresh_tablet() -> void:
 		query.disabled=not can_examine()
 		query.text="Обновить запрос" if checked_groups.has(4) else "Проверить по базе"
 		tablet_result.text=PoliceRecords.result_text(c) if checked_groups.has(4) else "Введите запрос по выбранному номеру %s.\nЛокальная вымышленная база, без реальных персональных данных."%c["plate"]
+		if checked_groups.has(4):
+			tablet_result.text+="\nКонтакты гражданина: "+citizens.last_record(int(c.get("citizen_id",c["id"])))
 	elif tablet_tab==2:
 		catalog_page=clampi(catalog_page,0,catalog_pages()-1)
 		catalog_prev.visible=true
@@ -4182,7 +4237,7 @@ func police_operations_smoke() -> int:
 	return 13
 
 func no_open_cases() -> bool:
-	return stopped_car<0 and not pursuit.active() and not dispatch.active()
+	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active()
 
 func settle_career_if_ready() -> bool:
 	var row:=career.settle(no_open_cases())
@@ -4220,6 +4275,8 @@ func show_career() -> void:
 func start_career_shift() -> void:
 	if not no_open_cases() or not career.start_shift():
 		return
+	if not test_mode and not preview_mode:
+		sync_citizen_roles()
 	next_dispatch_at=clock+38.0
 	notice="Смена %d начата. Удачного патрулирования."%career.shift_number
 	if not test_mode and not preview_mode:
@@ -4257,7 +4314,7 @@ func refresh_career() -> void:
 		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
 		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
 		"Задание смены: "+career.objective_text(),
-		"Направление: %s · Надбавка %d · Премии за награды %d AZN"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],career.shift_allowance,career.award_value(career.pending_awards())]
+		"Направление: %s → %s · Надбавка %d AZN"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"],career.shift_allowance]
 	]
 	if not career.statements.is_empty():
 		var last: Dictionary=career.statements.back()
@@ -4635,6 +4692,199 @@ func career_expansion_smoke() -> int:
 	print("CAREER_EXPANSION_SMOKE_OK medals=6 specialties=4 vehicles=6 upgrades=4 once_only=true legacy=true")
 	return 40
 
+# On alternating shifts, a bounded set of initial drivers and pedestrians
+# exchange their person IDs, not their vehicles or physical positions.
+# The identity is stable; vehicle offenses remain attached to the vehicle.
+func sync_citizen_roles() -> void:
+	var swap_roles:=posmod(career.shift_number,2)==0
+	for person in population.people:
+		person["citizen_id"]=1000+int(person["id"])
+	for c in cars:
+		if c.has("service_role") or is_ambient_patrol(c) or int(c.get("generation",0))!=0:
+			continue
+		var id:=int(c["id"])
+		if id<0 or id>=population.people.size():
+			continue
+		var key:=1000+id if swap_roles else id
+		if swap_roles:
+			population.people[id]["citizen_id"]=id
+		if int(c.get("citizen_id",id))==key:
+			continue
+		var profile:=PoliceRecords.citizen_profile(key)
+		c["citizen_id"]=key
+		c["wanted"]=profile["wanted"]
+		c["suspended"]=profile["suspended"]
+		c["refuses_stop"]=bool(c.get("stolen",false)) or bool(profile["wanted"])
+		c["refused_once"]=false
+
+func near_citizen() -> int:
+	if driving or indoors or not career.can_accept() or not no_open_cases() or history_open or tablet_open:
+		return -1
+	var best: int=-1
+	var dist:=4.6
+	for person in population.people:
+		if bool(person["crossing"]) or citizens.already_checked(int(person["citizen_id"]),career.shift_number):
+			continue
+		var body:=person["body"] as Node3D
+		var d:=officer.position.distance_to(body.position)
+		if d<dist:
+			dist=d
+			best=int(person["id"])
+	return best
+
+func open_citizen_contact() -> void:
+	var index:=near_citizen()
+	if index<0:
+		return
+	var person: Dictionary=population.people[index]
+	if not citizens.begin(int(person["citizen_id"]),career.shift_number):
+		return
+	citizen_target=index
+	population.contact_id=index
+	citizen_log_view=false
+	selected=-1
+	history_open=true
+	tablet_open=false
+	garage_view=false
+	career_view=false
+	dispatch_history_view=false
+	clear_touches()
+	update_hud()
+
+func query_citizen(kind: String) -> void:
+	if citizen_target<0:
+		return
+	if citizens.query(kind):
+		citizen_log_view=false
+		refresh_tablet()
+
+func toggle_citizen_log() -> void:
+	if citizen_target>=0 and citizens.documents:
+		citizen_log_view=not citizen_log_view
+		refresh_tablet()
+
+func refresh_citizen_contact() -> void:
+	tablet_title.text="ГРАЖДАНИН · ДОБРОВОЛЬНЫЙ КОНТАКТ"
+	var person:=citizens.info()
+	var declined:=bool(person["declines"])
+	citizen_docs_button.visible=true
+	citizen_db_button.visible=true
+	citizen_log_button.visible=true
+	citizen_docs_button.disabled=declined
+	citizen_db_button.disabled=declined or not citizens.documents
+	citizen_log_button.disabled=not citizens.database
+	citizen_docs_button.text="Документы ✓" if citizens.documents else "Документы"
+	citizen_db_button.text="База ✓" if citizens.database else "База розыска"
+	citizen_log_button.text="Карточка" if citizen_log_view else "История контактов"
+	citizen_release_button.visible=true
+	citizen_warning_button.visible=true
+	citizen_detain_button.visible=true
+	citizen_release_button.disabled=not citizens.can_finish("release")
+	citizen_warning_button.disabled=not citizens.can_finish("warning")
+	citizen_detain_button.disabled=not citizens.can_finish("detain")
+	var lines: Array[String]=["Удостоверение личности · локальная вымышленная база"]
+	if declined:
+		lines.append("Гражданин отказался от добровольного общения. Завершите контакт.")
+	elif not citizens.documents:
+		lines.append("Гражданин согласен предъявить документы. Нажмите «Документы».")
+	elif citizen_log_view:
+		lines.append("%s · %s"%[person["name"],person["number"]])
+		lines.append("Последняя запись: "+citizens.last_record(citizens.key))
+		lines.append("Справочная задолженность: %d AZN"%person["debt"])
+	else:
+		lines.append("%s · %s · %d лет"%[person["name"],person["number"],person["age"]])
+		lines.append("Адрес: "+String(person["address"]))
+		lines.append("Документ: "+("действителен" if bool(person["valid"]) else "требует обновления"))
+		if citizens.database:
+			lines.append("Розыск: "+("активен" if bool(person["wanted"]) else "нет"))
+			lines.append("Задолженность: %d AZN · справочно, не основание для задержания"%person["debt"])
+			lines.append("Вынесите решение по результатам запроса.")
+		else:
+			lines.append("Розыск: запрос ещё не выполнен.")
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text="Нет штрафов за сам контакт. Передача только при подтверждённом розыске."
+
+func finish_citizen(action: String) -> void:
+	if citizen_target<0:
+		return
+	var row:=citizens.finish(action,career.shift_number)
+	if row.is_empty():
+		return
+	if not bool(row["declined"]):
+		var correct:=bool(row["correct"])
+		var xp:=12 if action=="detain" else (5 if action=="warning" else 4)
+		career.register_event("case_correct" if correct else "case_wrong",xp if correct else 0)
+		score+=xp if correct else -10
+	notice=String(row["result"])
+	if action=="detain":
+		notice+=" (в журнале; без физической перевозки)."
+	close_tablet()
+	if not test_mode and not preview_mode:
+		save_profile()
+
+func citizen_contact_smoke() -> int:
+	var probe:=CitizenContact.new()
+	var id:=7
+	assert(PoliceRecords.profile(id)["citizen_id"]==id)
+	assert(PoliceRecords.citizen_profile(id)["wanted"])
+	assert(probe.begin(id,1) and not probe.can_finish("detain"))
+	assert(not probe.query("database") and probe.query("documents") and probe.query("database"))
+	assert(probe.can_finish("detain") and not probe.can_finish("warning"))
+	var row:=probe.finish("detain",1)
+	assert(row["correct"] and probe.key==-1 and not probe.begin(id,1))
+	var restored:=CitizenContact.new()
+	restored.restore(probe.serialize())
+	assert(restored.already_checked(id,1) and not restored.last_record(id).is_empty())
+	assert(restored.begin(4,1) and restored.query("documents") and restored.query("database"))
+	assert(restored.can_finish("warning") and not restored.can_finish("detain"))
+	assert(restored.finish("warning",1)["correct"])
+	assert(restored.begin(6,1) and not restored.query("documents") and restored.can_finish("release"))
+	assert(restored.finish("release",1)["declined"])
+	assert(restored.begin(19,1) and restored.query("documents") and restored.query("database"))
+	assert(not restored.finish("release",1)["correct"])
+	var career_probe:=CareerState.new()
+	career_probe.xp=1800
+	career_probe.reputation=90
+	career_probe.promote()
+	assert(career_probe.plan_specialty(3) and career_probe.shift_specialty==0 and career_probe.shift_allowance==0)
+	career_probe.tick(CareerState.SHIFT_SECONDS)
+	assert(not career_probe.settle(true).is_empty() and career_probe.start_shift() and career_probe.shift_specialty==3 and career_probe.shift_allowance==45)
+	# Real tablet integration without mutating existing smoke fixture career.
+	var old_career:=career
+	var old_officer:=officer.position
+	var old_uniform:=uniform_variant
+	career=CareerState.new()
+	var chosen: int=-1
+	for person in population.people:
+		if not bool(person["crossing"]):
+			chosen=int(person["id"])
+			break
+	assert(chosen>=0)
+	var body:=population.people[chosen]["body"] as Node3D
+	officer.position=body.position
+	open_citizen_contact()
+	assert(citizen_target==chosen and population.contact_id==chosen and history_open and not no_open_cases())
+	assert(citizen_docs_button.visible and citizen_detain_button.visible and citizen_detain_button.disabled)
+	for viewport_size in [Vector2(1280,720),Vector2(1664,720),Vector2(1920,720)]:
+		layout_tablet(viewport_size)
+		var buttons: Array[Button]=[citizen_release_button,citizen_warning_button,citizen_detain_button,tablet_close]
+		for a in range(buttons.size()):
+			for b in range(a):
+				assert(not buttons[a].get_global_rect().intersects(buttons[b].get_global_rect()))
+	close_tablet()
+	assert(citizen_target==-1 and population.contact_id==-1 and citizens.key==-1)
+	for k in range(UNIFORM_NAMES.size()):
+		uniform_variant=k
+		refresh_uniform()
+		assert(duty_vest.visible==(k==1) and operational_uniform.visible==(k==2) and ceremonial_uniform.visible==(k==3))
+	career=old_career
+	officer.position=old_officer
+	uniform_variant=old_uniform
+	refresh_uniform()
+	update_hud()
+	print("CITIZEN_CONTACT_SMOKE_OK consent=true database=true evidence_gate=true once_per_shift=true queue_specialty=true uniforms=4")
+	return 36
+
 func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
@@ -4727,7 +4977,7 @@ func toggle_career_extra(view: String) -> void:
 	refresh_tablet()
 
 func select_specialty(index: int) -> void:
-	if not career_view or career_extra_view!="specialty" or not no_open_cases() or not career.choose_specialty(index):
+	if not career_view or career_extra_view!="specialty" or not no_open_cases() or not career.plan_specialty(index):
 		return
 	if not test_mode and not preview_mode:
 		save_profile()
@@ -4748,15 +4998,17 @@ func refresh_awards_view() -> void:
 
 func refresh_specialty_view() -> void:
 	tablet_title.text="НАПРАВЛЕНИЯ СЛУЖБЫ"
-	var lines: Array[String]=["Выберите направление между сменами. Надбавка фиксируется при начале смены."]
+	var lines: Array[String]=["Выбор действует со следующей смены. Текущие задания и надбавка не меняются."]
 	for i in range(specialty_buttons.size()):
 		var spec: Dictionary=CareerState.SPECIALTIES[i]
 		var b:=specialty_buttons[i]
 		b.visible=true
-		b.disabled=career.active or not career.specialty_available(i) or i==career.specialty
+		b.disabled=not career.specialty_available(i) or i==career.specialty
 		b.text=String(spec["name"])+(" ✓" if i==career.specialty else "")
 		terminal_style(b,"selected" if i==career.specialty else "default")
-		lines.append("%s · звание %d · репутация %d · надбавка +%d AZN"%[spec["name"],int(spec["rank"])+1,spec["rep"],spec["allowance"]])
+		var required: Dictionary=CareerState.RANKS[int(spec["rank"])]
+		var missing: String="Доступно" if career.specialty_available(i) else ("Нужно: %s, %d XP, реп. %d"%[required["name"],required["xp"],spec["rep"]])
+		lines.append("%s · %s · +%d AZN"%[spec["name"],missing,spec["allowance"]])
 	lines.append("Специализированные задания: проверки, вызовы или успешное преследование.")
 	lines.append("При снижении репутации ниже порога следующая смена начинается в общем патруле.")
 	tablet_result.text="\n".join(lines)
@@ -4862,6 +5114,25 @@ func build_uniform_details() -> void:
 	for z in [-0.20,0.20]:
 		art.cube(duty_vest,Vector3(0,1.02,z),Vector3(0.47,0.065,0.035),silver)
 		duty_vest.visible=false
+	operational_uniform=Node3D.new()
+	officer.add_child(operational_uniform)
+	var armor:=art.material(Color("#172b3a"),0.93)
+	var pocket:=art.material(Color("#384954"),0.9)
+	art.cube(operational_uniform,Vector3(0,1.15,0.18),Vector3(0.45,0.48,0.095),armor)
+	art.cube(operational_uniform,Vector3(0,1.15,-0.18),Vector3(0.45,0.48,0.095),armor)
+	for side in [-1,1]:
+		art.cube(operational_uniform,Vector3(side*0.13,1.04,-0.25),Vector3(0.19,0.17,0.055),pocket)
+	ceremonial_uniform=Node3D.new()
+	officer.add_child(ceremonial_uniform)
+	var gold:=art.material(Color("#d7b55d"),0.54,0.2)
+	art.cube(ceremonial_uniform,Vector3(0,1.15,-0.18),Vector3(0.44,0.49,0.065),art.material(Color("#17283a"),0.92))
+	art.cube(ceremonial_uniform,Vector3(0,1.18,-0.225),Vector3(0.035,0.44,0.018),gold)
+	for side in [-1,1]:
+		art.cube(ceremonial_uniform,Vector3(side*0.17,1.34,-0.23),Vector3(0.10,0.038,0.018),gold)
+	medal_rack=Node3D.new()
+	ceremonial_uniform.add_child(medal_rack)
+	operational_uniform.visible=false
+	ceremonial_uniform.visible=false
 	for arm in arms:
 		var marks:=Node3D.new()
 		arm.add_child(marks)
@@ -4870,18 +5141,43 @@ func build_uniform_details() -> void:
 
 func refresh_uniform() -> void:
 	duty_vest.visible=uniform_variant==1
+	operational_uniform.visible=uniform_variant==2
+	ceremonial_uniform.visible=uniform_variant==3
+	if shown_medals!=career.earned_awards.size():
+		shown_medals=career.earned_awards.size()
+		for child in medal_rack.get_children():
+			medal_rack.remove_child(child)
+			child.queue_free()
+		for k in range(mini(6,shown_medals)):
+			var at:=Vector3(-0.15+float(k%3)*0.054,1.27-float(k/3)*0.09,-0.23)
+			var ribbon:=art.material([Color("#427bad"),Color("#c57a42"),Color("#569d7a")][k%3],0.8)
+			art.cube(medal_rack,at,Vector3(0.041,0.036,0.018),ribbon)
+			art.oval(medal_rack,at+Vector3(0,-0.039,0),Vector3(0.037,0.040,0.018),art.material(Color("#d7b55d"),0.52,0.32))
 	if shown_rank==career.rank_index:
 		return
 	shown_rank=career.rank_index
-	for root in rank_marks:
-		for child in root.get_children():
-			root.remove_child(child)
+	for board in rank_marks:
+		for child in board.get_children():
+			board.remove_child(child)
 			child.queue_free()
-		art.cube(root,Vector3(0,0,0),Vector3(0.15,0.045,0.21),art.material(Color("#22364b"),0.86))
-		if shown_rank>0:
-			var metal:=art.material(Color("#a8bfcb") if shown_rank<6 else (Color("#e1bf68") if shown_rank<12 else Color("#f0da95")),0.45,0.35)
-			for i in range(posmod(shown_rank-1,5)+1):
-				art.cube(root,Vector3(0,0.034,-0.075+float(i)*0.036),Vector3(0.12,0.022,0.015),metal)
+		art.cube(board,Vector3(0,0,0),Vector3(0.15,0.045,0.21),art.material(Color("#22364b"),0.86))
+		if shown_rank==0:
+			continue
+		var metal:=art.material(Color("#a8bfcb") if shown_rank<6 else (Color("#e1bf68") if shown_rank<11 else Color("#f0da95")),0.45,0.35)
+		var count:=shown_rank if shown_rank<6 else (shown_rank-5 if shown_rank<11 else shown_rank-10)
+		for k in range(count):
+			var at:=Vector3(0,0.035,-0.074+float(k)*0.036)
+			if shown_rank<6:
+				art.cube(board,at,Vector3(0.12,0.022,0.015),metal)
+			else:
+				var size_value:=0.055 if shown_rank<11 else 0.080
+				var cross_a:=art.cube(board,at,Vector3(size_value,0.020,0.016),metal)
+				cross_a.rotation.y=PI*0.25
+				var cross_b:=art.cube(board,at,Vector3(size_value,0.020,0.016),metal)
+				cross_b.rotation.y=-PI*0.25
+		if shown_rank>=11:
+			for side in [-1,1]:
+				art.cube(board,Vector3(side*0.066,0.030,0),Vector3(0.012,0.016,0.19),metal)
 
 func toggle_station() -> void:
 	if tablet_open or history_open or driving or not no_open_cases():
@@ -4922,9 +5218,9 @@ func station_interact() -> void:
 			dispatch_history_view=true
 			refresh_tablet()
 		2:
-			uniform_variant=1-uniform_variant
+			uniform_variant=posmod(uniform_variant+1,UNIFORM_NAMES.size())
 			refresh_uniform()
-			notice="Светоотражающий жилет надет." if uniform_variant==1 else "Стандартная форма."
+			notice="Форма: "+String(UNIFORM_NAMES[uniform_variant])
 			if not test_mode and not preview_mode:
 				save_profile()
 			update_hud()

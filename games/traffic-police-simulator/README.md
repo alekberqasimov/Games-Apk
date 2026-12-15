@@ -49,3 +49,7 @@ Six permanent service medals with one-time premiums paid on shift settlement; se
 
 ## v0.17.0 Realistic Experience candidate
 Player-only animated wheel rigs and visual chassis lean, bounded manual cornering and acceleration, brake/reverse lighting, original procedural audio, quality-gated night beacon and speed-sensitive camera/rain. NPC geometry batching and collision guards preserved. CI and device acceptance pending.
+
+
+## v0.18.0 Citizen Interaction & Career candidate
+Voluntary sidewalk contact with fictional identity records, separate document/wanted queries, evidence-gated dispositions, persistent citizen contact history, bounded role exchange at shift boundaries, next-shift specialty queue, four uniform presets and fictional rank insignia. No physical detention transport or real-world police data. Native/Android CI and phone acceptance pending.
