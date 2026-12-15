@@ -1,32 +1,33 @@
-# Play readiness register v0.1 — BLOCKED
-2026-12-15. This is an evidence checklist, not a submitted declaration. No Play Console access/account type established. Current source baseline 3347e05b85cb9ee047aa3d4e298677120505ccd6 / 0.3.2-rc1-devtest. Only historic debug CI acceptance documented, no production package verified.
+# Play readiness register v0.2 — BLOCKED
+2026-12-15. QA-K parallel release review; inspected source 9aeab135cac21bce58156be8b26b15eb699e88ea, 0.3.16-rc1/code24. No Console access or declaration submission. Exact QA-J release run 49526905973 and quick run 49526905984 in progress at inspection. Prior QA-H release 49513602346 failed Android tests (32/35 passed); static compile/lint/unsigned artifact inspection passed. Do not transfer prior evidence to exact QA-J.
 
 | Gate | Current state | Required evidence |
 |---|---|---|
-| API target | Configured API36 in runtime source | Exact signed AAB manifest and current Console check |
-| 16KB support | Debug static alignment only | Actual 16KB runtime on native dependency, bundle validation |
+| API target | Source compile/target36, min26 | Exact signed AAB manifest and current Console check |
+| 16KB support | Earlier static ELF/ZIP alignment passed; actual 16KB runtime unverified | Exact candidate static and runtime evidence |
 | Account verification and track access | UNKNOWN | Owner redacted Console evidence |
 | Production signing | NOT RUN | Upload cert, Play signing cert(s), protected signer, AAB verification |
+| Private UAT | BLOCKED: Games-Apk is public; workflow requires private repository | Owner-approved separate restricted distribution route, exact release branch CI and persistent UAT key |
 | FP-SEC-002 | OPEN | Exact warning classification and resolution; no bypass |
 | Privacy policy/controller/contact | DRAFT/OPEN | Accurate accessible page, in-app notice, owner/legal review |
-| Data Safety | NOT SUBMITTED | Final data flow/SDK inventory, applicable track declarations |
-| Financial Features | NOT SUBMITTED | Actual features reviewed; no false payment/banking claim |
-| Ads/audience/content rating/app access | NOT SUBMITTED | Actual settings, questionnaire and review |
+| Data Safety / Financial Features | NOT SUBMITTED | Exact data flows, SDK inventory and applicable Console declarations |
+| Ads/audience/content rating/app access | NOT SUBMITTED | Actual scope, questionnaire and review |
 | Rights and licenses | OPEN | SBOM, assets/license review, naming/rights verification |
 | Internal/closed testing | NOT RUN | Signed Play install, eligible testers and real feedback |
-| Production access | UNKNOWN | Console decision (where required) |
+| Production access | UNKNOWN | Console decision where required |
 | Pre-launch / independent review | NOT RUN | Exact build reports, fix/retest evidence |
 | Localized listing | NOT APPROVED | Actual build screenshots/copy, AZ/RU/EN |
-| Owner approval | NOT RUN | Signed scope, release evidence and accepted residual risks |
+| Owner approval | NOT RUN | Approved scope, release evidence and accepted residual risks |
 
-## Data inventory to reconcile
-| Data | Intended location/use | Disclosure evidence |
+## Candidate data inventory (source inspection, not runtime attestation)
+| Data | Current source | Required evidence |
 |---|---|---|
-| Ledger, accounts, labels, amounts, budgets/goals, audit | Encrypted device storage; no app-initiated transfer in core | Inspect exact manifest, traffic and files |
-| Capture notification data | Proposed bounded local transient parse and encrypted minimized candidates | P3 not implemented; no raw retention; assess actual access and any transmission |
-| PIN/device keys | Proposed device-local auth, existing DB key envelope | P4 evidence; no portable secrets |
-| Backup/CSV/receipts | Explicit user-selected provider may be local or cloud; backup encrypted, CSV plaintext warning | Test actual paths and privacy disclosures, evaluate Data Safety definitions for user-directed transfers |
-| Ads/SDK identifiers and diagnostics | Optional unapproved P5 scope | If enabled inventory actual SDK collection/purpose/sharing/consent; no claim of zero SDK data |
-| Billing entitlement | Optional unapproved scope | If approved, verification/backend/privacy inventory; no billing tokens in ledger |
-| Support correspondence | Owner-selected support channel, outside core | Minimized redacted inputs, retention/access policy pending |
-Data Safety collection generally concerns transmission off device; local processing still requires truthful privacy disclosure. Do not simply mark no collection from offline-first claim. Reconcile active artifacts and applicable tracks. No app account in MVP; account-deletion rules evaluated if accounts introduced, separate from local data reset. Store policy changes rechecked at release.
+| Ledger, wallets, fields, plans/goals, audit | Persistent encrypted Room/SQLCipher in release/UAT | Exact merged manifest, network and file tests |
+| Payment notifications | No listener declared; structured manual text review only | Verify absent special access and transmission |
+| Device authentication | Optional system credential/biometric UI gate; no app PIN; not key-bound | Lifecycle, key invalidation and recovery review |
+| Backup and CSV | Explicit system picker, encrypted portable backup; plaintext CSV with confirmation; restore into pristine destination only | Provider behavior, recovery and privacy tests |
+| Local reminders | Optional generic daily reminder, local time, no DB access in receiver | API33+ permission denial/revoke, reboot and time-zone tests |
+| Advertising/billing | No AdMob/UMP/billing dependency in inspected app Gradle file | Exact dependency/merged manifest/network verification; future scope not approved |
+| Support | Owner-selected support channel outside core | Contact, retention/access policy pending |
+
+No INTERNET, SMS, contacts, location, broad storage or notification listener in the inspected main manifest. Main manifest is not the merged APK manifest. Data Safety collection generally concerns transmission off device; user-directed provider transfers and all active SDKs/tracks require assessment. No account creation in candidate; local data reset is separate from account deletion. No claim of zero collection or policy approval before exact evidence and owner review. Recheck official Play requirements before submission.
