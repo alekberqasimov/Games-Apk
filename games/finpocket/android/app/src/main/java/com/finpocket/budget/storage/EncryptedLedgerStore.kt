@@ -223,6 +223,10 @@ internal class EncryptedLedgerStore private constructor(
             is JournalCommand.DeleteField -> check(dao.deleteField(command.id)==1)
             is JournalCommand.PutEntry -> put(command.entry,command.values)
             is JournalCommand.DeleteEntry -> delete(command.id)
+            is JournalCommand.CorrectFromAudit -> {
+                val (entry,fields)=current.correctionInput(command.index,command.id)
+                put(entry,fields)
+            }
             is JournalCommand.LoadSample -> next.entries.forEach{put(it,emptyMap())}
         }
         val actual=readJournal()

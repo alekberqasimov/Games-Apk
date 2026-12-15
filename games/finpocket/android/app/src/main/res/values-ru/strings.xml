@@ -303,4 +303,6 @@
     <string name="fp_filter_invalid">Начальная дата не может быть позже конечной.</string>
     <string name="fp_filter_count">Найдено операций: %1$d</string>
     <string name="fp_filter_totals">Доход %1$s · Расход %2$s · Итог %3$s</string>
+    <string name="fp_audit_correct">Восстановить предыдущую версию</string>
+    <string name="fp_audit_correct_notice">Восстановить прежние значения? Балансы и отчёты изменятся. История сохраняется, добавляется новая запись аудита.</string>
 </resources>

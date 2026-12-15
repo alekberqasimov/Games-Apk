@@ -86,8 +86,9 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     var error by remember { mutableStateOf(false) }
     var writeMessage by remember { mutableStateOf<Int?>(null) }
     var pending by remember { mutableStateOf(false) }
+    var reviewRequired by remember { mutableStateOf(false) }
     fun change(command:JournalCommand,after:()->Unit={}) {
-        if(pending)return
+        if(pending||reviewRequired)return
         error=false;writeMessage=null
         try {
             if(confirmedUpdate==null){update(command);after()}
@@ -98,8 +99,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     when(outcome){
                         JournalWriteOutcome.COMMITTED->after()
                         JournalWriteOutcome.UNCHANGED->writeMessage=R.string.fp_write_unchanged
-                        JournalWriteOutcome.CHANGED_RELOAD->{editor=false;writeMessage=R.string.fp_write_uncertain}
-                        JournalWriteOutcome.UNAVAILABLE->{editor=false;writeMessage=R.string.fp_write_unavailable}
+                        JournalWriteOutcome.CHANGED_RELOAD->{reviewRequired=true;editor=false;writeMessage=R.string.fp_write_uncertain}
+                        JournalWriteOutcome.UNAVAILABLE->{reviewRequired=true;editor=false;writeMessage=R.string.fp_write_unavailable}
                     }
                 }
             }
@@ -326,13 +327,30 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
         4 -> {
             if(book.audit.isEmpty()) Text(stringResource(R.string.audit_empty))
-            book.audit.asReversed().forEach { event ->
+            var correctionIndex by remember { mutableStateOf<Int?>(null) }
+            correctionIndex?.let{index->
+                val event=book.audit.getOrNull(index)
+                if(event!=null)AlertDialog(onDismissRequest={if(!pending)correctionIndex=null},title={Text(stringResource(R.string.fp_audit_correct))},
+                    text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text(stringResource(R.string.fp_audit_correct_notice))
+                        event.before?.let{Text(stringResource(R.string.audit_before,money(it.amount)))}
+                        if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+                        writeMessage?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                    }},
+                    confirmButton={Button(onClick={change(JournalCommand.CorrectFromAudit(index,event.entryId)){correctionIndex=null}},enabled=!pending&&!reviewRequired,modifier=Modifier.testTag("audit-correct-confirm")){Text(stringResource(R.string.demo_save))}},
+                    dismissButton={TextButton(onClick={correctionIndex=null},enabled=!pending){Text(stringResource(R.string.demo_cancel))}})
+            }
+            val latest=book.audit.withIndex().associate{it.value.entryId to it.index}
+            book.audit.indices.reversed().forEach { index ->
+                val event=book.audit[index]
+                val canCorrect=latest[event.entryId]==index && event.action!=AuditAction.CREATE && event.entryId !in linkedEntryIds && event.entryId !in scheduledEntryIds && !event.entryId.startsWith("scheduled:")
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(auditLabel(event.action),style=MaterialTheme.typography.titleMedium)
                     Text(event.at.toString(),style=MaterialTheme.typography.bodySmall)
                     event.before?.let { Text(stringResource(R.string.audit_before,money(it.amount))) }
                     event.after?.let { Text(stringResource(R.string.audit_after,money(it.amount))) }
                     if(event.beforeFields!=event.afterFields) Text(stringResource(R.string.audit_fields_changed))
+                    if(canCorrect)TextButton(onClick={error=false;writeMessage=null;correctionIndex=index},enabled=!pending&&!reviewRequired,modifier=Modifier.testTag("audit-correct-$index")){Text(stringResource(R.string.fp_audit_correct))}
                 } }
             }
         }

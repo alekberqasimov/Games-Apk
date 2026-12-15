@@ -303,4 +303,6 @@
     <string name="fp_filter_invalid">Başlanğıc tarix son tarixdən sonra ola bilməz.</string>
     <string name="fp_filter_count">Uyğun əməliyyatlar: %1$d</string>
     <string name="fp_filter_totals">Gəlir %1$s · Xərc %2$s · Xalis %3$s</string>
+    <string name="fp_audit_correct">Əvvəlki vəziyyəti bərpa et</string>
+    <string name="fp_audit_correct_notice">Əvvəlki qeydə alınmış dəyərlər bərpa edilsin? Balans və hesabatlar dəyişəcək. Audit tarixçəsi silinmir, yeni qeyd əlavə olunur.</string>
 </resources>

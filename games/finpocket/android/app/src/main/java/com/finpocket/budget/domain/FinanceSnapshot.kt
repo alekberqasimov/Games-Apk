@@ -17,6 +17,11 @@ internal data class FinanceSnapshot(
             }
             is JournalCommand.RenameAccount -> require(command.id !in reserveIds)
             is JournalCommand.DeleteEntry -> require(command.id !in linkedEntryIds)
+            is JournalCommand.CorrectFromAudit -> {
+                require(command.id !in linkedEntryIds)
+                val (entry,_)=journal.correctionInput(command.index,command.id)
+                require(entry.accountId !in reserveIds && entry.destinationId !in reserveIds)
+            }
             is JournalCommand.PutEntry -> {
                 require(command.entry.id !in linkedEntryIds)
                 require(command.entry.accountId !in reserveIds && command.entry.destinationId !in reserveIds)

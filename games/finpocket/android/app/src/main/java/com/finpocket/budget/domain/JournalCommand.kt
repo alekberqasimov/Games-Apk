@@ -17,6 +17,7 @@ internal sealed interface JournalCommand {
     data class DeleteField(val id:String):JournalCommand
     data class PutEntry(val entry:Entry,val values:Map<String,String>):JournalCommand
     data class DeleteEntry(val id:String):JournalCommand
+    data class CorrectFromAudit(val index:Int,val id:String):JournalCommand
     data class LoadSample(val today:LocalDate=LocalDate.now()):JournalCommand
 }
 
@@ -41,6 +42,7 @@ internal fun JournalCommand.applyTo(book:DemoBook):DemoBook = when(this) {
     is JournalCommand.DeleteField -> book.deleteField(id)
     is JournalCommand.PutEntry -> book.putEntry(entry,values)
     is JournalCommand.DeleteEntry -> book.deleteEntry(id)
+    is JournalCommand.CorrectFromAudit -> book.applyCorrection(index,id)
     is JournalCommand.LoadSample -> {
         require(book.isPristine()) { "Sample data requires a pristine sandbox" }
         PreviewFixture.create(today)
