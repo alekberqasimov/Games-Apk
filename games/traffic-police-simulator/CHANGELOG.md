@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.2 candidate
+Autonomous police patrols (two of 48 traffic slots), three bounded driver styles, active-incident junction detours, blue map markers. Code 24. CI pending.
+
 ## 0.15.1 candidate
 Two-car dispatch scenes and temporary roadwork obstruction. Seven report options; coordinated cleanup, participant journal, no traffic teleport. Code 23; CI pending.
 

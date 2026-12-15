@@ -33,3 +33,7 @@ Five dispatcher scenarios, randomized offers, three priority levels, emergency a
 
 ## v0.15.1 candidate — multi-car calls and roadwork scenes
 Two additional dispatch cases: a two-car incident using existing same-lane traffic positions and a temporary roadwork obstruction represented by a stopped vehicle and visible signage. The multi-car scene is offered only when two eligible vehicles are already spaced 9–17m apart. Both participants block their lane, stay in place until resolution, and are cleared or released together. Seven report options, five-second completion, independent reward accounting and participant journal fields. This is a simulated dispatch incident, not a physical crash simulation. CI pending.
+
+
+## v0.15.2 candidate — autonomous city patrols
+Two of the existing 48 traffic slots are dedicated police units with their own cyclic routes, ordinary signal rules, unique plates and blue minimap markers. They are not selectable for civilian enforcement and do not share the dispatched responder route. Three driver styles vary following gaps and acceleration within existing safe bounds. Civilian traffic chooses an available legal outgoing road to avoid active incidents; the existing lane-change, collision, pedestrian and junction guards remain active. Ambient units are intentionally not autonomous fine issuers. CI and device acceptance pending.

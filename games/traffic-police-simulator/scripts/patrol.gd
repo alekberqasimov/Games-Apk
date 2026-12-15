@@ -119,6 +119,9 @@ var population: PedestrianPopulation=PedestrianPopulation.new()
 var red_events := 0
 var yield_events := 0
 var lane_change_events := 0
+const AMBIENT_PATROL_COUNT := 2
+var ambient_patrol_ids: Array[int]=[]
+var incident_detours := 0
 var lane_change_checks := 0
 var signal_updates := 0
 const TrafficIndex = preload("res://scripts/traffic_index.gd")
@@ -259,6 +262,8 @@ func _ready() -> void:
 	station.build(self,art)
 	build_uniform_details()
 	build_traffic()
+	if not test_mode:
+		configure_city_traffic()
 	population.build(self,roads,art)
 	build_incident_scene()
 	build_hud()
@@ -531,6 +536,102 @@ func build_traffic() -> void:
 	stopped_marker=cylinder(self,Vector3(0,0.1,0),1.6,0.025,Color("#f0c86d"))
 	stopped_marker.visible=false
 
+func is_ambient_patrol(c: Dictionary) -> bool:
+	return String(c.get("service_role",""))=="ambient_patrol"
+
+func configure_city_traffic() -> void:
+	# Replace two existing slots, preserving the 48-vehicle population and stable IDs.
+	if not ambient_patrol_ids.is_empty():
+		return
+	for i in range(mini(cars.size(),RoadNetwork.CIVILIAN_COUNT)):
+		var c: Dictionary=cars[i]
+		# Small, bounded differences; all drivers retain the same collision checks.
+		c["driver_style"]=posmod(i,3)
+	for i in range(AMBIENT_PATROL_COUNT):
+		var index:=RoadNetwork.CIVILIAN_COUNT-AMBIENT_PATROL_COUNT+i
+		if index<0 or index>=cars.size():
+			continue
+		var c: Dictionary=cars[index]
+		if c["state"]!="drive" or c.has("service_role"):
+			continue
+		var old:=c["node"] as Node3D
+		var plate: String="DPS %02d"%(i+1)
+		var unit:=car_model(Color("#e7ecf0"),true,1,plate)
+		unit.position=old.position
+		unit.rotation=old.rotation
+		drive_obstacles.erase(old)
+		drive_obstacles.append(unit)
+		remove_child(old)
+		old.queue_free()
+		c["node"]=unit
+		c["plate"]=plate
+		c["service_role"]="ambient_patrol"
+		c["driver_style"]=0
+		c["personality"]=0
+		c["desired"]=12.0
+		c["fleeing"]=false
+		c["red_light"]=false
+		c["red_junction"]=-1
+		c["peak"]=0.0
+		c["recheck_after"]=1.0e9
+		c["patrol_goals"]=[0,24,46,72] if i==0 else [8,35,66,90]
+		c["patrol_goal_index"]=0
+		c["patrol_visits"]=0
+		if not c["turning"] and int(c.get("change_to",-1))<0:
+			c["next_edge"]=-1
+		ambient_patrol_ids.append(index)
+
+func ambient_next_edge(c: Dictionary) -> int:
+	var current:=int(c["edge"])
+	var goals: Array=c["patrol_goals"]
+	var index:=int(c["patrol_goal_index"])
+	if current==int(goals[index]):
+		index=posmod(index+1,goals.size())
+		c["patrol_goal_index"]=index
+		c["patrol_visits"]=int(c["patrol_visits"])+1
+	var path:=NavigationAssist.lane_route(roads,current,int(goals[index]))
+	return int(path[0]) if not path.is_empty() else roads.route_next(current,int(c["id"])+int(c["hops"]))
+
+func driver_following_gap(c: Dictionary) -> float:
+	var base:=following_gap(float(c["speed"]))
+	var style:=int(c.get("driver_style",-1))
+	if style==0:
+		return clampf(base+1.0,GAP,14.0)
+	if style==2:
+		return clampf(base-0.5,GAP,13.0)
+	return base
+
+func driver_acceleration(c: Dictionary) -> float:
+	match int(c.get("driver_style",-1)):
+		0: return 2.4
+		2: return 3.1
+		_: return 2.8
+
+func lane_has_incident(edge_id: int) -> bool:
+	for other in traffic_index.on_lane(edge_id,cars):
+		if other["state"]=="incident" and RoadNetwork.occupies(other,edge_id):
+			return true
+	return false
+
+func incident_detour(c: Dictionary,preferred: int) -> int:
+	if not dispatch.active() or c.has("service_role") or c.get("fleeing",false) or preferred<0:
+		return preferred
+	if not lane_has_incident(preferred):
+		return preferred
+	for option in roads.choices(int(c["edge"])):
+		if option!=preferred and not lane_has_incident(option) and first_on_edge(option)>=GAP+1.0:
+			return option
+	return preferred
+
+func choose_traffic_edge(c: Dictionary) -> int:
+	if is_ambient_patrol(c):
+		return ambient_next_edge(c)
+	var preferred:=roads.route_next(int(c["edge"]),rng.randi_range(0,1000000))
+	var alternative:=incident_detour(c,preferred)
+	if alternative!=preferred:
+		incident_detours+=1
+	return alternative
+
 func car_pose(c: Dictionary,s: float,override_offset: float=-1.0,change_progress: float=-1.0) -> Dictionary:
 	if c["turning"]:
 		return roads.connector_pose(int(c["edge"]),int(c["next_edge"]),s)
@@ -571,7 +672,7 @@ func leader_limit(c: Dictionary) -> float:
 	var progress: float=c["s"]
 	var to_id:=int(c.get("change_to",-1))
 	var end: float=roads.edges[id]["length"]
-	var gap:=following_gap(float(c["speed"]))
+	var gap:=driver_following_gap(c)
 	for other in traffic_index.on_lane(id,cars):
 		if other["id"]!=c["id"] and float(other["s"])>progress and RoadNetwork.occupies(other,id):
 			end=minf(end,float(other["s"])-gap)
@@ -614,7 +715,7 @@ func priority_body_ahead(c: Dictionary,body: Node3D) -> bool:
 	return (behind>0.0 or holding) and behind<42.0 and absf(delta.dot(right))<8.0 and heading.dot(forward)>0.55
 
 func wants_yield(c: Dictionary) -> bool:
-	if c.has("service_role") or c["turning"] or c["state"]!="drive" or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
+	if (c.has("service_role") and not is_ambient_patrol(c)) or c["turning"] or c["state"]!="drive" or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
 		return false
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
@@ -652,7 +753,7 @@ func patrol_priority_at(junction: int) -> bool:
 	return is_instance_valid(unit) and body_priority_at(unit,junction)
 
 func priority_oncoming(c: Dictionary) -> bool:
-	if not patrol_car.siren_on or c.has("service_role") or c.get("fleeing",false) or c["turning"]:
+	if not patrol_car.siren_on or (c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or c["turning"]:
 		return false
 	var node:=c["node"] as Node3D
 	var delta:=patrol_car.position-node.position
@@ -679,7 +780,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	if int(c.get("change_to",-1))>=0:
 		advance_lane_change(c,dt)
 		return
-	if c.has("service_role") and not c["turning"]:
+	if c.has("service_role") and not is_ambient_patrol(c) and not c["turning"]:
 		prepare_response_route(c)
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
@@ -705,15 +806,15 @@ func advance_car(c: Dictionary,dt: float) -> void:
 		limit=minf(limit,7.5)
 	else:
 		if int(c["next_edge"])<0:
-			c["next_edge"]=roads.route_next(int(c["edge"]),rng.randi_range(0,1000000))
+			c["next_edge"]=choose_traffic_edge(c)
 		var green_now:=roads.green(junction,int(edge["dir"]),clock)
-		can_enter=(c.has("service_role") or c.get("fleeing",false) or not patrol_priority_at(junction)) and roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
+		can_enter=((c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction)) and roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
 	var stop_at:=end if c["turning"] else leader_limit(c)
 	# Slow down near the junction whether proceeding or waiting.
 	if not c["turning"] and end-s<12.0:
 		limit=minf(limit,8.0)
 	var target:=minf(limit,sqrt(maxf(0.0,2.0*5.0*(stop_at-s))))
-	c["speed"]=move_toward(float(c["speed"]),target,(6.5 if target<float(c["speed"]) else 2.8)*dt)
+	c["speed"]=move_toward(float(c["speed"]),target,(6.5 if target<float(c["speed"]) else driver_acceleration(c))*dt)
 	var candidate:=minf(s+float(c["speed"])*dt,stop_at)
 	if candidate>s+0.00001 and pose_clear(c,candidate):
 		c["s"]=candidate
@@ -1888,11 +1989,15 @@ func update_hud() -> void:
 	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
 	overlay.player_yaw=yaw
 	overlay.car_positions.clear()
+	overlay.ambient_patrol_positions.clear()
 	for car in cars:
 		if car["state"]=="impounded":
 			continue
 		var n:=car["node"] as Node3D
-		overlay.car_positions.append(Vector2(n.position.x,n.position.z))
+		if is_ambient_patrol(car):
+			overlay.ambient_patrol_positions.append(Vector2(n.position.x,n.position.z))
+		else:
+			overlay.car_positions.append(Vector2(n.position.x,n.position.z))
 	overlay.pedestrian_positions.clear()
 	for person in population.bodies:
 		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
@@ -2011,6 +2116,7 @@ func smoke_test() -> void:
 	checks+=performance_smoke()
 	checks+=emergency_services_smoke()
 	checks+=multi_incident_smoke()
+	checks+=ambient_patrol_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -4854,6 +4960,72 @@ func multi_incident_smoke() -> int:
 	restore_service_fixture(fixture)
 	print("MULTI_INCIDENT_SMOKE_OK pair=true no_teleport=true cancel_cleanup=true roadworks=true timer=5s")
 	return 18
+
+func ambient_patrol_smoke() -> int:
+	assert(not dispatch.active() and response_id<0)
+	var count:=cars.size()
+	# Exercise the same startup conversion using intact civilian slots.
+	var first_index:=RoadNetwork.CIVILIAN_COUNT-AMBIENT_PATROL_COUNT
+	for index in range(first_index,RoadNetwork.CIVILIAN_COUNT):
+		var c: Dictionary=cars[index]
+		assert(c["state"]=="drive")
+	configure_city_traffic()
+	assert(cars.size()==count and ambient_patrol_ids.size()==2)
+	configure_city_traffic()
+	assert(ambient_patrol_ids.size()==2)
+	assert(driver_acceleration({"driver_style":0})<driver_acceleration({"driver_style":2}))
+	assert(driver_following_gap({"speed":10.0,"driver_style":0})>driver_following_gap({"speed":10.0,"driver_style":2}))
+	for index in ambient_patrol_ids:
+		var c: Dictionary=cars[index]
+		assert(is_ambient_patrol(c) and not targetable(index) and not incident_candidate(index))
+		assert(not may_run_red(c))
+		assert(drive_obstacles.has(c["node"]))
+		var next:=ambient_next_edge(c)
+		assert(roads.choices(int(c["edge"])).has(next))
+	# Make the first patrol's target its current edge to verify cyclic progression.
+	var unit: Dictionary=cars[ambient_patrol_ids[0]]
+	var current:=int(unit["edge"])
+	var goals: Array=unit["patrol_goals"]
+	goals[0]=current
+	unit["patrol_goal_index"]=0
+	var visits:=int(unit["patrol_visits"])
+	assert(roads.choices(current).has(ambient_next_edge(unit)))
+	assert(int(unit["patrol_visits"])==visits+1)
+	update_hud()
+	assert(overlay.ambient_patrol_positions.size()==2)
+	# Test legal rerouting against a real incident occupying a possible exit.
+	var entry:=0
+	var options:=roads.choices(entry)
+	assert(options.size()>=2)
+	var blocked:=options[0]
+	var fixture:=isolate_service_fixture(0)
+	var incident: Dictionary=cars[0]
+	incident["edge"]=blocked
+	incident["s"]=25.0
+	incident["state"]="incident"
+	update_car(incident)
+	assert(dispatch.begin(0,DispatchMission.ROADWORKS))
+	var probe: Dictionary={"edge":entry,"state":"drive","id":-71}
+	var alternative:=incident_detour(probe,blocked)
+	assert(alternative!=blocked and options.has(alternative))
+	assert(incident_detour({"edge":entry,"service_role":"ambient_patrol"},blocked)==blocked)
+	dispatch.reset()
+	restore_service_fixture(fixture)
+	incident["state"]="drive"
+	# A short actual integration run with both ambient units and all traffic.
+	var steps:=0
+	for k in range(400):
+		advance_traffic(0.05)
+		for index in ambient_patrol_ids:
+			var c: Dictionary=cars[index]
+			var body:=c["node"] as Node3D
+			var pose:=car_pose(c,float(c["s"]))
+			assert(body.position.distance_to(pose["position"])<0.02)
+			assert(not c["red_light"] and c["state"]=="drive")
+			steps+=1
+	assert(cars.size()==count and response_id<0)
+	print("AMBIENT_PATROL_SMOKE_OK units=2 cap=",count," driver_styles=3 detour=true ticks=",steps)
+	return steps+17
 
 func isolate_service_fixture(target_index: int) -> Dictionary:
 	# Test/preview fixture only: isolate unrelated traffic and place the incident on a long lane.
