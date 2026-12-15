@@ -36,7 +36,7 @@ internal fun executeCaptureLab(store:EncryptedLedgerStore,before:CalendarSnapsho
         CaptureLabCommand.Load->CaptureLabStatus.LOADED
         CaptureLabCommand.AddSample->{
             val day=LocalDate.now()
-            val c=CaptureRuleReview.Candidate("synthetic-v1",EntryKind.EXPENSE,Money(1234,"AZN"),day)
+            val c=requireNotNull(CaptureSourceProfile.review(CaptureSourceProfile.Channel.MANUAL_FIXTURE,null,fixture,0){"EXPENSE 12.34 AZN $day"})
             when(store.captureFixtureIngest(fixture,0,"lab-"+day,c,now,now)){
                 CaptureInboxReview.Outcome.ADDED->CaptureLabStatus.ADDED
                 CaptureInboxReview.Outcome.DUPLICATE->CaptureLabStatus.DUPLICATE
