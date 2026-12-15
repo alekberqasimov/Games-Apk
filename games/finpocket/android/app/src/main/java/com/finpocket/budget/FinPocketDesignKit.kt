@@ -226,6 +226,7 @@ private val iconSpecs=listOf(
         com.finpocket.budget.domain.EntryKind.INCOME->R.drawable.fp_action_income
         com.finpocket.budget.domain.EntryKind.EXPENSE->R.drawable.fp_action_expense
         com.finpocket.budget.domain.EntryKind.TRANSFER->R.drawable.fp_action_transfer
+        com.finpocket.budget.domain.EntryKind.REFUND->R.drawable.fp_ic_refund
     }
     Icon(painterResource(id),contentDescription=null,modifier=modifier,tint=if(kind==com.finpocket.budget.domain.EntryKind.EXPENSE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 }

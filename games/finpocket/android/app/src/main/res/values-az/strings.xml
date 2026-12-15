@@ -305,4 +305,10 @@
     <string name="fp_filter_totals">Gəlir %1$s · Xərc %2$s · Xalis %3$s</string>
     <string name="fp_audit_correct">Əvvəlki vəziyyəti bərpa et</string>
     <string name="fp_audit_correct_notice">Əvvəlki qeydə alınmış dəyərlər bərpa edilsin? Balans və hesabatlar dəyişəcək. Audit tarixçəsi silinmir, yeni qeyd əlavə olunur.</string>
+    <string name="fp_refund">Geri ödəniş</string>
+    <string name="fp_refund_notice">Həqiqətən qaytarılmış vəsaiti ilkin cüzdanda qeyd edin. Qəbul tarixində xalis xərci azaldır, adi gəlir deyil. Geri ödəniş hələ redaktə və silinə bilmir.</string>
+    <string name="fp_refund_remaining">Qaytarıla bilən məbləğ: %1$s</string>
+    <string name="fp_refund_paid">Qaytarılıb: %1$s</string>
+    <string name="fp_refund_link">İlkin əməliyyat: %1$s</string>
+    <string name="fp_refund_locked">Əlaqəli geri ödəniş qeydləri dəyişiklikdən qorunur.</string>
 </resources>

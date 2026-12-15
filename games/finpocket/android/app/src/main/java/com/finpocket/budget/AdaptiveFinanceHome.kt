@@ -75,8 +75,8 @@ import java.time.YearMonth
                     ModeMetric(stringResource(R.string.fp_cal_net),money(totals.net),Modifier.weight(1f))
                     ModeMetric(stringResource(R.string.balance),money(total),Modifier.weight(1f))
                 }
-                val breakdown=book.entries.filter{it.amount.currency==currency && it.kind==EntryKind.EXPENSE && YearMonth.from(it.date)==month}
-                    .groupBy{it.categoryId.orEmpty()}.map{(id,rows)->id to rows.fold(Money(0,currency)){a,e->a+e.amount}}.sortedByDescending{it.second.minor}
+                val breakdown=book.entries.filter{it.amount.currency==currency && it.kind in setOf(EntryKind.EXPENSE,EntryKind.REFUND) && YearMonth.from(it.date)==month}
+                    .groupBy{it.categoryId.orEmpty()}.map{(id,rows)->id to rows.fold(Money(0,currency)){a,e->if(e.kind==EntryKind.REFUND)a-e.amount else a+e.amount}}.sortedByDescending{it.second.minor}
                 ElevatedCard(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                         Text(stringResource(R.string.fp_cal_categories),style=MaterialTheme.typography.titleMedium)
@@ -86,7 +86,7 @@ import java.time.YearMonth
                                 CategoryBadge(id,32.dp)
                                 Text(book.categoryLabel(id),Modifier.weight(1f));Text(money(value))
                             }
-                            val fraction=if(totals.expenses.minor==0L)0f else (value.minor.toDouble()/totals.expenses.minor.toDouble()).toFloat().coerceIn(0f,1f)
+                            val fraction=if(totals.expenses.minor<=0L)0f else (value.minor.toDouble()/totals.expenses.minor.toDouble()).toFloat().coerceIn(0f,1f)
                             LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
                         }
                     }
@@ -204,7 +204,7 @@ import java.time.YearMonth
                 Text(e.categoryId?.let{book.categoryLabel(it)}?:kindLabel(e.kind),style=MaterialTheme.typography.bodyMedium)
                 Text("${book.accountLabel(e.accountId)} · ${e.date}",style=MaterialTheme.typography.labelSmall)
             }
-            val prefix=when(e.kind){EntryKind.INCOME->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""}
+            val prefix=when(e.kind){EntryKind.INCOME,EntryKind.REFUND->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""}
             Text(prefix+money(e.amount),style=MaterialTheme.typography.bodyMedium,color=if(e.kind==EntryKind.EXPENSE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         }
         HorizontalDivider()

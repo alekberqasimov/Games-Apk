@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.finpocket.budget"
     compileSdk = 36
-    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 17; versionName = "0.3.9-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; buildConfigField("boolean","PERSISTENT_PREVIEW","false"); buildConfigField("boolean","END_USER_UI","false") }
+    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 18; versionName = "0.3.10-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; buildConfigField("boolean","PERSISTENT_PREVIEW","false"); buildConfigField("boolean","END_USER_UI","false") }
     buildTypes {
         debug { applicationIdSuffix = ".test"; buildConfigField("boolean","PERSISTENT_PREVIEW","true") }
         release {

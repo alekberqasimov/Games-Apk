@@ -42,6 +42,7 @@ import java.util.UUID
     EntryKind.INCOME -> R.string.demo_income
     EntryKind.EXPENSE -> R.string.demo_expense
     EntryKind.TRANSFER -> R.string.demo_transfer
+    EntryKind.REFUND -> R.string.fp_refund
 })
 @Composable private fun fieldLabel(type: FieldType): String = stringResource(when(type) {
     FieldType.TEXT -> R.string.field_text
@@ -132,6 +133,29 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 val day=initial?:LocalDate.now()
                 android.app.DatePickerDialog(ctx,{_,y,m,d->onPick(LocalDate.of(y,m+1,d))},day.year,day.monthValue-1,day.dayOfMonth).show()
             }
+            var refundTarget by remember { mutableStateOf<Entry?>(null) }
+            refundTarget?.let{target->
+                val remaining=target.amount.minor-book.entries.filter{it.refundOf==target.id}.sumOf{it.amount.minor}
+                var amount by remember(target.id){mutableStateOf("")}
+                var refundDate by remember(target.id){mutableStateOf(LocalDate.now())}
+                val id=remember(target.id){UUID.randomUUID().toString()}
+                AlertDialog(onDismissRequest={if(!pending)refundTarget=null},title={Text(stringResource(R.string.fp_refund))},
+                    text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text(stringResource(R.string.fp_refund_notice))
+                        Text(stringResource(R.string.fp_refund_remaining,money(Money(remaining,target.amount.currency))))
+                        OutlinedTextField(amount,{amount=it.take(18)},singleLine=true,label={Text(stringResource(R.string.demo_amount))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth().testTag("refund-amount"))
+                        OutlinedButton(onClick={chooseDate(refundDate){refundDate=it}},modifier=Modifier.fillMaxWidth()){Text(refundDate.toString())}
+                        if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+                        writeMessage?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                    }},
+                    confirmButton={Button(onClick={
+                        try{
+                            val value=DemoBook.parseAmount(amount,target.amount.currency)
+                            change(JournalCommand.AddRefund(target.id,value,refundDate,id)){refundTarget=null}
+                        }catch(_:IllegalArgumentException){error=true}catch(_:ArithmeticException){error=true}
+                    },enabled=!pending&&!reviewRequired&&remaining>0,modifier=Modifier.testTag("refund-save")){Text(stringResource(R.string.demo_save))}},
+                    dismissButton={TextButton(onClick={refundTarget=null},enabled=!pending){Text(stringResource(R.string.demo_cancel))}})
+            }
             var deleteTarget by remember { mutableStateOf<Entry?>(null) }
             deleteTarget?.let{target->
                 AlertDialog(onDismissRequest={deleteTarget=null},title={Text(stringResource(R.string.demo_delete))},
@@ -174,7 +198,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 Text(stringResource(R.string.demo_accounts))
                 Pick(filterWallet,listOf("" to stringResource(R.string.fp_filter_all))+book.accounts.filter{filterCurrency.isEmpty()||it.currency==filterCurrency}.map{it.id to book.accountLabel(it.id)}){filterWallet=it}
                 Text(stringResource(R.string.demo_categories))
-                Pick(filterCategory,listOf("" to stringResource(R.string.fp_filter_all))+book.categories.filter{filterKind.isEmpty()||it.kind.name==filterKind}.map{it.id to book.categoryLabel(it.id)}){filterCategory=it}
+                Pick(filterCategory,listOf("" to stringResource(R.string.fp_filter_all))+book.categories.filter{filterKind.isEmpty()||it.kind.name==filterKind||(filterKind=="REFUND"&&it.kind==EntryKind.EXPENSE)}.map{it.id to book.categoryLabel(it.id)}){filterCategory=it}
                 OutlinedButton(onClick={chooseDate(from){from=it}},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_filter_from)+": "+(from?.toString()?:stringResource(R.string.fp_filter_all)))}
                 OutlinedButton(onClick={chooseDate(through){through=it}},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_filter_to)+": "+(through?.toString()?:stringResource(R.string.fp_filter_all)))}
                 if(filterInvalid)Text(stringResource(R.string.fp_filter_invalid),color=MaterialTheme.colorScheme.error)
@@ -202,7 +226,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                                 Text(wallet+" · "+entry.date.toString(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Column(horizontalAlignment=Alignment.End){
-                                Text((when(entry.kind){EntryKind.INCOME->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""})+money(entry.amount),fontWeight=FontWeight.SemiBold,color=if(entry.kind==EntryKind.EXPENSE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                Text((when(entry.kind){EntryKind.INCOME,EntryKind.REFUND->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""})+money(entry.amount),fontWeight=FontWeight.SemiBold,color=if(entry.kind==EntryKind.EXPENSE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                 Text(kindLabel(entry.kind),style=MaterialTheme.typography.labelSmall)
                             }
                         }
@@ -211,9 +235,21 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                             book.values[entry.id].orEmpty().forEach{(id,value)->book.fields.firstOrNull{it.id==id}?.let{Text("${it.label}: $value")}}
                             if(entry.id in linkedEntryIds)Text(stringResource(R.string.goal_managed))
                             else if(entry.id in scheduledEntryIds)Text(stringResource(R.string.fp_cal_managed))
-                            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                            else if(entry.kind==EntryKind.REFUND){
+                                Text(stringResource(R.string.fp_refund_link,entry.refundOf.orEmpty().takeLast(8)))
+                                Text(stringResource(R.string.fp_refund_locked))
+                            }else{
+                                val refunded=book.entries.filter{it.refundOf==entry.id}.sumOf{it.amount.minor}
+                                if(entry.kind==EntryKind.EXPENSE && refunded<entry.amount.minor && entry.accountId !in reserveIds){
+                                    OutlinedButton(onClick={error=false;writeMessage=null;refundTarget=entry},enabled=!pending&&!reviewRequired,modifier=Modifier.fillMaxWidth().testTag("refund-${entry.id}")){Text(stringResource(R.string.fp_refund))}
+                                }
+                                if(refunded>0){
+                                    Text(stringResource(R.string.fp_refund_paid,money(Money(refunded,entry.amount.currency))))
+                                    Text(stringResource(R.string.fp_refund_locked))
+                                }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                                 TextButton(onClick={editing=entry;error=false;writeMessage=null;editor=true},modifier=Modifier.testTag("edit-${entry.id}")){Icon(painterResource(R.drawable.fp_action_edit),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_edit))}
                                 TextButton(onClick={deleteTarget=entry},modifier=Modifier.testTag("delete-${entry.id}")){Icon(painterResource(R.drawable.fp_action_delete),null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(stringResource(R.string.demo_delete))}
+                                }
                             }
                         }
                     }
@@ -343,7 +379,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             val latest=book.audit.withIndex().associate{it.value.entryId to it.index}
             book.audit.indices.reversed().forEach { index ->
                 val event=book.audit[index]
-                val canCorrect=latest[event.entryId]==index && event.action!=AuditAction.CREATE && event.entryId !in linkedEntryIds && event.entryId !in scheduledEntryIds && !event.entryId.startsWith("scheduled:")
+                val canCorrect=latest[event.entryId]==index && event.action!=AuditAction.CREATE && event.before?.kind!=EntryKind.REFUND && book.entries.none{it.refundOf==event.entryId} && event.entryId !in linkedEntryIds && event.entryId !in scheduledEntryIds && !event.entryId.startsWith("scheduled:")
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(auditLabel(event.action),style=MaterialTheme.typography.titleMedium)
                     Text(event.at.toString(),style=MaterialTheme.typography.bodySmall)
@@ -385,7 +421,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     val activeFields = book.fields.filter{it.categoryId==category&&!it.archived&&kind!=EntryKind.TRANSFER}
     ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            EntryKind.entries.forEach{choice->FilterChip(selected=kind==choice,onClick={if(kind!=choice){kind=choice;category="";dest=""}},label={Text(kindLabel(choice))},modifier=Modifier.testTag("entry-kind-${choice.name}"))}
+            EntryKind.entries.filter{it!=EntryKind.REFUND}.forEach{choice->FilterChip(selected=kind==choice,onClick={if(kind!=choice){kind=choice;category="";dest=""}},label={Text(kindLabel(choice))},modifier=Modifier.testTag("entry-kind-${choice.name}"))}
         }
         OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},textStyle=MaterialTheme.typography.headlineMedium,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("entry-amount"))
         Text(stringResource(R.string.demo_accounts),style=MaterialTheme.typography.labelMedium)

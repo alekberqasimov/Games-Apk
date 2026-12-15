@@ -114,7 +114,7 @@ import androidx.compose.ui.platform.LocalConfiguration
                             Text(e.categoryId?.let{book.categoryLabel(it)}?:kindLabel(e.kind),style=MaterialTheme.typography.titleSmall)
                             Text(book.accountLabel(e.accountId)+" · "+e.date.toString(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text((when(e.kind){EntryKind.INCOME->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""})+money(e.amount),style=MaterialTheme.typography.labelLarge,color=tint)
+                        Text((when(e.kind){EntryKind.INCOME,EntryKind.REFUND->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->""})+money(e.amount),style=MaterialTheme.typography.labelLarge,color=tint)
                     }
                     if(index<recent.lastIndex) HorizontalDivider()
                 }

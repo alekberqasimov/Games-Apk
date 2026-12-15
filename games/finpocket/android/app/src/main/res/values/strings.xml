@@ -305,4 +305,10 @@
     <string name="fp_filter_totals">Income %1$s · Expense %2$s · Net %3$s</string>
     <string name="fp_audit_correct">Restore previous version</string>
     <string name="fp_audit_correct_notice">Restore the recorded previous values? Balances and reports will change. A new audit event is added; history is not erased.</string>
+    <string name="fp_refund">Refund</string>
+    <string name="fp_refund_notice">Record money actually received in the original wallet. Reduces net expenses on the receipt date; not ordinary income. Refunds cannot yet be edited or deleted.</string>
+    <string name="fp_refund_remaining">Available to refund: %1$s</string>
+    <string name="fp_refund_paid">Refunded: %1$s</string>
+    <string name="fp_refund_link">Original entry: %1$s</string>
+    <string name="fp_refund_locked">Linked refund records are protected from modification.</string>
 </resources>

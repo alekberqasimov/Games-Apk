@@ -305,4 +305,10 @@
     <string name="fp_filter_totals">Доход %1$s · Расход %2$s · Итог %3$s</string>
     <string name="fp_audit_correct">Восстановить предыдущую версию</string>
     <string name="fp_audit_correct_notice">Восстановить прежние значения? Балансы и отчёты изменятся. История сохраняется, добавляется новая запись аудита.</string>
+    <string name="fp_refund">Возврат</string>
+    <string name="fp_refund_notice">Запишите фактически полученные деньги в исходный кошелёк. Уменьшает чистые расходы на дату получения, не является доходом. Изменение и удаление возврата пока недоступно.</string>
+    <string name="fp_refund_remaining">Остаток к возврату: %1$s</string>
+    <string name="fp_refund_paid">Возвращено: %1$s</string>
+    <string name="fp_refund_link">Исходная операция: %1$s</string>
+    <string name="fp_refund_locked">Связанные записи возврата защищены от изменений.</string>
 </resources>
