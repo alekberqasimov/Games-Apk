@@ -4,9 +4,11 @@ const OFFER_TIME := 25.0
 const CALL_TIME := 180.0
 const SERVICE_TIME := 5.0
 const CATALOG := [
-	{"name":"ДТП","clue":"Повреждён бампер, на дороге обломки. Водитель в безопасности.","bonus":100,"points":35},
-	{"name":"Поломка","clue":"Двигатель не запускается, горит аварийная сигнализация. Следов удара нет.","bonus":70,"points":25},
-	{"name":"Помощь водителю","clue":"Автомобиль исправен. Водитель просит помощь в продолжении пути.","bonus":45,"points":20}
+	{"name":"ДТП","clue":"Повреждён бампер, на дороге обломки. Водитель в безопасности.","bonus":100,"points":35,"priority":1,"service":"tow"},
+	{"name":"Поломка","clue":"Двигатель не запускается, горит аварийная сигнализация. Следов удара нет.","bonus":70,"points":25,"priority":0,"service":"tow"},
+	{"name":"Помощь водителю","clue":"Автомобиль исправен. Водитель просит помощь в продолжении пути.","bonus":45,"points":20,"priority":0,"service":""},
+	{"name":"Медицинская помощь","clue":"Водитель остановился и просит медицинскую помощь. Машина без повреждений.","bonus":120,"points":40,"priority":2,"service":"ambulance"},
+	{"name":"Задымление авто","clue":"Из моторного отсека идёт дым. Водитель покинул автомобиль.","bonus":140,"points":45,"priority":2,"service":"fire"}
 ]
 var phase := "idle"
 var target := -1
@@ -15,6 +17,12 @@ var serial := 0
 var remaining := 0.0
 var elapsed := 0.0
 var errors := 0
+
+func service_role() -> String:
+	return String(CATALOG[kind]["service"]) if active() else ""
+
+func priority_name() -> String:
+	return ["Обычный","Повышенный","Срочный"][int(CATALOG[kind]["priority"])]
 
 func active() -> bool:
 	return phase!="idle"
@@ -42,7 +50,7 @@ func act(on_foot_near: bool) -> bool:
 	match phase:
 		"offered":
 			phase="enroute"
-			remaining=CALL_TIME
+			remaining=120.0 if int(CATALOG[kind]["priority"])==2 else CALL_TIME
 			return true
 		"enroute":
 			if on_foot_near:
@@ -60,6 +68,8 @@ func act(on_foot_near: bool) -> bool:
 
 func classify(choice: int,on_foot_near: bool) -> String:
 	if phase!="report" or not on_foot_near:
+		return ""
+	if choice<0 or choice>=CATALOG.size():
 		return ""
 	if choice!=kind:
 		errors+=1
@@ -93,10 +103,10 @@ func action_text() -> String:
 
 func instructions() -> String:
 	match phase:
-		"offered": return "Диспетчер: сообщение об автомобиле, остановившемся на дороге."
+		"offered": return "Приоритет: %s. Сообщение об остановившемся автомобиле."%priority_name()
 		"enroute": return "Следуйте к оранжевой метке, выйдите и подойдите к автомобилю."
 		"secure": return "Установите сигнальные конусы."
 		"survey": return "Осмотрите автомобиль и выясните причину."
 		"report": return String(CATALOG[kind]["clue"])
-		"service": return "Заявка оформлена. Расчистка за 5 секунд."
+		"service": return "Доклад принят. Завершение через 5 секунд."
 		_: return ""

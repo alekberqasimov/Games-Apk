@@ -25,3 +25,7 @@ Default builds are **test-only** with a fixed public test signing fixture and is
 
 ## v0.14.0 candidate — Police operations
 The nearby target button cycles eligible cars in distance order. A dedicated radar button cycles nearby cars with an already observed speeding or red-light event; hidden inspection/database data are not revealed and no fines are issued automatically. Protocol journal provides selectable recent records, pagination, confirmed charge details, decision quality, and captured shift, district and radar evidence. Older stored protocol records remain readable. CI and phone upgrade acceptance pending.
+
+
+## v0.15.0 candidate — Living City, emergency services
+Five dispatcher scenarios, randomized offers, three priority levels, emergency arrival time limit and physical ambulance/fire units (bounded to one active responder). Medical kit and stylized engine smoke distinguish scenes. Emergency vehicles request same-direction yielding and intersection priority without disabling normal collision, pedestrian or signal safeguards. Reports still resolve in five seconds; visible service units depart afterward. Five report options fit a two-column layout. Additional multi-vehicle accidents, ambient patrols, roadworks and pedestrian variation remain next batches. CI and physical acceptance pending.

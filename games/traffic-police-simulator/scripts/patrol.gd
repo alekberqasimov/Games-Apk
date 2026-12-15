@@ -53,6 +53,7 @@ var response_arrived := false
 var response_load := 0.0
 var response_retry := 0.0
 var response_retire_at := 0.0
+var response_beacon: Node3D
 const SERVICE_LIMIT := 5.0
 const STATION_POINT := Vector3(8.6,0.15,-21.0)
 var fleet: FleetState=FleetState.new()
@@ -98,6 +99,8 @@ var history_dispatch_tab: Button
 var incident_scene: Node3D
 var incident_cones: Node3D
 var incident_damage: Node3D
+var incident_medical: Node3D
+var incident_smoke: Node3D
 var incident_hazard: Node3D
 var incident_label: Label3D
 var pursuit: PursuitSession=PursuitSession.new()
@@ -591,20 +594,33 @@ func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0,change_progre
 			return false
 	return true
 
+func active_emergency_body() -> Node3D:
+	if response_id<0 or response_id>=cars.size() or response_role not in ["ambulance","fire"] or response_arrived:
+		return null
+	var c: Dictionary=cars[response_id]
+	return c["node"] as Node3D if c["state"]=="drive" else null
+
+func priority_body_ahead(c: Dictionary,body: Node3D) -> bool:
+	var edge: Dictionary=roads.edges[int(c["edge"])]
+	var forward:=roads.direction_vector(int(edge["dir"]))
+	var right:=roads.right_vector(int(edge["dir"]))
+	var delta: Vector3=(c["node"] as Node3D).position-body.position
+	var behind:=delta.dot(forward)
+	var heading:=Vector3(-sin(body.rotation.y),0,-cos(body.rotation.y))
+	var holding: bool=float(c.get("yield_offset",0.0))>0.15 and behind>=-8.0
+	return (behind>0.0 or holding) and behind<42.0 and absf(delta.dot(right))<8.0 and heading.dot(forward)>0.55
+
 func wants_yield(c: Dictionary) -> bool:
-	if c.has("service_role") or not patrol_car.siren_on or c["turning"] or c["state"]!="drive" or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
+	if c.has("service_role") or c["turning"] or c["state"]!="drive" or c.get("fleeing",false) or int(c.get("change_to",-1))>=0:
 		return false
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
 	if s<1.0 or s>float(edge["length"])-2.0:
 		return false
-	var forward:=roads.direction_vector(int(edge["dir"]))
-	var right:=roads.right_vector(int(edge["dir"]))
-	var delta: Vector3=(c["node"] as Node3D).position-patrol_car.position
-	var behind:=delta.dot(forward)
-	var heading:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
-	var holding: bool=float(c.get("yield_offset",0.0))>0.15 and behind>=-8.0
-	return (behind>0.0 or holding) and behind<42.0 and absf(delta.dot(right))<8.0 and heading.dot(forward)>0.55
+	if patrol_car.siren_on and priority_body_ahead(c,patrol_car):
+		return true
+	var unit:=active_emergency_body()
+	return is_instance_valid(unit) and priority_body_ahead(c,unit)
 
 func update_yield(c: Dictionary,dt: float) -> bool:
 	if c["turning"]:
@@ -621,12 +637,16 @@ func update_yield(c: Dictionary,dt: float) -> bool:
 		update_car(c)
 	return wanted
 
-func patrol_priority_at(junction: int) -> bool:
-	if not patrol_car.siren_on:
-		return false
-	var delta: Vector3=roads.nodes[junction]-patrol_car.position
-	var heading:=Vector3(-sin(patrol_car.rotation.y),0,-cos(patrol_car.rotation.y))
+func body_priority_at(body: Node3D,junction: int) -> bool:
+	var delta: Vector3=roads.nodes[junction]-body.position
+	var heading:=Vector3(-sin(body.rotation.y),0,-cos(body.rotation.y))
 	return delta.length_squared()<22.0*22.0 and (delta.length_squared()<10.0*10.0 or delta.dot(heading)>0.0)
+
+func patrol_priority_at(junction: int) -> bool:
+	if patrol_car.siren_on and body_priority_at(patrol_car,junction):
+		return true
+	var unit:=active_emergency_body()
+	return is_instance_valid(unit) and body_priority_at(unit,junction)
 
 func priority_oncoming(c: Dictionary) -> bool:
 	if not patrol_car.siren_on or c.has("service_role") or c.get("fleeing",false) or c["turning"]:
@@ -1760,7 +1780,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
 	for i in range(dispatch_report_buttons.size()):
-		place_control(dispatch_report_buttons[i],Rect2(w-256,h-365+float(i)*69.0,240,62))
+		place_control(dispatch_report_buttons[i],Rect2(w-512+float(i%2)*256.0,h-390+floori(float(i)/2.0)*66.0,240,58))
 	place_control(sprint_button,Rect2(w-401,h-87,133,65))
 	place_control(target_button,Rect2(w-256,h-226,240,62))
 	place_control(backup_button,Rect2(w-256,h-297,240,62))
@@ -1986,6 +2006,7 @@ func smoke_test() -> void:
 	checks+=intelligent_traffic_smoke()
 	checks+=road_contrast_smoke()
 	checks+=performance_smoke()
+	checks+=emergency_services_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -3345,6 +3366,23 @@ func build_incident_scene() -> void:
 	for i in range(6):
 		var scrap:=box(incident_damage,Vector3(-0.6+float(i%3)*0.52,0.08,-2.8-float(i/3)*0.25),Vector3(0.17,0.045,0.12),Color("#465158"))
 		scrap.rotation.y=float(i)*0.81
+	incident_medical=Node3D.new()
+	incident_scene.add_child(incident_medical)
+	var medical_red:=Color("#de5257")
+	box(incident_medical,Vector3(1.48,0.62,0.4),Vector3(0.60,0.48,0.42),Color("#eceff0"))
+	box(incident_medical,Vector3(1.48,0.62,0.173),Vector3(0.34,0.10,0.025),medical_red)
+	box(incident_medical,Vector3(1.48,0.62,0.171),Vector3(0.10,0.34,0.025),medical_red)
+	incident_medical.visible=false
+	incident_smoke=Node3D.new()
+	incident_scene.add_child(incident_smoke)
+	for i in range(4):
+		var puff:=SphereMesh.new()
+		puff.radius=0.24+float(i)*0.09
+		puff.height=puff.radius*2.0
+		puff.radial_segments=8
+		puff.rings=4
+		art.mesh_node(incident_smoke,puff,Vector3(float(i%2)*0.23,1.14+float(i)*0.46,-1.55+float(i)*0.12),art.material(Color("#778087"),0.98))
+	incident_smoke.visible=false
 	incident_hazard=Node3D.new()
 	incident_scene.add_child(incident_hazard)
 	for side in [-1,1]:
@@ -3387,7 +3425,8 @@ func offer_dispatch(kind: int=-1) -> bool:
 		update_hud()
 		return false
 	var chosen:=candidates[rng.randi_range(0,candidates.size()-1)]
-	var scenario:=posmod(dispatch.serial,DispatchMission.CATALOG.size()) if kind<0 else kind
+	# Random variety, but original explicit scenario IDs remain stable for regression tests.
+	var scenario:=rng.randi_range(0,DispatchMission.CATALOG.size()-1) if kind<0 else kind
 	if not dispatch.begin(chosen,scenario):
 		return false
 	var c: Dictionary=cars[chosen]
@@ -3400,9 +3439,11 @@ func offer_dispatch(kind: int=-1) -> bool:
 	incident_scene.visible=true
 	incident_cones.visible=false
 	incident_damage.visible=scenario==0
+	incident_medical.visible=scenario==3
+	incident_smoke.visible=scenario==4
 	incident_hazard.visible=true
 	incident_label.text="ВЫЗОВ %03d"%dispatch.serial
-	notice="Новый вызов диспетчера. Примите или отклоните."
+	notice="Новый вызов · %s приоритет. Примите или отклоните."%dispatch.priority_name()
 	update_hud()
 	return true
 
@@ -3416,6 +3457,9 @@ func dispatch_action() -> void:
 	if not dispatch.active():
 		return
 	if dispatch.act(near_incident()):
+		if dispatch.phase=="enroute" and dispatch.service_role() in ["ambulance","fire"]:
+			response_retry=0.0
+			spawn_response(dispatch.service_role(),dispatch.target)
 		if dispatch.phase in ["survey","report"]:
 			incident_cones.visible=true
 		notice=dispatch.instructions()
@@ -3430,11 +3474,13 @@ func report_dispatch(choice: int) -> void:
 		career.register_event("dispatch_wrong")
 		notice="Неверная классификация происшествия: -5. Осмотрите признаки."
 	elif result=="accepted":
-		if dispatch.kind!=2:
+		var role:=dispatch.service_role()
+		if not role.is_empty():
 			dispatch.remaining=SERVICE_LIMIT
 			response_retry=0.0
-			spawn_response("tow",dispatch.target)
-			notice="Доклад принят. Эвакуатор направлен к автомобилю."
+			if response_id<0 or response_role=="return":
+				spawn_response(role,dispatch.target)
+			notice="Доклад принят. %s. Завершение через 5 сек."%response_name(role)
 		else:
 			notice="Доклад принят. Служба помощи вызвана."
 	update_hud()
@@ -3447,7 +3493,7 @@ func cancel_dispatch() -> void:
 func finish_dispatch(outcome: String) -> void:
 	if not dispatch.active():
 		return
-	depart_response("tow")
+	depart_response(dispatch.service_role())
 	cancel_navigation(true)
 	var c: Dictionary=cars[dispatch.target]
 	var scenario: Dictionary=DispatchMission.CATALOG[dispatch.kind]
@@ -3460,7 +3506,7 @@ func finish_dispatch(outcome: String) -> void:
 		career.register_event("dispatch_complete",reward)
 		score+=int(scenario["points"])
 		result_name="Выполнен"
-		if dispatch.kind==2:
+		if dispatch.kind in [2,3]:
 			c["state"]="drive"
 			c["speed"]=0.0
 			c["recheck_after"]=clock+20.0
@@ -3482,6 +3528,8 @@ func finish_dispatch(outcome: String) -> void:
 			result_name="Отклонён"
 			notice="Диспетчер: вызов передан другой смене."
 	dispatch_log.append({"id":dispatch.serial,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
+	dispatch_log.back()["priority"]=dispatch.priority_name()
+	dispatch_log.back()["service"]=response_name(dispatch.service_role())
 	if dispatch_log.size()>20:
 		dispatch_log.pop_front()
 	dispatch.reset()
@@ -3494,12 +3542,18 @@ func finish_dispatch(outcome: String) -> void:
 func update_dispatch(dt: float) -> void:
 	if dispatch.active():
 		incident_hazard.visible=fmod(clock,0.9)<0.45
-		if dispatch.phase=="service" and dispatch.kind!=2:
+		var role:=dispatch.service_role()
+		if dispatch.phase=="service" and not role.is_empty():
 			update_tow_service(dt)
 		else:
 			var result:=dispatch.tick(dt)
 			if result!="":
 				finish_dispatch(result)
+			elif dispatch.phase!="offered" and role in ["ambulance","fire"] and (response_id<0 or response_role=="return"):
+				response_retry-=dt
+				if response_retry<=0.0:
+					response_retry=2.0
+					spawn_response(role,dispatch.target)
 	elif not test_mode and not preview_mode and clock>=next_dispatch_at and dispatch_available():
 		offer_dispatch()
 
@@ -3507,6 +3561,8 @@ func update_dispatch_hud() -> void:
 	dispatch_request_button.visible=dispatch_available()
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
+	var screen:=get_viewport().get_visible_rect().size
+	place_control(dispatch_cancel_button,Rect2(screen.x-401,screen.y-297,133,58))
 	for b in dispatch_report_buttons:
 		b.visible=false
 	overlay.incident_visible=dispatch.active()
@@ -3520,7 +3576,7 @@ func update_dispatch_hud() -> void:
 	doc_button.visible=false
 	history_button.visible=false
 	var distance:=officer.position.distance_to(n.position)
-	status.text="ДИСПЕТЧЕР  |  Вызов %03d  |  %.0f сек."%[dispatch.serial,dispatch.remaining]
+	status.text="Вызов %03d  |  %s  |  %.0f сек."%[dispatch.serial,dispatch.priority_name(),dispatch.remaining]
 	evidence.text="До места %.0f м  |  %s\n%s"%[distance,c["plate"],dispatch.instructions()]
 	dispatch_cancel_button.visible=dispatch.phase!="service"
 	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
@@ -3528,6 +3584,7 @@ func update_dispatch_hud() -> void:
 	dispatch_action_button.text=dispatch.action_text()
 	dispatch_action_button.disabled=dispatch.phase=="service" or (dispatch.phase!="offered" and not near_incident())
 	if dispatch.phase=="report":
+		place_control(dispatch_cancel_button,Rect2(screen.x-147,screen.y-87,130,58))
 		for b in dispatch_report_buttons:
 			b.visible=true
 			b.disabled=not near_incident()
@@ -4323,7 +4380,7 @@ func refresh_station_hud() -> void:
 		var n:=cars[response_id]["node"] as Node3D
 		overlay.response_pos=Vector2(n.position.x,n.position.z)
 		if response_role!="return":
-			evidence.text+="\n"+("Экипаж" if response_role=="backup" else "Эвакуатор")+(": на месте" if response_arrived else ": %.0f м"%officer.position.distance_to(n.position))
+			evidence.text+="\n"+response_name(response_role)+(": на месте" if response_arrived else ": %.0f м"%officer.position.distance_to(n.position))
 	if not indoors:
 		return
 	target_button.visible=false
@@ -4340,8 +4397,42 @@ func refresh_station_hud() -> void:
 		station_action_button.text=String(StationInterior.ZONES[zone]["action"])
 		evidence.text=String(StationInterior.ZONES[zone]["name"])
 
+func response_name(role: String) -> String:
+	return {"backup":"Экипаж ДПС","tow":"Эвакуатор","ambulance":"Скорая помощь","fire":"Пожарная служба"}.get(role,"Помощь водителю")
+
+func make_emergency_unit(role: String) -> Node3D:
+	var node:=Node3D.new()
+	add_child(node)
+	var medical:=role=="ambulance"
+	var paint:=Color("#f1f2ef") if medical else Color("#be3239")
+	art.make_vehicle(node,paint,1,false,"MED 01" if medical else "FIRE 01")
+	var body_mat:=art.material(paint,0.55)
+	var stripe:=art.material(Color("#db3b48") if medical else Color("#f3c64c"),0.65)
+	art.cube(node,Vector3(0,1.38,0.86),Vector3(1.82,1.45,2.50),body_mat)
+	for side in [-1,1]:
+		art.cube(node,Vector3(float(side)*0.925,1.26,0.86),Vector3(0.035,0.20,2.42),stripe)
+		if medical:
+			art.cube(node,Vector3(float(side)*0.95,1.73,0.85),Vector3(0.035,0.45,0.13),stripe)
+			art.cube(node,Vector3(float(side)*0.95,1.73,0.85),Vector3(0.035,0.13,0.45),stripe)
+		else:
+			for j in range(5):
+				art.cube(node,Vector3(float(side)*0.936,1.61,0.50+float(j)*0.24),Vector3(0.035,0.48,0.035),art.material(Color("#8b9195"),0.45,0.4))
+	var beacon:=Node3D.new()
+	node.add_child(beacon)
+	art.cube(beacon,Vector3(-0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#3988ff"),0.32,0.0,2.3))
+	art.cube(beacon,Vector3(0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#ff464d"),0.32,0.0,2.3))
+	response_beacon=beacon
+	var label:=Label3D.new()
+	label.text=response_name(role).to_upper()
+	label.font_size=34
+	label.pixel_size=0.008
+	label.position=Vector3(0,2.58,0)
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	node.add_child(label)
+	return node
+
 func spawn_response(role: String,target_index: int) -> bool:
-	if target_index<0 or target_index>=cars.size():
+	if role not in ["backup","tow","ambulance","fire"] or target_index<0 or target_index>=cars.size():
 		return false
 	if response_id>=0:
 		if response_role!="return" or cars[response_id]["turning"]:
@@ -4388,9 +4479,11 @@ func spawn_response(role: String,target_index: int) -> bool:
 		node=car_model(Color("#edf0f2"),true,1,"DPS UNIT")
 		box(node,Vector3(-0.28,2.05,0),Vector3(0.47,0.13,0.32),Color("#3988fa"))
 		box(node,Vector3(0.28,2.05,0),Vector3(0.47,0.13,0.32),Color("#d94a4b"))
-	else:
+	elif role=="tow":
 		node=make_tow_truck()
-	chosen.merge({"node":node,"state":"drive","speed":0.0,"desired":16.0 if role=="backup" else 12.0,"peak":0.0,"personality":0,"hops":0,"turns":0,"red_light":false,"red_junction":-1,"service_role":role,"service_goal":-1,"service_edge":-1,"recheck_after":1.0e9,"plate":"DPS UNIT" if role=="backup" else "TOW 01"})
+	else:
+		node=make_emergency_unit(role)
+	chosen.merge({"node":node,"state":"drive","speed":0.0,"desired":16.0 if role in ["backup","ambulance","fire"] else 12.0,"peak":0.0,"personality":0,"hops":0,"turns":0,"red_light":false,"red_junction":-1,"service_role":role,"service_goal":-1,"service_edge":-1,"recheck_after":1.0e9,"plate":{"backup":"DPS UNIT","tow":"TOW 01","ambulance":"MED 01","fire":"FIRE 01"}[role]})
 	cars.append(chosen)
 	drive_obstacles.append(node)
 	response_id=cars.size()-1
@@ -4451,6 +4544,8 @@ func update_response(dt: float) -> void:
 	if response_id<0:
 		return
 	var c: Dictionary=cars[response_id]
+	if is_instance_valid(response_beacon):
+		response_beacon.visible=response_role!="return" and fmod(clock,0.65)<0.36
 	if response_role=="return":
 		if clock>=response_retire_at and not c["turning"]:
 			remove_response()
@@ -4469,7 +4564,7 @@ func update_response(dt: float) -> void:
 			c["state"]="parked"
 			c["speed"]=0.0
 			response_load=3.0
-			notice="Эвакуатор прибыл. Идёт передача автомобиля."
+			notice="%s: на месте происшествия."%response_name(response_role)
 		elif response_arrived:
 			response_load=maxf(0.0,response_load-dt)
 
@@ -4482,7 +4577,7 @@ func update_tow_service(dt: float) -> void:
 		response_retry-=dt
 		if response_retry<=0.0:
 			response_retry=2.0
-			spawn_response("tow",dispatch.target)
+			spawn_response(dispatch.service_role(),dispatch.target)
 
 func depart_response(role: String) -> void:
 	if response_id<0 or response_role!=role:
@@ -4491,6 +4586,8 @@ func depart_response(role: String) -> void:
 	c["state"]="drive"
 	c["desired"]=12.0
 	response_role="return"
+	if is_instance_valid(response_beacon):
+		response_beacon.visible=false
 	response_target=-1
 	response_arrived=false
 	response_load=0.0
@@ -4512,8 +4609,70 @@ func remove_response() -> void:
 	response_id=-1
 	response_target=-1
 	response_role=""
+	response_beacon=null
 	response_arrived=false
 	response_load=0.0
+
+func emergency_services_smoke() -> int:
+	assert(DispatchMission.CATALOG.size()==5)
+	var checks:=0
+	var count:=cars.size()
+	if response_id>=0:
+		remove_response()
+	count=cars.size()
+	for kind in [3,4]:
+		var probe:=DispatchMission.new()
+		assert(probe.begin(0,kind) and probe.priority_name()=="Срочный")
+		assert(probe.act(false) and probe.remaining==120.0)
+		assert(probe.act(true) and probe.act(true) and probe.act(true))
+		assert(probe.classify(kind,true)=="accepted" and probe.remaining==5.0)
+		assert(probe.tick(4.9)=="" and probe.tick(0.1)=="complete")
+		var fixture:=isolate_service_fixture(0)
+		var c: Dictionary=cars[0]
+		c["state"]="incident"
+		assert(dispatch.begin(0,kind))
+		incident_scene.visible=true
+		incident_damage.visible=false
+		incident_medical.visible=kind==3
+		incident_smoke.visible=kind==4
+		dispatch_action()
+		assert(dispatch.phase=="enroute")
+		var role:=dispatch.service_role()
+		assert(role==("ambulance" if kind==3 else "fire"))
+		assert(response_id>=0 and response_role==role and is_instance_valid(response_beacon))
+		var unit:=cars[response_id]["node"] as Node3D
+		assert(not targetable(response_id))
+		var prior_score:=score
+		var prior_bonus:=dispatch_bonus
+		var prior_done:=dispatch_done
+		var prior_fines:=fine_total
+		dispatch_action()
+		dispatch_action()
+		dispatch_action()
+		assert(dispatch.phase=="report")
+		for i in range(dispatch_report_buttons.size()):
+			assert(dispatch_report_buttons[i].visible)
+			for j in range(i):
+				assert(not dispatch_report_buttons[i].get_global_rect().intersects(dispatch_report_buttons[j].get_global_rect()))
+			assert(not dispatch_report_buttons[i].get_global_rect().intersects(dispatch_cancel_button.get_global_rect()))
+		report_dispatch(kind)
+		assert(dispatch.phase=="service" and dispatch.remaining==5.0)
+		update_dispatch(4.0)
+		assert(dispatch.active() and dispatch_bonus==prior_bonus)
+		update_dispatch(1.0)
+		assert(not dispatch.active() and dispatch_done==prior_done+1 and fine_total==prior_fines)
+		assert(dispatch_bonus==prior_bonus+int(DispatchMission.CATALOG[kind]["bonus"]))
+		assert(score==prior_score+int(DispatchMission.CATALOG[kind]["points"]))
+		assert(response_role=="return" and not response_beacon.visible and not incident_scene.visible)
+		assert(dispatch_log.back()["service"]==response_name(role))
+		restore_service_fixture(fixture)
+		assert(response_id==-1 and cars.size()==count and not drive_obstacles.has(unit))
+		c["state"]="drive"
+		(c["node"] as Node3D).visible=true
+		c["speed"]=0.0
+		checks+=18
+	print("EMERGENCY_SERVICES_SMOKE_OK scenarios=5 priority=true ambulance=true fire=true timer=5s cleanup=true")
+	return checks
 
 func isolate_service_fixture(target_index: int) -> Dictionary:
 	# Test/preview fixture only: isolate unrelated traffic and place the incident on a long lane.

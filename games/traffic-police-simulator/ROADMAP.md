@@ -4,8 +4,10 @@
 - 0.13.1 verified Android artifact; owner confirms stability.
 - 0.13.2 published Android; owner reported trapped-car and tablet issues.
 - 0.13.3 published with stable test certificate; phone acceptance pending.
-- 0.14.0 police operations: target cycling, radar, detailed journal candidate.
-- 0.15.0 living city and service vehicles.
+- 0.14.0 police operations published; device acceptance pending.
+- 0.15.0 living city: medical/fire response, priority and expanded dispatcher candidate; multi-vehicle incidents, ambient patrols, roadworks and richer behavior follow in additional batches.
 - 0.16.0 career economy.
 - 0.17.0 realistic experience.
+- 0.18.0 map and districts.
+- 0.19.0 optimization and defect closure.
 - 1.0.0 validated release.
