@@ -33,7 +33,7 @@ internal data class CalendarSnapshot(
     val resolutions:List<ScheduleResolution> = emptyList()
 ) {
     private val journal get()=finance.journal
-    val scheduledEntryIds:Set<String> get()=resolutions.mapNotNull{it.entryId}.toSet()
+    val scheduledEntryIds:Set<String> = resolutions.mapNotNull{it.entryId}.toSet()
     private val linkedIds get()=scheduledEntryIds
     init {
         require(payments.size<=100 && payments.map{it.id}.toSet().size==payments.size)
@@ -41,6 +41,7 @@ internal data class CalendarSnapshot(
         require(resolutions.mapNotNull{it.entryId}.size==linkedIds.size)
         val entries=finance.journal.entries.associateBy{it.id}
         val byPayment=payments.associateBy{it.id}
+        val audits=journal.audit.groupBy{it.entryId}
         payments.forEach{p->
             require(finance.journal.accounts.any{it.id==p.accountId && it.currency==p.amount.currency})
             require(p.accountId !in finance.reserveIds)
@@ -54,7 +55,7 @@ internal data class CalendarSnapshot(
                 ScheduleDecision.SKIPPED -> require(target.id !in entries)
                 ScheduleDecision.POSTED -> {
                     require(r.entryId==target.id && entries[r.entryId]==target)
-                    val audit=journal.audit.filter{it.entryId==target.id}
+                    val audit=audits[target.id].orEmpty()
                     require(audit.size==1 && audit.single().action==AuditAction.CREATE &&
                         audit.single().before==null && audit.single().after==target)
                 }
@@ -75,20 +76,24 @@ internal data class CalendarSnapshot(
 
     fun review(window:DateWindow,now:Instant):List<CalendarReview> {
         val resolved=resolutions.associateBy{it.paymentId to it.date}
-        val matches=journal.entries.filter{it.id !in linkedIds && !it.id.startsWith("scheduled:")}
+        val matchedOrGoal=linkedIds+finance.linkedEntryIds
+        val refunded=journal.entries.mapNotNull{it.refundOf}.toSet()
+        val matches=journal.entries.filter{it.id !in matchedOrGoal && !it.id.startsWith("scheduled:")}.groupBy{it.copy(id="match-key")}
+        val historicalIds=journal.audit.map{it.entryId}.toSet()
         val out=mutableListOf<CalendarReview>()
         payments.forEach{payment->
             CalendarMath.occurrences(payment,window,now,journal.accounts,journal.categories,journal.entries,finance.reserveIds).forEach{occ->
                 require(out.size<4000) { "Choose a shorter calendar window" }
                 val decision=resolved[payment.id to occ.date]
-                val candidates=if(decision==null && occ.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING))
-                    matches.filter{it.copy(id=occ.entry.id)==occ.entry} else emptyList()
-                val usedBefore=journal.audit.any{it.entryId==occ.entry.id}
+                val same=if(decision==null && occ.state in setOf(OccurrenceState.DUE,OccurrenceState.UPCOMING))
+                    matches[occ.entry.copy(id="match-key")].orEmpty() else emptyList()
+                val candidates=same.filter{it.id !in refunded}
+                val usedBefore=occ.entry.id in historicalIds
                 val state=when {
                     decision?.decision==ScheduleDecision.SKIPPED->OccurrenceState.REMOVED
                     decision!=null->OccurrenceState.POSTED
                     occ.state==OccurrenceState.POSTED || usedBefore->OccurrenceState.CONFLICT // orphan or historical ID: never reuse
-                    candidates.isNotEmpty()->OccurrenceState.CONFLICT
+                    same.isNotEmpty()->OccurrenceState.CONFLICT
                     else->occ.state
                 }
                 out+=CalendarReview(occ.copy(state=state),candidates)

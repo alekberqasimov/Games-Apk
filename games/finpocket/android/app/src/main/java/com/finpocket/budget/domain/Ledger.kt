@@ -72,15 +72,20 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
             require(rows.fold(0L){a,e->Math.addExact(a,e.amount.minor)}<=original.amount.minor)
         }
     }
-    fun balance(accountId: String): Money {
-        val a = requireNotNull(accountById[accountId])
-        var value = Money(a.openingMinor, a.currency)
-        records.forEach { e ->
-            if (e.accountId == accountId) value = if (e.kind == EntryKind.INCOME || e.kind==EntryKind.REFUND) value + e.amount else value - e.amount
-            if (e.kind == EntryKind.TRANSFER && e.destinationId == accountId) value += e.amount
+    /** Compute all balances in one pass, preserving exact arithmetic and posting order. */
+    private val balances:Map<String,Money> by lazy {
+        val result=accountById.mapValues{(_,a)->Money(a.openingMinor,a.currency)}.toMutableMap()
+        records.forEach{e->
+            val value=result.getValue(e.accountId)
+            result[e.accountId]=if(e.kind==EntryKind.INCOME||e.kind==EntryKind.REFUND)value+e.amount else value-e.amount
+            if(e.kind==EntryKind.TRANSFER){
+                val target=requireNotNull(e.destinationId)
+                result[target]=result.getValue(target)+e.amount
+            }
         }
-        return value
+        result.toMap()
     }
+    fun balance(accountId:String):Money=requireNotNull(balances[accountId])
     fun totals(currency: String, start: LocalDate, endExclusive: LocalDate): PeriodTotals {
         require(start < endExclusive)
         require(Currency.getInstance(currency).defaultFractionDigits >= 0)
