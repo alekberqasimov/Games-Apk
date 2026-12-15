@@ -17,7 +17,7 @@ data class DemoBook(
     val values: Map<String, Map<String, String>> = emptyMap(),
     val audit: List<DemoAudit> = emptyList()
 ) {
-    val ledger: Ledger get() = Ledger(accounts, categories, entries)
+    val ledger: Ledger by lazy { Ledger(accounts, categories, entries) }
 
     fun addAccount(name:String,currency:String,openingMinor:Long=0L,id:String=UUID.randomUUID().toString()):DemoBook {
         require(accounts.size<30 && currency in setOf("AZN","USD","EUR"))

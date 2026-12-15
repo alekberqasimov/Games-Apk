@@ -55,6 +55,8 @@ internal interface StorageDao {
     @Query("SELECT * FROM field_definitions ORDER BY id") fun fields():List<StoredField>
     @Query("SELECT * FROM field_options WHERE fieldId=:id ORDER BY position") fun options(id:String):List<StoredOption>
     @Query("SELECT * FROM field_values WHERE entryId=:id ORDER BY fieldId") fun values(id:String):List<StoredValue>
+    @Query("SELECT * FROM field_values ORDER BY entryId,fieldId") fun allValues():List<StoredValue>
+    @Query("SELECT * FROM field_options ORDER BY fieldId,position") fun allOptions():List<StoredOption>
     @Insert fun insertField(row:StoredField)
     @Insert fun insertOptions(rows:List<StoredOption>)
     @Insert fun insertValues(rows:List<StoredValue>)

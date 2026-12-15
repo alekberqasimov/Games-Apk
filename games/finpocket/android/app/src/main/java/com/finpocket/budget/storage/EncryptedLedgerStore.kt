@@ -61,7 +61,8 @@ internal class EncryptedLedgerStore private constructor(
     fun renameCategory(id:String,label:String) = tx { check(db.dao().renameCategory(id,cleanLabel(label))==1) }
     private fun readFields():List<DemoField> {
         val dao=db.dao()
-        return dao.fields().map{row->row.domain(dao.options(row.id).map{it.value})}
+        val options=dao.allOptions().groupBy{it.fieldId}
+        return dao.fields().map{row->row.domain(options[row.id].orEmpty().map{it.value})}
     }
     fun fields():List<DemoField> = tx { readFields() }
     fun values(entryId:String):Map<String,String> = tx {
@@ -178,6 +179,7 @@ internal class EncryptedLedgerStore private constructor(
         val accounts=dao.accounts()
         val categories=dao.categories()
         val entries=dao.entries().map{it.domain()}
+        val groupedValues=dao.allValues().groupBy{it.entryId}
         val book=DemoBook(
             accounts=accounts.map{it.domain()},
             categories=categories.map{it.domain()},
@@ -185,7 +187,7 @@ internal class EncryptedLedgerStore private constructor(
             accountNames=accounts.mapNotNull{a->a.label?.let{a.id to it}}.toMap(),
             categoryNames=categories.mapNotNull{c->c.label?.let{c.id to it}}.toMap(),
             fields=readFields(),
-            values=entries.associate{entry->entry.id to dao.values(entry.id).associate{it.fieldId to it.value}},
+            values=entries.associate{entry->entry.id to groupedValues[entry.id].orEmpty().associate{it.fieldId to it.value}},
             audit=dao.audit().map{it.toDemoAudit()}
         )
         check(book.accounts.isNotEmpty())

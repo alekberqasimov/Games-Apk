@@ -27,6 +27,12 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
     private val categoryById = categories.associateBy { it.id }
     private val records = entries.toList()
     private val byId=records.associateBy{it.id}
+    private val datedByCurrency by lazy { records.groupBy{it.amount.currency}.mapValues{(_,rows)->rows.sortedBy{it.date}} }
+    private fun lowerBound(rows:List<Entry>,day:LocalDate):Int{
+        var low=0;var high=rows.size
+        while(low<high){val mid=(low+high)/2;if(rows[mid].date<day)low=mid+1 else high=mid}
+        return low
+    }
     init {
         require(accountById.size == accounts.size)
         require(categoryById.size == categories.size)
@@ -80,7 +86,8 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
         require(Currency.getInstance(currency).defaultFractionDigits >= 0)
         var income = Money(0, currency)
         var expenses = Money(0, currency)
-        records.filter { it.amount.currency == currency && it.date >= start && it.date < endExclusive }.forEach {
+        val rows=datedByCurrency[currency].orEmpty()
+        rows.subList(lowerBound(rows,start),lowerBound(rows,endExclusive)).forEach {
             when (it.kind) {
                 EntryKind.INCOME -> income += it.amount
                 EntryKind.EXPENSE -> expenses += it.amount

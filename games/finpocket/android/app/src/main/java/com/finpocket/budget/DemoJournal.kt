@@ -442,11 +442,43 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     var invalid by remember { mutableStateOf(false) }
     val currency = book.accounts.first{it.id==account}.currency
     val activeFields = book.fields.filter{it.categoryId==category&&!it.archived&&kind!=EntryKind.TRANSFER}
+    val parsedAmount=remember(amount,currency){runCatching{DemoBook.parseAmount(amount,currency)}.getOrNull()}
+    val parsedDate=remember(date){runCatching{LocalDate.parse(date)}.getOrNull()}
+    val draft=remember(draftId,kind,account,category,dest,parsedAmount,parsedDate){
+        if(parsedAmount!=null&&parsedDate!=null)runCatching{
+            Entry(draftId,kind,account,parsedAmount,parsedDate,if(kind==EntryKind.TRANSFER)null else category,
+                if(kind==EntryKind.TRANSFER)dest else null)
+        }.getOrNull()else null
+    }
+    val matches=remember(book,draft){if(draft!=null)EntryReview.duplicates(book,draft)else emptyList()}
+    var separateConfirmed by remember(draft,matches){mutableStateOf(false)}
+    val suggestion=remember(book,editing,kind,account,parsedAmount,parsedDate){
+        if(editing==null&&parsedAmount!=null&&parsedDate!=null)EntryReview.suggest(book,kind,account,parsedAmount,parsedDate)else null
+    }
+    var pasteOpen by remember{mutableStateOf(false)}
+    var pasted by remember{mutableStateOf("")}
+    var pasteError by remember{mutableStateOf(false)}
     ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             EntryKind.entries.filter{it!=EntryKind.REFUND}.forEach{choice->FilterChip(selected=kind==choice,onClick={if(kind!=choice){kind=choice;category="";dest=""}},label={Text(kindLabel(choice))},modifier=Modifier.testTag("entry-kind-${choice.name}"))}
         }
         OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},textStyle=MaterialTheme.typography.headlineMedium,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("entry-amount"))
+        if(editing==null){
+            TextButton(onClick={pasteOpen=!pasteOpen;pasted="";pasteError=false},enabled=!saving){Text(stringResource(R.string.fp_review_paste))}
+            if(pasteOpen){
+                Text(stringResource(R.string.fp_review_paste_notice),style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(pasted,{pasted=it.take(100);pasteError=false},singleLine=true,label={Text("EXPENSE 12.34 AZN 2025-01-01")},modifier=Modifier.fillMaxWidth().testTag("review-paste"))
+                OutlinedButton(onClick={
+                    try{
+                        val value=EntryReview.parsePasted(pasted)
+                        require(value.amount.currency==currency)
+                        kind=value.kind;amount=decimal(value.amount);date=value.date.toString();category="";dest="";inputs=emptyMap()
+                        pasted="";pasteOpen=false;pasteError=false
+                    }catch(_:IllegalArgumentException){pasteError=true}catch(_:ArithmeticException){pasteError=true}
+                },enabled=!saving,modifier=Modifier.fillMaxWidth().testTag("review-paste-apply")){Text(stringResource(R.string.fp_data_preview))}
+                if(pasteError)Text(stringResource(R.string.fp_review_paste_invalid),color=MaterialTheme.colorScheme.error)
+            }
+        }
         Text(stringResource(R.string.demo_accounts),style=MaterialTheme.typography.labelMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             ordinary.forEach{wallet->FilterChip(selected=account==wallet.id,onClick={account=wallet.id;dest=""},label={Text(book.accountLabel(wallet.id)+" · "+wallet.currency)},modifier=Modifier.testTag("entry-wallet-${wallet.id}"))}
@@ -454,6 +486,11 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         if(kind==EntryKind.TRANSFER) {
             Pick(dest,listOf("" to stringResource(R.string.demo_choose))+ordinary.filter{it.id!=account&&it.currency==currency}.map{it.id to book.accountLabel(it.id)}){dest=it}
         } else {
+            if(suggestion!=null&&category!=suggestion.categoryId){
+                OutlinedButton(onClick={category=suggestion.categoryId},enabled=!saving,modifier=Modifier.fillMaxWidth().testTag("review-suggestion")){
+                    Text(stringResource(R.string.fp_review_suggest,book.categoryLabel(suggestion.categoryId),suggestion.sampleCount))
+                }
+            }
             QuickCategoryPicker(book,category,book.categories.filter{it.kind==kind&&(!it.archived||it.id==editing?.categoryId)}){category=it}
         }
         val context=LocalContext.current
@@ -503,15 +540,26 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 else -> OutlinedTextField(inputs[field.id].orEmpty(),{v->inputs=inputs+(field.id to v.take(160))},label={Text(label+if(field.type==FieldType.DATE) " (YYYY-MM-DD)" else "")},keyboardOptions=KeyboardOptions(keyboardType=if(field.type==FieldType.NUMBER) KeyboardType.Decimal else KeyboardType.Text),modifier=Modifier.fillMaxWidth())
             }
         }
+        if(matches.isNotEmpty()){
+            Text(stringResource(R.string.fp_review_duplicate,matches.size),color=MaterialTheme.colorScheme.error)
+            matches.take(3).forEach{match->
+                Text(match.date.toString()+" · "+money(match.amount)+" · "+(match.categoryId?.let{book.categoryLabel(it)}?:kindLabel(match.kind)),style=MaterialTheme.typography.bodySmall)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Checkbox(separateConfirmed,{separateConfirmed=it},enabled=!saving,modifier=Modifier.testTag("review-separate"))
+                Text(stringResource(R.string.fp_review_separate))
+            }
+        }
         if(invalid) Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
         Row {
             Button(onClick={
                 try {
                     val e=Entry(draftId,kind,account,DemoBook.parseAmount(amount,currency),LocalDate.parse(date),if(kind==EntryKind.TRANSFER)null else category,if(kind==EntryKind.TRANSFER)dest else null)
+                    require(EntryReview.duplicates(book,e).isEmpty()||separateConfirmed)
                     onSave(e,inputs.filterKeys{id->activeFields.any{it.id==id}})
                     invalid=false
                 } catch (_: Exception) {invalid=true}
-            },enabled=!saving,modifier=Modifier.weight(1f).heightIn(min=52.dp).testTag("entry-save")){Text(stringResource(R.string.demo_save))}
+            },enabled=!saving&&(matches.isEmpty()||separateConfirmed),modifier=Modifier.weight(1f).heightIn(min=52.dp).testTag("entry-save")){Text(stringResource(R.string.demo_save))}
             TextButton(onClick=onCancel,enabled=!saving){Text(stringResource(R.string.demo_cancel))}
         }
     } }
