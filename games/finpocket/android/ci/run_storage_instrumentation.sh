@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Disposable GitHub-hosted emulator. No personal device, signing key or ledger.
 set -euo pipefail
+CI_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$CI_DIR/utp_retry_policy.sh"
+bash "$CI_DIR/test_utp_retry_policy.sh"
 : "$ANDROID_HOME" "$RUNNER_TEMP"
 test -c /dev/kvm
 sudo chown "$(id -u):$(id -g)" /dev/kvm
@@ -98,7 +101,7 @@ LOG="$RUNNER_TEMP/finpocket-instrumentation.log"
 RESULTS="app/build/outputs/androidTest-results/connected"
 for attempt in 1 2 3; do
     ATTEMPT_LOG="$RUNNER_TEMP/finpocket-instrumentation-attempt-$attempt.log"
-    if gradle --no-daemon --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$ATTEMPT_LOG"; then
+    if gradle --no-daemon --max-workers=1 --no-parallel --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$ATTEMPT_LOG"; then
         cp "$ATTEMPT_LOG" "$LOG"
         if [ "${FINPOCKET_RC_SMOKE:-0}" = 1 ]; then
             bash ci/run_end_user_smoke.sh 2>&1 | tee "$RUNNER_TEMP/finpocket-rc-smoke.log"
@@ -106,15 +109,9 @@ for attempt in 1 2 3; do
         exit 0
     fi
     cp "$ATTEMPT_LOG" "$LOG"
-    # A real test or a partial test run must never be masked by retry.
-    if { [ -d "$RESULTS" ] && find "$RESULTS" -type f -name '*.xml' -print -quit | grep -q .; } ||
-       grep -Eiq 'Starting [1-9][0-9]* tests|Tests on .* failed|There were failing tests|INSTRUMENTATION_STATUS|Test failed|tests completed, [1-9][0-9]* failed' "$LOG"; then
-        echo "Instrumentation evidence exists; refusing automatic retry."
-        exit 1
-    fi
-    if ! grep -Eq 'Could not resolve all files for configuration.*_internal-unified-test-platform|Could not resolve .*utp|Could not resolve .*testing.platform' "$LOG" ||
-       ! grep -Eq 'status code (429|502|503|504)|Too Many Requests' "$LOG"; then
-        echo "Not a recognized pre-test remote UTP failure; refusing retry."
+    # Retry only a classified pre-test dependency outage, never an actual or partial test.
+    if ! can_retry_utp_failure "$LOG" "$RESULTS"; then
+        echo "Test evidence or unclassified failure; refusing retry."
         exit 1
     fi
     if [ "$attempt" -eq 3 ]; then
