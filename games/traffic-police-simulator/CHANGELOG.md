@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.0 candidate
+Five calls, priority levels, ambulance and fire unit, early response and emergency yielding, new scene markers and report layout. Existing five-second report completion retained. Code 22, fixed test signer. CI pending.
+
 ## 0.14.0 candidate
 Nearby target cycling, observed traffic radar and selectable detailed protocol journal; backward-compatible snapshots. Code 21, stable test signer. CI and phone acceptance pending.
 
