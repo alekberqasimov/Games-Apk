@@ -53,3 +53,7 @@ Player-only animated wheel rigs and visual chassis lean, bounded manual cornerin
 
 ## v0.18.0 Citizen Interaction & Career candidate
 Voluntary sidewalk contact with fictional identity records, separate document/wanted queries, evidence-gated dispositions, persistent citizen contact history, bounded role exchange at shift boundaries, next-shift specialty queue, four uniform presets and fictional rank insignia. No physical detention transport or real-world police data. Native/Android CI and phone acceptance pending.
+
+
+## v0.18.1 Stability & Scenario Depth candidate
+Restored urban-speed steering with corner-aware gas, validated tree footprints, citywide shared street-light geometry and bounded active light pool, seven distinct field procedures and evidence-gated response decisions, scenario rotation influenced by specialty. Existing city size, save format, signer and five-second service preserved. Native/Android gates and physical phone acceptance pending; no expansion until stability confirmed.

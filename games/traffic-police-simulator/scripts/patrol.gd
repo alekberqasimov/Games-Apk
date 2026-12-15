@@ -42,10 +42,10 @@ var headlamp_button: Button
 var climate_label: Label
 var district_label: Label
 var climate_acc := 0.0
-var street_lamps: Array[MeshInstance3D]=[]
+var street_light_sites: Array[Vector3]=[]
 var street_lights: Array[OmniLight3D]=[]
-var lamp_on: StandardMaterial3D
-var lamp_off: StandardMaterial3D
+var lamp_surface: StandardMaterial3D
+var vegetation_sites: Array[Dictionary]=[]
 const FleetState = preload("res://scripts/fleet_state.gd")
 const StationInterior = preload("res://scripts/station_interior.gd")
 var station: StationInterior=StationInterior.new()
@@ -432,8 +432,12 @@ func build_world() -> void:
 					else:
 						art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
 			for t in range(5):
-				var z: float = sz*(15+16*t)
+				var z: float = sz*minf(15.0+16.0*t,70.0)
 				var x: float = sx*11.6
+				var planting:=Vector3(x,0,z)
+				if not RoadNetwork.roadside_clear(planting,2.2):
+					continue
+				vegetation_sites.append({"position":planting,"radius":2.2})
 				cylinder(self,Vector3(x,1.0,z),0.18,2.0,Color("#705e49"))
 				var crown := MeshInstance3D.new()
 				var mesh := SphereMesh.new()
@@ -448,26 +452,7 @@ func build_world() -> void:
 				art.oval(self,Vector3(x-0.74,2.95,z+0.30),Vector3(2.1,2.45,2.1),art.material(Color("#567445"),0.95))
 				art.oval(self,Vector3(x+0.55,3.32,z-0.55),Vector3(2.0,2.15,2.0),art.material(Color("#799255"),0.95))
 	build_outer_districts()
-	# Street lamps, station shelter and a small parked patrol car.
-	for z in [-158,-130,-103,-79,-46,-16,16,46,79,103,130,158]:
-		for x in [-9.4,9.4]:
-			cylinder(self,Vector3(x,2.8,z),0.09,5.6,Color("#59656a"))
-			box(self,Vector3(x,5.65,z),Vector3(1.5,0.22,0.36),Color("#d3d6cd"))
-			var lens:=box(self,Vector3(x,5.49,z),Vector3(1.2,0.07,0.28),Color("#eee4c9"))
-			# Keep mutable lamp lenses out of static direct-child batching.
-			var mount:=Node3D.new()
-			add_child(mount)
-			lens.reparent(mount,true)
-			street_lamps.append(lens)
-			var local_light:=OmniLight3D.new()
-			mount.add_child(local_light)
-			local_light.position=Vector3(x,5.25,z)
-			local_light.omni_range=13.0
-			local_light.light_color=Color("#ffe5b5")
-			local_light.light_energy=1.15
-			local_light.shadow_enabled=false
-			local_light.visible=false
-			street_lights.append(local_light)
+	build_street_lighting()
 	art.street_details(self)
 	art.batch_static(self)
 	patrol_car=PatrolVehicle.new()
@@ -475,6 +460,65 @@ func build_world() -> void:
 	patrol_car.position=Vector3(7.8,0.08,-17.0)
 	patrol_car.rotation.y=0.0
 	patrol_car.setup_visuals(art)
+
+# Every road segment has three fixtures; actual lights are recycled near the player.
+# Static lamp bodies and lenses use shared materials so mobile geometry stays batched.
+func build_street_lighting() -> void:
+	lamp_surface=StandardMaterial3D.new()
+	lamp_surface.albedo_color=Color("#eee4c9")
+	lamp_surface.roughness=0.55
+	lamp_surface.emission_enabled=true
+	lamp_surface.emission=Color("#fff0cc")
+	lamp_surface.emission_energy_multiplier=0.0
+	var pole_mat:=art.material(Color("#59656a"),0.8)
+	for axis_value in RoadNetwork.AXES:
+		var axis:=float(axis_value)
+		for segment_value in RoadNetwork.SEGMENTS:
+			var segment:=float(segment_value)
+			for k in range(3):
+				var along:=segment+float(k-1)*24.0
+				var side:=1.0 if posmod(roundi(segment/42.0)+k,2)==0 else -1.0
+				for direction in range(2):
+					var wide:=direction==1 and RoadNetwork.wide_axis(axis)
+					var pole_offset:=13.0 if wide else 10.1
+					var head_offset:=6.4 if wide else 3.9
+					var pole:=Vector3(axis+side*pole_offset,0,along) if direction==0 else Vector3(along,0,axis+side*pole_offset)
+					var head:=Vector3(axis+side*head_offset,5.50,along) if direction==0 else Vector3(along,5.50,axis+side*head_offset)
+					# Use no pole in a driving corridor, even near an intersection.
+					if not RoadNetwork.roadside_clear(pole,0.15):
+						continue
+					art.cube(self,pole+Vector3(0,2.70,0),Vector3(0.17,5.4,0.17),pole_mat)
+					var mid:=Vector3(pole.x,5.37,pole.z).lerp(Vector3(head.x,5.37,head.z),0.5)
+					var arm_length:=pole_offset-head_offset
+					art.cube(self,mid,Vector3(arm_length+0.2,0.15,0.15) if direction==0 else Vector3(0.15,0.15,arm_length+0.2),pole_mat)
+					art.cube(self,head,Vector3(1.25,0.17,0.44) if direction==0 else Vector3(0.44,0.17,1.25),pole_mat)
+					art.cube(self,head+Vector3(0,-0.14,0),Vector3(1.08,0.07,0.34) if direction==0 else Vector3(0.34,0.07,1.08),lamp_surface)
+					street_light_sites.append(head+Vector3(0,-0.35,0))
+	for i in range(8):
+		var light:=OmniLight3D.new()
+		light.name="StreetLightPool_%d"%i
+		light.omni_range=27.0
+		light.omni_attenuation=1.0
+		light.light_energy=2.1
+		light.light_color=Color("#ffe7c0")
+		light.shadow_enabled=false
+		light.visible=false
+		add_child(light)
+		street_lights.append(light)
+
+func update_street_lighting(enabled: bool) -> void:
+	lamp_surface.emission_energy_multiplier=2.3 if enabled else 0.0
+	var nearest:=street_light_sites.duplicate()
+	var focus:=officer.position
+	nearest.sort_custom(func(a: Vector3,b: Vector3)->bool: return a.distance_squared_to(focus)<b.distance_squared_to(focus))
+	var count:=mini([4,6,8][quality],nearest.size()) if enabled and not indoors else 0
+	for i in range(street_lights.size()):
+		var light:=street_lights[i]
+		if i<count:
+			light.position=nearest[i]
+			light.visible=true
+		else:
+			light.visible=false
 
 func build_officer() -> void:
 	officer=Node3D.new()
@@ -2193,6 +2237,8 @@ func smoke_test() -> void:
 	checks+=citizen_contact_smoke()
 	checks+=climate_smoke()
 	checks+=realistic_motion_smoke()
+	checks+=city_stabilization_smoke()
+	checks+=dispatch_decision_smoke()
 	checks+=priority_smoke()
 	checks+=expanded_city_smoke()
 	checks+=intelligent_traffic_smoke()
@@ -2466,6 +2512,14 @@ func capture_visuals() -> void:
 		return
 	var saved_fixture:=isolate_service_fixture(dispatch.target)
 	report_dispatch(0)
+	for k in range(5):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("28_dispatch_decision.png"))!=OK:
+		get_tree().quit(32)
+		return
+	report_dispatch(dispatch.expected_decision())
 	for k in range(30):
 		advance_traffic(0.05)
 	if response_id<0:
@@ -2681,8 +2735,124 @@ func capture_visuals() -> void:
 		get_tree().quit(31)
 		return
 	patrol_car.set_siren(false,false)
+	climate.mode=1
+	climate.wetness=0.0
+	climate.elapsed=WorldClimate.DAY_SECONDS*23.0/24.0
+	patrol_car.position=Vector3(126,0.08,-164.75)
+	patrol_car.rotation.y=-PI/2.0
+	officer.position=patrol_car.position
+	patrol_car.set_inside(false)
+	camera.position=Vector3(116,5.4,-158)
+	camera.look_at(Vector3(155,0.65,-168))
+	ui.visible=false
+	for profile in [0,2]:
+		quality=profile
+		apply_quality()
+		apply_climate()
+		for k in range(6):
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		img=get_viewport().get_texture().get_image()
+		var name_value: String="29_night_avenue_low.png" if profile==0 else "30_night_avenue_high.png"
+		if img.is_empty() or img.save_png(out.path_join(name_value))!=OK:
+			get_tree().quit(33)
+			return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
+
+func city_stabilization_smoke() -> int:
+	var checks:=0
+	var probe:=PatrolVehicle.new()
+	add_child(probe)
+	var empty: Array[Node3D]=[]
+	# Full-lock city turns must remain possible while holding the gas.
+	for side in [-1.0,1.0]:
+		probe.position=Vector3(3.25,0.08,9.0)
+		probe.rotation.y=0.0
+		probe.speed=8.5
+		probe.steering=side
+		for k in range(150):
+			assert(not probe.step(1.0,side,false,0.02,empty))
+			checks+=1
+			if absf(probe.rotation.y)>=PI*0.5-0.025:
+				break
+		assert(absf(probe.rotation.y)>=PI*0.5-0.04)
+		assert(probe.road_clear(probe.position,probe.rotation.y))
+	assert(probe.steering_limit_at(12.0)>0.28)
+	assert(probe.steering_limit_at(13.9)>0.25)
+	assert(probe.steering_limit_at(23.0)<probe.steering_limit_at(12.0))
+	assert(is_equal_approx(probe.corner_speed_at(0.0),probe.max_forward))
+	assert(is_equal_approx(probe.corner_speed_at(1.0),8.5))
+	probe.traction=0.72
+	assert(probe.corner_speed_at(1.0)<8.5 and probe.steering_limit_at(12.0)<0.30)
+	probe.queue_free()
+	# Verify every planted footprint, including former intersection trees at z=79.
+	assert(not RoadNetwork.roadside_clear(Vector3(11.6,0,79),2.2))
+	assert(vegetation_sites.size()>10)
+	for site in vegetation_sites:
+		assert(RoadNetwork.roadside_clear(site["position"],float(site["radius"])))
+		checks+=1
+	assert(street_light_sites.size()==120 and street_lights.size()==8)
+	for axis_value in RoadNetwork.AXES:
+		for segment_value in RoadNetwork.SEGMENTS:
+			for offset in [-39.0,0.0,39.0]:
+				var a:=float(axis_value)
+				var along:=float(segment_value)+float(offset)
+				for point in [Vector3(a,0,along),Vector3(along,0,a)]:
+					var nearest:=INF
+					for site in street_light_sites:
+						nearest=minf(nearest,site.distance_to(point))
+					assert(nearest<25.0)
+					checks+=1
+	var saved_climate:=climate.serialize()
+	var old_quality:=quality
+	var old_officer:=officer.position
+	climate.elapsed=WorldClimate.DAY_SECONDS*23.0/24.0
+	climate.mode=1
+	for profile in range(3):
+		quality=profile
+		for focus in [Vector3(0,0,-40),Vector3(126,0,-168),Vector3(-168,0,42),Vector3(84,0,126)]:
+			officer.position=focus
+			apply_climate()
+			var count:=0
+			var nearest:=INF
+			for light in street_lights:
+				if light.visible:
+					count+=1
+					nearest=minf(nearest,light.position.distance_to(focus))
+					assert(not light.shadow_enabled)
+			assert(count==[4,6,8][profile] and nearest<25.0)
+			assert(world_env.ambient_light_energy>=0.50 and lamp_surface.emission_energy_multiplier>0.0)
+			checks+=3
+	climate.elapsed=WorldClimate.DAY_SECONDS*12.0/24.0
+	apply_climate()
+	for light in street_lights:
+		assert(not light.visible)
+	climate.restore(saved_climate)
+	quality=old_quality
+	officer.position=old_officer
+	apply_climate()
+	print("CITY_STABILIZATION_SMOKE_OK turn_left_right=true lamps=",street_light_sites.size()," vegetation=",vegetation_sites.size()," quality=3")
+	return checks+20
+
+func dispatch_decision_smoke() -> int:
+	var checks:=0
+	for kind in range(DispatchMission.CATALOG.size()):
+		var probe:=DispatchMission.new()
+		assert(probe.begin(0,kind))
+		assert(probe.act(false) and probe.act(true) and probe.act(true) and probe.act(true))
+		assert(probe.phase=="report" and probe.classify(kind,true)=="classified")
+		assert(probe.phase=="decision" and probe.decision_options().size()==3)
+		assert(probe.decide(probe.expected_decision(),false)=="" and probe.phase=="decision")
+		var wrong:=posmod(probe.expected_decision()+1,3)
+		assert(probe.decide(wrong,true)=="wrong" and probe.errors==1 and probe.phase=="decision")
+		assert(probe.decide(probe.expected_decision(),true)=="accepted" and not probe.decision_text.is_empty())
+		assert(probe.remaining==5.0 and probe.tick(5.0)=="complete")
+		probe.reset()
+		assert(probe.decision_text.is_empty())
+		checks+=10
+	print("DISPATCH_DECISION_SMOKE_OK scenarios=7 evidence_gate=true wrong_choice=true fixed_service=5s")
+	return checks
 
 func realistic_motion_smoke() -> int:
 	var probe:=PatrolVehicle.new()
@@ -3835,12 +4005,26 @@ func offer_dispatch(kind: int=-1) -> bool:
 	for i in range(DispatchMission.CATALOG.size()):
 		if i!=DispatchMission.MULTI_CRASH or pair.x>=0:
 			scenarios.append(i)
-	var scenario:=scenarios[rng.randi_range(0,scenarios.size()-1)] if kind<0 else kind
+	var scenario:=choose_dispatch_scenario(scenarios) if kind<0 else kind
 	if scenario==DispatchMission.MULTI_CRASH:
 		if pair.x<0:
 			return false
 		return begin_city_incident(pair.x,scenario,pair.y)
 	return begin_city_incident(candidates[rng.randi_range(0,candidates.size()-1)],scenario)
+
+# Favor the current specialization and avoid immediate repeat calls where possible.
+func choose_dispatch_scenario(scenarios: Array[int]) -> int:
+	var weights: Array[int]=[]
+	var last_type: String=String(dispatch_log.back().get("type","")) if not dispatch_log.is_empty() else ""
+	var favorites: Array= [[],[0,5,6],[2,3,4],[0,5,1]][clampi(career.shift_specialty,0,3)]
+	for scenario in scenarios:
+		if scenarios.size()>1 and String(DispatchMission.CATALOG[scenario]["name"])==last_type:
+			continue
+		weights.append(scenario)
+		if favorites.has(scenario):
+			weights.append(scenario)
+			weights.append(scenario)
+	return weights[rng.randi_range(0,weights.size()-1)] if not weights.is_empty() else scenarios[0]
 
 func near_incident() -> bool:
 	if not dispatch.active() or driving:
@@ -3861,18 +4045,21 @@ func dispatch_action() -> void:
 			response_retry=0.0
 			spawn_response(dispatch.service_role(),dispatch.target)
 		if dispatch.phase in ["survey","report"]:
-			incident_cones.visible=true
+			incident_cones.visible=dispatch.kind!=2
 		notice=dispatch.instructions()
 	else:
 		notice="Остановитесь, выйдите и подойдите к месту вызова."
 	update_hud()
 
 func report_dispatch(choice: int) -> void:
-	var result:=dispatch.classify(choice,near_incident())
+	var deciding:=dispatch.phase=="decision"
+	var result:=dispatch.decide(choice,near_incident()) if deciding else dispatch.classify(choice,near_incident())
 	if result=="wrong":
 		score-=5
 		career.register_event("dispatch_wrong")
-		notice="Неверная классификация происшествия: -5. Осмотрите признаки."
+		notice="Неверное решение: -5. Проверьте обстоятельства." if deciding else "Неверная классификация происшествия: -5. Осмотрите признаки."
+	elif result=="classified":
+		notice="Тип вызова подтверждён. Выберите правильное дальнейшее действие."
 	elif result=="accepted":
 		var role:=dispatch.service_role()
 		if not role.is_empty():
@@ -3928,6 +4115,7 @@ func finish_dispatch(outcome: String) -> void:
 			result_name="Отклонён"
 			notice="Диспетчер: вызов передан другой смене."
 	dispatch_log.append({"id":dispatch.serial,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
+	dispatch_log.back()["decision"]=dispatch.decision_text
 	dispatch_log.back()["priority"]=dispatch.priority_name()
 	dispatch_log.back()["service"]=response_name(dispatch.service_role())
 	dispatch_log.back()["participants"]=2 if incident_secondary>=0 else 1
@@ -3994,21 +4182,37 @@ func update_dispatch_hud() -> void:
 	evidence.text="До места %.0f м  |  %s%s\n%s"%[distance,c["plate"],participants,dispatch.instructions()]
 	dispatch_cancel_button.visible=dispatch.phase!="service"
 	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
-	dispatch_action_button.visible=dispatch.phase!="report"
+	dispatch_action_button.visible=dispatch.phase not in ["report","decision"]
 	dispatch_action_button.text=dispatch.action_text()
 	dispatch_action_button.disabled=dispatch.phase=="service" or (dispatch.phase!="offered" and not near_incident())
 	if dispatch.phase=="report":
 		place_control(dispatch_cancel_button,Rect2(screen.x-147,screen.y-87,130,58))
-		for b in dispatch_report_buttons:
+		for i in range(dispatch_report_buttons.size()):
+			var b:=dispatch_report_buttons[i]
 			b.visible=true
 			b.disabled=not near_incident()
+			b.text=String(DispatchMission.CATALOG[i]["name"])
+			b.add_theme_font_size_override("font_size",20)
+			place_control(b,Rect2(screen.x-512+float(i%2)*256.0,screen.y-430+floori(float(i)/2.0)*62.0,240,56))
+	elif dispatch.phase=="decision":
+		place_control(dispatch_cancel_button,Rect2(screen.x-147,screen.y-87,130,58))
+		var options:=dispatch.decision_options()
+		for i in range(options.size()):
+			var b:=dispatch_report_buttons[i]
+			b.visible=true
+			b.disabled=not near_incident()
+			b.text=String(options[i])
+			b.add_theme_font_size_override("font_size",19)
+			place_control(b,Rect2(screen.x-490,screen.y-350+float(i)*64.0,474,56))
 
 func refresh_dispatch_history() -> void:
 	tablet_title.text="ЖУРНАЛ ВЫЗОВОВ · ДИСПЕТЧЕР"
 	var lines: Array[String]=[]
 	for i in range(dispatch_log.size()-1,maxi(-1,dispatch_log.size()-6),-1):
 		var row: Dictionary=dispatch_log[i]
-		lines.append("№%03d  |  %s  |  %s  |  %s  |  +%d AZN"%[row["id"],row["type"],row["plate"],row["result"],row["bonus"]])
+		lines.append("№%03d | %s | %s | %s | +%d AZN | Ошибки: %d"%[row["id"],row["type"],row["plate"],row["result"],row["bonus"],int(row.get("errors",0))])
+		if i==dispatch_log.size()-1 and not String(row.get("decision","")).is_empty():
+			lines.append("Решение: "+String(row["decision"]))
 	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Вызовов пока нет."
 	tablet_sum.text="Выполнено: %d  |  Не выполнено: %d  |  Бонусы: %d AZN (игровые)"%[dispatch_done,dispatch_failed,dispatch_bonus]
 
@@ -4024,7 +4228,8 @@ func dispatch_smoke() -> int:
 	assert(probe.act(true) and probe.phase=="report")
 	assert(probe.classify(0,true)=="wrong" and probe.errors==1)
 	assert(probe.classify(1,false)=="" and probe.phase=="report")
-	assert(probe.classify(1,true)=="accepted")
+	assert(probe.classify(1,true)=="classified" and probe.phase=="decision")
+	assert(probe.decide(probe.expected_decision(),true)=="accepted")
 	assert(probe.tick(4.0)=="" and probe.tick(1.0)=="complete")
 	probe.reset()
 	assert(probe.begin(2,2) and probe.act(false) and probe.tick(180.0)=="timeout")
@@ -4064,6 +4269,8 @@ func dispatch_smoke() -> int:
 	report_dispatch(1)
 	assert(dispatch.phase=="report" and dispatch.errors==1)
 	report_dispatch(0)
+	assert(dispatch.phase=="decision" and dispatch_bonus==prior_bonus)
+	report_dispatch(dispatch.expected_decision())
 	assert(dispatch.phase=="service" and response_id>=0)
 	assert(is_equal_approx(dispatch.remaining,5.0) and dispatch_bonus==prior_bonus)
 	for k in range(99):
@@ -5483,7 +5690,8 @@ func emergency_services_smoke() -> int:
 		assert(probe.begin(0,kind) and probe.priority_name()=="Срочный")
 		assert(probe.act(false) and probe.remaining==120.0)
 		assert(probe.act(true) and probe.act(true) and probe.act(true))
-		assert(probe.classify(kind,true)=="accepted" and probe.remaining==5.0)
+		assert(probe.classify(kind,true)=="classified")
+		assert(probe.decide(probe.expected_decision(),true)=="accepted" and probe.remaining==5.0)
 		assert(probe.tick(4.9)=="" and probe.tick(0.1)=="complete")
 		var fixture:=isolate_service_fixture(0)
 		var c: Dictionary=cars[0]
@@ -5514,6 +5722,8 @@ func emergency_services_smoke() -> int:
 				assert(not dispatch_report_buttons[i].get_global_rect().intersects(dispatch_report_buttons[j].get_global_rect()))
 			assert(not dispatch_report_buttons[i].get_global_rect().intersects(dispatch_cancel_button.get_global_rect()))
 		report_dispatch(kind)
+		assert(dispatch.phase=="decision")
+		report_dispatch(dispatch.expected_decision())
 		assert(dispatch.phase=="service" and dispatch.remaining==5.0)
 		update_dispatch(4.0)
 		assert(dispatch.active() and dispatch_bonus==prior_bonus)
@@ -5578,6 +5788,7 @@ func multi_incident_smoke() -> int:
 	dispatch_action()
 	assert(dispatch.phase=="report")
 	report_dispatch(DispatchMission.MULTI_CRASH)
+	report_dispatch(dispatch.expected_decision())
 	assert(dispatch.phase=="service" and dispatch.remaining==5.0)
 	update_dispatch(4.0)
 	assert(first["state"]=="incident" and second["state"]=="incident")
@@ -5601,6 +5812,7 @@ func multi_incident_smoke() -> int:
 	dispatch_action()
 	dispatch_action()
 	report_dispatch(DispatchMission.ROADWORKS)
+	report_dispatch(dispatch.expected_decision())
 	assert(dispatch.phase=="service")
 	update_dispatch(5.0)
 	assert(not dispatch.active() and first["state"]=="drive" and not incident_roadwork.visible)
@@ -5892,8 +6104,8 @@ func apply_climate() -> void:
 		sky_surface.ground_horizon_color=sky_surface.sky_horizon_color
 		sky_surface.ground_bottom_color=Color("#242b33").lerp(Color("#79796b"),day)
 		sky_updates+=1
-	world_env.ambient_light_color=Color("#889dbd").lerp(Color("#c9dbe8"),day)
-	world_env.ambient_light_energy=0.34+0.38*light
+	world_env.ambient_light_color=Color("#b0bfd3").lerp(Color("#c9dbe8"),day)
+	world_env.ambient_light_energy=0.50+0.22*light
 	sun_light.light_energy=0.10+0.88*light
 	sun_light.light_color=Color("#b1c5ef").lerp(Color("#fff0d9"),day)
 	var sun_step:=floori(climate.hour()*4.0)
@@ -5908,23 +6120,7 @@ func apply_climate() -> void:
 	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	var lamps_needed:=climate.lights_needed()
-	lamp_on=art.material(Color("#fff0cc"),0.5,0.0,1.8)
-	lamp_off=art.material(Color("#eee4c9"),0.8)
-	var street_flag:=int(lamps_needed)
-	if last_street_flag!=street_flag:
-		last_street_flag=street_flag
-		for lens in street_lamps:
-			lens.material_override=lamp_on if lamps_needed else lamp_off
-	var near_lights: Array[OmniLight3D]=[]
-	for point in street_lights:
-		if lamps_needed and not indoors and point.global_position.distance_squared_to(officer.position)<900.0:
-			near_lights.append(point)
-	near_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D)->bool: return a.global_position.distance_squared_to(officer.position)<b.global_position.distance_squared_to(officer.position))
-	var enabled_lights:=near_lights.slice(0,mini([1,2,3][quality],near_lights.size()))
-	for point in street_lights:
-		var should_show:=enabled_lights.has(point)
-		if point.visible!=should_show:
-			point.visible=should_show
+	update_street_lighting(lamps_needed)
 	if is_instance_valid(patrol_car.head_beam):
 		patrol_car.head_beam.visible=climate.headlights() and not indoors
 		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
@@ -6118,6 +6314,9 @@ func build_outer_districts() -> void:
 			if park:
 				for i in range(5):
 					var point:=center+Vector3(-20.0+10.0*float(i),0,14.0)
+					if not RoadNetwork.roadside_clear(point,2.2):
+						continue
+					vegetation_sites.append({"position":point,"radius":2.2})
 					art.taper(self,point+Vector3(0,1.5,0),0.20,0.28,3.0,art.material(Color("#75594a"),0.9))
 					art.oval(self,point+Vector3(0,3.7,0),Vector3(4.0,4.6,4.0),lawn)
 				art.cube(self,center+Vector3(0,0.19,0),Vector3(48,0.12,4.2),concrete)

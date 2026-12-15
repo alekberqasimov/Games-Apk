@@ -14,6 +14,18 @@ const CATALOG := [
 	{"name":"ДТП: два авто","clue":"На одной полосе остановлены два автомобиля со следами повреждений. Движение затруднено.","bonus":160,"points":50,"priority":1,"service":"tow"},
 	{"name":"Дорожные работы","clue":"Машина дорожной службы и временные знаки сужения полосы. Требуется организовать проезд.","bonus":80,"points":30,"priority":1,"service":""}
 ]
+# Different field procedures and a second, evidence-based response decision.
+# These are fictional game tasks, not real-world emergency instructions.
+const OPERATIONS := [
+	{"secure":"Оградить место","survey":"Осмотреть ущерб","secure_hint":"Обозначьте место ДТП и ограничьте проезд.","survey_hint":"Зафиксируйте повреждения и отсутствие пострадавших.","options":["Разрешить ехать без проверки","Передать авто эвакуатору","Закрыть вызов без доклада"],"answer":1},
+	{"secure":"Обозначить авто","survey":"Проверить поломку","secure_hint":"Обозначьте остановившийся автомобиль.","survey_hint":"Выясните причину остановки: поломка или столкновение.","options":["Вызвать эвакуатор","Оформить как столкновение","Оставить авто в полосе"],"answer":0},
+	{"secure":"Подойти к водителю","survey":"Уточнить просьбу","secure_hint":"Установите контакт с водителем.","survey_hint":"Уточните, почему водитель остановился и какая помощь нужна.","options":["Эвакуировать исправное авто","Задержать без основания","Помочь с продолжением пути"],"answer":2},
+	{"secure":"Оградить место","survey":"Уточнить состояние","secure_hint":"Обеспечьте доступ медицинской службы.","survey_hint":"Подтвердите запрос медицинской помощи.","options":["Передать вызов эвакуатору","Передать бригаде скорой","Закрыть вызов без помощи"],"answer":1},
+	{"secure":"Оградить зону","survey":"Осмотреть издали","secure_hint":"Обозначьте опасную зону, не приближайтесь к дыму.","survey_hint":"Подтвердите задымление и что водитель вне авто.","options":["Передать пожарной службе","Разрешить движение авто","Оформить обычную поломку"],"answer":0},
+	{"secure":"Оградить оба авто","survey":"Учесть участников","secure_hint":"Обозначьте оба автомобиля и затруднение движения.","survey_hint":"Зафиксируйте двух участников и оба номерных знака.","options":["Оформить только одно авто","Отпустить без оформления","Передать оба авто на эвакуацию"],"answer":2},
+	{"secure":"Обозначить сужение","survey":"Проверить проезд","secure_hint":"Обозначьте участок дорожных работ.","survey_hint":"Проверьте, что проезд организован и не требует эвакуации.","options":["Эвакуировать дорожную службу","Подтвердить безопасный проезд","Игнорировать сужение полосы"],"answer":1}
+]
+var decision_text := ""
 var phase := "idle"
 var target := -1
 var kind := 0
@@ -41,6 +53,7 @@ func begin(index: int,scenario: int) -> bool:
 	remaining=OFFER_TIME
 	elapsed=0.0
 	errors=0
+	decision_text=""
 	return true
 
 func reset() -> void:
@@ -49,6 +62,7 @@ func reset() -> void:
 	remaining=0.0
 	elapsed=0.0
 	errors=0
+	decision_text=""
 
 func act(on_foot_near: bool) -> bool:
 	match phase:
@@ -78,6 +92,22 @@ func classify(choice: int,on_foot_near: bool) -> String:
 	if choice!=kind:
 		errors+=1
 		return "wrong"
+	phase="decision"
+	return "classified"
+
+func decision_options() -> Array:
+	return OPERATIONS[kind]["options"]
+
+func expected_decision() -> int:
+	return int(OPERATIONS[kind]["answer"])
+
+func decide(choice: int,on_foot_near: bool) -> String:
+	if phase!="decision" or not on_foot_near or choice<0 or choice>=decision_options().size():
+		return ""
+	if choice!=expected_decision():
+		errors+=1
+		return "wrong"
+	decision_text=String(decision_options()[choice])
 	phase="service"
 	remaining=SERVICE_TIME
 	return "accepted"
@@ -100,8 +130,8 @@ func action_text() -> String:
 	match phase:
 		"offered": return "Принять вызов"
 		"enroute": return "На месте"
-		"secure": return "Поставить конусы"
-		"survey": return "Осмотреть"
+		"secure": return String(OPERATIONS[kind]["secure"])
+		"survey": return String(OPERATIONS[kind]["survey"])
 		"service": return "Служба в пути"
 		_: return ""
 
@@ -109,8 +139,9 @@ func instructions() -> String:
 	match phase:
 		"offered": return "Приоритет: %s. Сообщение об остановившемся автомобиле."%priority_name()
 		"enroute": return "Следуйте к оранжевой метке, выйдите и подойдите к автомобилю."
-		"secure": return "Установите сигнальные конусы."
-		"survey": return "Осмотрите автомобиль и выясните причину."
+		"secure": return String(OPERATIONS[kind]["secure_hint"])
+		"survey": return String(OPERATIONS[kind]["survey_hint"])
 		"report": return String(CATALOG[kind]["clue"])
-		"service": return "Доклад принят. Завершение через 5 секунд."
+		"decision": return "%s подтверждено. Выберите дальнейшее действие."%String(CATALOG[kind]["name"])
+		"service": return "Решение принято. Завершение через 5 секунд."
 		_: return ""

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.1 candidate — Stability & Scenario Depth
+Owner-reported steering, night illumination and tree placement fixes; turn-aware gas, pooled citywide street lights, validated vegetation, distinct seven-call procedures and mandatory response choices with specialty-weighted rotation. Retained existing map, collision checks, five-second service and save format. Code 30; native/Android CI pending.
+
 ## 0.18.0 candidate — Citizen Interaction & Career
 Voluntary sidewalk citizen contact, local identity documents and wanted lookup, evidence-gated outcomes, per-shift history and role exchange, next-shift specialty selection, four uniforms and differentiated shoulder insignia. Code 29; CI pending. Map expansion and personal economy deferred to next packages.
 

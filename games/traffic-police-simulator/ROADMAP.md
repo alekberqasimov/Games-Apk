@@ -13,6 +13,7 @@
 - 0.16.3 combined career expansion (0.16.1–0.16.3): awards, stats, specializations, fleet and upgrades candidate.
 - 0.17.0 realistic experience candidate: arcade dynamics, patrol animations, original motion audio, lights, camera and rain. Full suspension/crash physics and custom vehicle geometry remain future enhancements.
 - 0.18.0 Citizen Interaction & Career candidate (owner prioritized citizen checks): citizen contact, database, specialty queue and uniform improvements.
-- 0.18.1 expanded map and districts; 0.18.2 personal economy and equipment; 0.18.3 command and richer citizen events.
+- 0.18.1 mandatory stability gate: handling, citywide night light, vegetation and dispatch depth. Owner phone acceptance required before expansion.
+- 0.18.2 expanded map and districts; 0.18.3 personal economy and equipment; command and richer citizen events follow after stability acceptance.
 - 0.19.0 optimization and defect closure.
 - 1.0.0 validated release.

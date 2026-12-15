@@ -32,6 +32,11 @@ static func horizontal_limit(z: float) -> float:
 static func corridor(pos: Vector2,extra: float=0.0) -> bool:
 	return absf(pos.x)<=MAP_BOUND and absf(pos.y)<=MAP_BOUND and (road_distance(pos.x)<=9.25+extra or road_distance(pos.y)<=horizontal_limit(pos.y)+extra)
 
+# Entire object footprint, including the crown, must be outside both
+# intersecting road corridors. Do not rely on its distance to just one street.
+static func roadside_clear(pos: Vector3,radius: float) -> bool:
+	return absf(pos.x)+radius<=MAP_BOUND and absf(pos.z)+radius<=MAP_BOUND and not corridor(Vector2(pos.x,pos.z),radius)
+
 static func district(pos: Vector3) -> String:
 	if absf(pos.x)<=84.0 and absf(pos.z)<=84.0:
 		return "Центр"

@@ -98,12 +98,20 @@ static func footprint_hits_point(pos: Vector3,angle: float,point: Vector3) -> bo
 	var forward:=Vector2(-sin(angle),-cos(angle))
 	return absf(delta.dot(side))<HALF_WIDTH+0.34 and absf(delta.dot(forward))<HALF_LENGTH+0.34
 
-# Preserve swept collision checks and reverse recovery. Bound high-speed cornering
-# by available lateral acceleration and gradually reduce acceleration near top speed.
+# Restore responsive city-speed steering. Only blend into a high-speed limit;
+# the previous hard lateral cap made normal 90-degree street turns impossible.
 func steering_limit_at(velocity: float) -> float:
-	var original:=lerpf(0.51,0.16,clampf(absf(velocity)/maxf(1.0,max_forward),0.0,1.0))
-	var lateral:=lerpf(3.0,5.2,clampf(traction,0.0,1.0))
-	return minf(original,atan(lateral*WHEELBASE/maxf(1.0,velocity*velocity)))
+	var magnitude:=absf(velocity)
+	var original:=lerpf(0.51,0.16,clampf(magnitude/maxf(1.0,max_forward),0.0,1.0))
+	var high_speed:=minf(original,atan(13.0*WHEELBASE/maxf(1.0,velocity*velocity)))
+	var limit:=lerpf(original,high_speed,smoothstep(12.5,25.0,magnitude))
+	return limit*lerpf(0.76,1.0,clampf(traction,0.0,1.0))
+
+# Holding gas during a sharp turn no longer forces acceleration into a curb.
+# Straight-line top speed and swept collision/reverse handling are unchanged.
+func corner_speed_at(steer_amount: float) -> float:
+	var curve:=smoothstep(0.22,1.0,absf(steer_amount))
+	return lerpf(max_forward,8.5*lerpf(0.78,1.0,traction),curve)
 
 func acceleration_factor(velocity: float) -> float:
 	return 1.0-0.22*smoothstep(0.55,1.0,absf(velocity)/maxf(1.0,max_forward))
@@ -123,10 +131,15 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 		elif throttle*speed<-0.04:
 			speed=move_toward(speed,0.0,9.5*traction*sub)
 		else:
-			var target:=max_forward*throttle if throttle>0.0 else MAX_REVERSE*throttle
-			speed=move_toward(speed,target,(acceleration*acceleration_factor(speed) if throttle>0.0 else 2.8)*traction*sub)
+			var target:=minf(max_forward*throttle,corner_speed_at(steering)) if throttle>0.0 else MAX_REVERSE*throttle
+			var rate:=acceleration*acceleration_factor(speed) if throttle>0.0 else 2.8
+			if throttle>0.0 and speed>target:
+				rate=5.8
+			speed=move_toward(speed,target,rate*traction*sub)
+		if not brake and speed>corner_speed_at(steering) and absf(steering)>0.22:
+			speed=move_toward(speed,corner_speed_at(steering),3.5*traction*sub)
 		var limit:=steering_limit_at(speed)
-		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit*lerpf(0.78,1.0,traction))*sub,-PI,PI)
+		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit)*sub,-PI,PI)
 		var forward:=Vector3(-sin(angle),0,-cos(angle))
 		var pos:=position+forward*speed*sub
 		var recover:=throttle<-0.06 and speed<0.0 and not brake
