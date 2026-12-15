@@ -24,7 +24,7 @@ class CalendarLifecycleTest {
     @get:Rule val compose=createEmptyComposeRule()
     private val instrumentation get()=InstrumentationRegistry.getInstrumentation()
     private val context get()=instrumentation.targetContext
-    private fun forget(){instrumentation.runOnMainSync{SyntheticJournalSession.forgetSnapshotForInstrumentation(context)}}
+    private fun forget(){awaitIdleAndForget(instrumentation)}
     private fun clear(){
         check(context.packageName=="com.finpocket.budget.test" && BuildConfig.PERSISTENT_PREVIEW)
         forget()
@@ -65,6 +65,8 @@ class CalendarLifecycleTest {
             type("cal-name","Synthetic bill")
             type("cal-amount","15")
             click("cal-save",true)
+            // A form text field can already contain the label before the write commits.
+            compose.waitUntil(timeoutMillis=30_000){compose.onAllNodesWithTag("cal-name").fetchSemanticsNodes().isEmpty()}
             waitText("Synthetic bill")
         }
         forget()

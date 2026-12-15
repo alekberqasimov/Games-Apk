@@ -26,7 +26,7 @@ class JournalLifecycleTest {
     private val database get()=context.getDatabasePath(LedgerKeyVault.DB_NAME)
 
     private fun forget() {
-        instrumentation.runOnMainSync { SyntheticJournalSession.forgetSnapshotForInstrumentation(context) }
+        awaitIdleAndForget(instrumentation)
     }
 
     private fun clear() {

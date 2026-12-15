@@ -26,7 +26,7 @@ class PlanningLifecycleTest {
     private val context get()=instrumentation.targetContext
 
     private fun forget() {
-        instrumentation.runOnMainSync{SyntheticJournalSession.forgetSnapshotForInstrumentation(context)}
+        awaitIdleAndForget(instrumentation)
     }
     private fun clear() {
         check(context.packageName=="com.finpocket.budget.test" && BuildConfig.PERSISTENT_PREVIEW)
