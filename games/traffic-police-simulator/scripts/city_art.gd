@@ -205,8 +205,15 @@ func loft(key: String, sections: Array[Vector4], bevel: float) -> ArrayMesh:
 	mesh_cache[key]=shape
 	return shape
 
-func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String) -> void:
+func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String,animated: bool=false) -> void:
 	style=clampi(style,0,2)
+	var body: Node3D=root
+	var rigs: Array[Node3D]=[]
+	if animated:
+		body=Node3D.new()
+		body.name="ChassisVisual"
+		root.add_child(body)
+		root.set_meta("chassis",body)
 	var paint:=material(color,0.32,0.14)
 	var glass:=material(Color("#344e62"),0.18,0.18)
 	var rubber:=material(Color("#20262a"),0.94)
@@ -222,55 +229,72 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 		Vector4(0.76,0.91,0.34,0.96+tall*0.5),
 		Vector4(1.93,0.86,0.37,0.93+tall*0.5),
 		Vector4(2.16,0.77,0.44,0.79+tall*0.5)]
-	mesh_node(root,loft("body%d"%style,body_profile,0.11),Vector3.ZERO,paint)
+	mesh_node(body,loft("body%d"%style,body_profile,0.11),Vector3.ZERO,paint)
 	var cabin_profile: Array[Vector4]=[
 		Vector4(-0.99,0.76,0.86+tall*0.5,1.03+tall),
 		Vector4(-0.40,0.69,0.87+tall*0.5,1.48+tall),
 		Vector4(rear-0.46,0.68,0.87+tall*0.5,1.48+tall),
 		Vector4(rear,0.76,0.86+tall*0.5,1.02+tall)]
-	mesh_node(root,loft("glass%d"%style,cabin_profile,0.07),Vector3.ZERO,glass)
+	mesh_node(body,loft("glass%d"%style,cabin_profile,0.07),Vector3.ZERO,glass)
 	var roof_profile: Array[Vector4]=[
 		Vector4(-0.46,0.61,1.43+tall,1.49+tall),
 		Vector4(-0.30,0.66,1.43+tall,1.53+tall),
 		Vector4(rear-0.55,0.65,1.43+tall,1.53+tall),
 		Vector4(rear-0.38,0.59,1.43+tall,1.49+tall)]
-	mesh_node(root,loft("roof%d"%style,roof_profile,0.025),Vector3.ZERO,paint)
-	cube(root,Vector3(0,0.48,-2.17),Vector3(1.50,0.14,0.13),trim)
-	cube(root,Vector3(0,0.68+tall*0.5,-2.175),Vector3(0.72,0.15,0.045),trim)
+	mesh_node(body,loft("roof%d"%style,roof_profile,0.025),Vector3.ZERO,paint)
+	cube(body,Vector3(0,0.48,-2.17),Vector3(1.50,0.14,0.13),trim)
+	cube(body,Vector3(0,0.68+tall*0.5,-2.175),Vector3(0.72,0.15,0.045),trim)
 	for row in range(3):
-		cube(root,Vector3(0,0.63+tall*0.5+row*0.043,-2.2),Vector3(0.64,0.014,0.015),chrome)
-	cube(root,Vector3(0,0.46,2.17),Vector3(1.52,0.13,0.12),trim)
+		cube(body,Vector3(0,0.63+tall*0.5+row*0.043,-2.2),Vector3(0.64,0.014,0.015),chrome)
+	cube(body,Vector3(0,0.46,2.17),Vector3(1.52,0.13,0.12),trim)
 	for side in [-1,1]:
 		for z in [-1.34,1.34]:
-			var tire:=taper(root,Vector3(side*0.89,0.35,z),0.34,0.34,0.235,rubber)
+			var wheel_parent: Node3D=body
+			var origin:=Vector3.ZERO
+			if animated:
+				var mount:=Node3D.new()
+				mount.name="WheelMount_%d"%rigs.size()
+				mount.position=Vector3(side*0.89,0.35,z)
+				root.add_child(mount)
+				var spin:=Node3D.new()
+				mount.add_child(spin)
+				mount.set_meta("spin",spin)
+				mount.set_meta("front",z<0.0)
+				rigs.append(mount)
+				wheel_parent=spin
+				origin=mount.position
+			var tire:=taper(wheel_parent,Vector3(side*0.89,0.35,z)-origin,0.34,0.34,0.235,rubber)
 			tire.rotation.z=PI*0.5
-			var rim:=taper(root,Vector3(side*1.018,0.35,z),0.232,0.232,0.035,alloy)
+			var rim:=taper(wheel_parent,Vector3(side*1.018,0.35,z)-origin,0.232,0.232,0.035,alloy)
 			rim.rotation.z=PI*0.5
-			var inset:=taper(root,Vector3(side*1.043,0.35,z),0.161,0.161,0.02,trim)
+			var inset:=taper(wheel_parent,Vector3(side*1.043,0.35,z)-origin,0.161,0.161,0.02,trim)
 			inset.rotation.z=PI*0.5
 			for spoke in range(5):
-				var blade:=cube(root,Vector3(side*1.057,0.35,z),Vector3(0.022,0.052,0.34),alloy)
+				var blade:=cube(wheel_parent,Vector3(side*1.057,0.35,z)-origin,Vector3(0.022,0.052,0.34),alloy)
 				blade.rotation.x=spoke*PI/5.0
-			var hub:=taper(root,Vector3(side*1.07,0.35,z),0.065,0.065,0.023,chrome)
+			var hub:=taper(wheel_parent,Vector3(side*1.07,0.35,z)-origin,0.065,0.065,0.023,chrome)
 			hub.rotation.z=PI*0.5
-		var head:=cube(root,Vector3(side*0.61,0.79+tall*0.5,-2.04),Vector3(0.35,0.095,0.14),material(Color("#f9e7bf"),0.22,0.05,0.5))
+		var head:=cube(body,Vector3(side*0.61,0.79+tall*0.5,-2.04),Vector3(0.35,0.095,0.14),material(Color("#f9e7bf"),0.22,0.05,0.5))
 		head.rotation.y=side*0.23
 		head.set_meta("weather_lamp","head")
-		var tail:=cube(root,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
+		var tail:=cube(body,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
 		tail.set_meta("weather_lamp","tail")
-		cube(root,Vector3(side*0.91,0.74+tall*0.5,0.18),Vector3(0.014,0.36,0.028),trim)
+		cube(body,Vector3(side*0.91,0.74+tall*0.5,0.18),Vector3(0.014,0.36,0.028),trim)
 		for z in [-0.21,0.98]:
-			cube(root,Vector3(side*0.918,0.88+tall*0.5,z),Vector3(0.035,0.045,0.17),chrome)
-		cube(root,Vector3(side*0.71,1.19+tall*0.8,0.12),Vector3(0.055,0.37,0.095),trim)
-		oval(root,Vector3(side*1.01,1.05+tall*0.65,-0.66),Vector3(0.27,0.12,0.20),paint)
+			cube(body,Vector3(side*0.918,0.88+tall*0.5,z),Vector3(0.035,0.045,0.17),chrome)
+		cube(body,Vector3(side*0.71,1.19+tall*0.8,0.12),Vector3(0.055,0.37,0.095),trim)
+		oval(body,Vector3(side*1.01,1.05+tall*0.65,-0.66),Vector3(0.27,0.12,0.20),paint)
 		if police:
-			cube(root,Vector3(side*0.922,0.70,0.0),Vector3(0.014,0.19,1.85),material(Color("#205b97"),0.52))
+			cube(body,Vector3(side*0.922,0.70,0.0),Vector3(0.014,0.19,1.85),material(Color("#205b97"),0.52))
 	if police:
-		cube(root,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
-		cube(root,Vector3(-0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#215ab6"),0.21,0.0,0.7))
-		cube(root,Vector3(0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#c13d47"),0.21,0.0,0.6))
+		cube(body,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
+		var blue_lens:=cube(body,Vector3(-0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#215ab6"),0.21,0.0,0.7))
+		var red_lens:=cube(body,Vector3(0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#c13d47"),0.21,0.0,0.6))
+		if animated:
+			root.set_meta("blue_lens",blue_lens)
+			root.set_meta("red_lens",red_lens)
 	for side in [-1,1]:
-		cube(root,Vector3(0,0.50,side*2.245),Vector3(0.52,0.115,0.022),material(Color("#eeeae0"),0.65))
+		cube(body,Vector3(0,0.50,side*2.245),Vector3(0.52,0.115,0.022),material(Color("#eeeae0"),0.65))
 		var label:=Label3D.new()
 		label.text=plate
 		label.font_size=48
@@ -280,8 +304,10 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 		label.position=Vector3(0,0.50,side*2.261)
 		label.rotation.y=0.0 if side==1 else PI
 		label.no_depth_test=false
-		root.add_child(label)
+		body.add_child(label)
 	root.set_meta("vehicle_style",style)
+	if animated:
+		root.set_meta("wheel_rigs",rigs)
 
 func decorate_building(root: Node3D, x: float, z: float, h: float, sx: int, sz: int, variant: int, near: bool) -> void:
 	var wall: StandardMaterial3D=wall_mats[variant%wall_mats.size()]

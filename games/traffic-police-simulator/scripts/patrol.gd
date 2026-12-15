@@ -221,6 +221,8 @@ var look_touches: Dictionary = {}
 var action_touches: Dictionary = {}
 var sensitivity := 1.0
 var camera_distance := 6.5
+var ambient_audio_acc := 0.0
+var ambient_audio_density := 0.0
 var sprint_enabled := false
 var quality := 1
 var sun_light: DirectionalLight3D
@@ -1127,6 +1129,7 @@ func _physics_process(dt: float) -> void:
 	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
 	if tablet_open or history_open:
 		advance_traffic(dt)
+		patrol_car.update_motion_audio(false,false,climate.wetness,0.0)
 		patrol_car.update_lights(dt)
 		modal_refresh_acc+=dt
 		if career_view and modal_refresh_acc>=0.25:
@@ -1147,6 +1150,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
+	update_realism(dt)
 	patrol_car.update_lights(dt)
 	update_camera(dt)
 	clock_acc+=dt
@@ -1283,9 +1287,29 @@ func drive_step(throttle: float, steer: float, brake: bool, dt: float) -> void:
 		if not test_mode and not preview_mode:
 			score-=5
 			career.register_event("collision")
+			patrol_car.play_impact()
 			save_profile()
 
+func update_realism(dt: float) -> void:
+	patrol_car.update_motion_fx(dt,navigation.active,driving)
+	ambient_audio_acc+=dt
+	if ambient_audio_acc>=0.4:
+		ambient_audio_acc=0.0
+		ambient_audio_density=0.0
+		for c in cars:
+			if c["state"]=="impounded" or float(c["speed"])<1.0:
+				continue
+			var node:=c["node"] as Node3D
+			var distance:=officer.position.distance_to(node.position)
+			if distance<35.0:
+				ambient_audio_density+=(1.0-distance/35.0)*clampf(float(c["speed"])/7.0,0.0,1.0)
+	patrol_car.update_motion_audio(driving,not indoors and not test_mode and not preview_mode,climate.wetness,ambient_audio_density)
+	patrol_car.beacon_enabled=quality>0 and not indoors and (climate.daylight()<0.6 or climate.condition()!=WorldClimate.CLEAR)
+	overlay.rain_speed=clampf(absf(patrol_car.speed)/maxf(1.0,patrol_car.max_forward),0.0,1.0) if driving else 0.0
+
 func update_vehicle_camera(dt: float) -> void:
+	var speed_ratio:=clampf(absf(patrol_car.speed)/maxf(1.0,patrol_car.max_forward),0.0,1.0)
+	camera.fov=lerpf(camera.fov,65.0+speed_ratio*(3.0 if first_person else 7.0),1.0-exp(-dt*4.0))
 	var center:=patrol_car.position
 	patrol_car.set_inside(first_person)
 	officer.visible=false
@@ -1321,6 +1345,7 @@ func update_camera(dt: float) -> void:
 		update_vehicle_camera(dt)
 		return
 	patrol_car.set_inside(false)
+	camera.fov=lerpf(camera.fov,65.0,1.0-exp(-dt*4.0))
 	var aim:=officer.position+Vector3(0,1.35,0)
 	var elevation:=maxf(0.09,pitch)
 	var offset:=Vector3(0,sin(elevation)*camera_distance,cos(elevation)*camera_distance).rotated(Vector3.UP,yaw)
@@ -2134,6 +2159,7 @@ func smoke_test() -> void:
 	checks+=career_expansion_smoke()
 	checks+=station_smoke()
 	checks+=climate_smoke()
+	checks+=realistic_motion_smoke()
 	checks+=priority_smoke()
 	checks+=expanded_city_smoke()
 	checks+=intelligent_traffic_smoke()
@@ -2598,8 +2624,90 @@ func capture_visuals() -> void:
 	if img.is_empty() or img.save_png(out.path_join("26_road_wet_high.png"))!=OK:
 		get_tree().quit(30)
 		return
+	# Actual animated patrol shell, wet road, brake/reverse materials and night beacon.
+	patrol_car.position=Vector3(3.25,0.08,-24.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.speed=0.0
+	patrol_car.steering=0.6
+	patrol_car.brake_command=true
+	patrol_car.set_inside(false)
+	climate.elapsed=WorldClimate.DAY_SECONDS*22.0/24.0
+	climate.mode=2
+	climate.wetness=1.0
+	apply_climate()
+	patrol_car.set_siren(true,false)
+	patrol_car.update_motion_fx(0.1,false,true)
+	patrol_car.update_lights(0.1)
+	camera.position=patrol_car.position+Vector3(5.7,2.8,6.0)
+	camera.look_at(patrol_car.position+Vector3(0,0.8,0))
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("27_realistic_patrol.png"))!=OK:
+		get_tree().quit(31)
+		return
+	patrol_car.set_siren(false,false)
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
+
+func realistic_motion_smoke() -> int:
+	var probe:=PatrolVehicle.new()
+	add_child(probe)
+	probe.setup_visuals(art)
+	probe.position=Vector3(3.25,0.08,-30.0)
+	probe.rotation.y=0.0
+	assert(probe.wheel_rigs.size()==4 and is_instance_valid(probe.chassis))
+	assert(probe.steering_limit_at(22.0)<probe.steering_limit_at(6.0))
+	var dry_limit:=probe.steering_limit_at(18.0)
+	probe.traction=0.72
+	assert(probe.steering_limit_at(18.0)<dry_limit)
+	probe.traction=1.0
+	assert(probe.acceleration_factor(22.0)<probe.acceleration_factor(3.0))
+	var empty: Array[Node3D]=[]
+	probe.update_motion_fx(0.1,false,true)
+	for k in range(10):
+		assert(not probe.step(1.0,0.0,false,0.1,empty))
+		probe.update_motion_fx(0.1,false,true)
+	assert(probe.speed>3.5 and probe.wheel_phase>0.01 and probe.body_pitch>0.0)
+	var pose_before:=probe.position
+	var angle_before:=probe.rotation.y
+	probe.steering=0.5
+	probe.update_motion_fx(0.1,false,true)
+	var front_count:=0
+	for mount in probe.wheel_rigs:
+		if bool(mount.get_meta("front",false)):
+			assert(absf(mount.rotation.y)>0.01)
+			front_count+=1
+		else:
+			assert(absf(mount.rotation.y)<0.001)
+	assert(front_count==2 and probe.position==pose_before and probe.rotation.y==angle_before)
+	assert(not probe.step(0.0,0.0,true,0.1,empty))
+	probe.update_motion_fx(0.1,false,true)
+	assert(probe.brake_material.emission_energy_multiplier>0.0 and probe.motion_decel>1.0)
+	probe.speed=-2.0
+	probe.update_motion_fx(0.1,false,true)
+	assert(probe.reverse_material.emission_energy_multiplier>0.0)
+	probe.beacon_enabled=true
+	probe.set_siren(true,false)
+	probe.update_lights(0.1)
+	assert(probe.beacon_light.visible and probe.blue_material.emission_energy_multiplier+probe.red_material.emission_energy_multiplier>0.0)
+	probe.beacon_enabled=false
+	probe.update_lights(0.1)
+	assert(not probe.beacon_light.visible)
+	probe.set_siren(false,false)
+	var engine_stream:=probe.engine_audio.stream as AudioStreamWAV
+	var tire_stream:=probe.tire_audio.stream as AudioStreamWAV
+	assert(engine_stream.data.size()==44100 and tire_stream.loop_end==22050)
+	probe.update_motion_audio(true,false,1.0,4.0)
+	assert(not probe.engine_audio.playing and not probe.tire_audio.playing and not probe.traffic_audio.playing)
+	probe.position+=Vector3(80,0,0)
+	var spin_before:=probe.wheel_phase
+	probe.update_motion_fx(0.1,false,false)
+	assert(is_equal_approx(spin_before,probe.wheel_phase))
+	probe.queue_free()
+	print("REALISTIC_MOTION_SMOKE_OK wheels=4 steering=true wet_grip=true brake_reverse=true audio_loops=true bounded_beacon=true")
+	return 32
 
 func vehicle_smoke() -> int:
 	var checks:=0
@@ -5525,8 +5633,9 @@ func apply_climate() -> void:
 		patrol_car.head_beam.visible=climate.headlights() and not indoors
 		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
 		patrol_car.head_beam.light_energy=1.75 if condition==WorldClimate.FOG else 2.0
-	if is_instance_valid(patrol_car.shell):
-		set_model_lamps(patrol_car.shell,climate.headlights())
+	if is_instance_valid(patrol_car.chassis):
+		set_model_lamps(patrol_car.chassis,climate.headlights())
+	patrol_car.beacon_enabled=quality>0 and not indoors and (day<0.6 or condition!=WorldClimate.CLEAR)
 	for c in cars:
 		if c["state"]!="impounded":
 			set_model_lamps(c["node"],lamps_needed and bool(c.get("lights",true)))

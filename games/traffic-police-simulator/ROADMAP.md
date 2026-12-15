@@ -11,7 +11,7 @@
 - 0.15.3 pedestrian priority and integrated Living City regression (combined final stability batch), CI pending.
 - 0.16.0 career economy: quality assignments, optional bonuses and personal wallet history candidate; further career expansion after acceptance.
 - 0.16.3 combined career expansion (0.16.1–0.16.3): awards, stats, specializations, fleet and upgrades candidate.
-- 0.17.0 realistic experience.
+- 0.17.0 realistic experience candidate: arcade dynamics, patrol animations, original motion audio, lights, camera and rain. Full suspension/crash physics and custom vehicle geometry remain future enhancements.
 - 0.18.0 map and districts.
 - 0.19.0 optimization and defect closure.
 - 1.0.0 validated release.
