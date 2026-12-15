@@ -222,7 +222,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             display.take(visibleCount).forEach { (entry,title,wallet) ->
                 OutlinedCard(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Row(Modifier.fillMaxWidth().clickable{expandedId=if(expandedId==entry.id)null else entry.id}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        Row(Modifier.fillMaxWidth().testTag("journal-row-${entry.id}").clickable{expandedId=if(expandedId==entry.id)null else entry.id}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                             if(entry.kind==EntryKind.TRANSFER)EntryKindIcon(entry.kind,Modifier.size(30.dp)) else CategoryBadge(entry.categoryId,40.dp)
                             Column(Modifier.weight(1f)){
                                 Text(title,style=MaterialTheme.typography.titleMedium,maxLines=2)
@@ -236,8 +236,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                         if(expandedId==entry.id){
                             HorizontalDivider()
                             book.values[entry.id].orEmpty().forEach{(id,value)->book.fields.firstOrNull{it.id==id}?.let{Text("${it.label}: $value")}}
-                            if(entry.id in linkedEntryIds)Text(stringResource(R.string.goal_managed))
-                            else if(entry.id in scheduledEntryIds)Text(stringResource(R.string.fp_cal_managed))
+                            if(entry.id in linkedEntryIds)Text(stringResource(R.string.goal_managed),modifier=Modifier.testTag("journal-managed-${entry.id}"))
+                            else if(entry.id in scheduledEntryIds)Text(stringResource(R.string.fp_cal_managed),modifier=Modifier.testTag("journal-managed-${entry.id}"))
                             else if(entry.kind==EntryKind.REFUND){
                                 Text(stringResource(R.string.fp_refund_link,entry.refundOf.orEmpty().takeLast(8)))
                                 Text(stringResource(R.string.fp_refund_locked))

@@ -2,7 +2,7 @@ name: FinPocket release validation
 on:
   workflow_dispatch:
   push:
-    branches: ['finpocket/release-0.3.0-rc1','finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged']
+    branches: ['finpocket/release-0.3.0-rc1','finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged','finpocket/qa-i-isolation-staged']
     paths:
       - 'games/finpocket/android/**'
       - '.github/workflows/finpocket-android.yml'

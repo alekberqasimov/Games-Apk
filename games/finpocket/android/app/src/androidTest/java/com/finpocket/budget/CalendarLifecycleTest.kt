@@ -88,16 +88,24 @@ class CalendarLifecycleTest {
             scenario.recreate()
             waitTag("cal-actual-expense")
             compose.onNodeWithTag("cal-actual-expense").assertTextContains("15.00 AZN",substring=true)
-            click("nav-1")
-            waitText("Managed from payment calendar")
         }
         forget()
-        EncryptedLedgerStore.open(context).use{store->
+        val postedId=EncryptedLedgerStore.open(context).use{store->
             val state=store.loadCalendar()
             assertEquals(1,state.finance.journal.entries.size)
             assertEquals(1,state.finance.journal.audit.size)
             assertEquals(1,state.resolutions.size)
             assertEquals(ScheduleDecision.POSTED,state.resolutions.single().decision)
+            requireNotNull(state.resolutions.single().entryId)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use{
+            waitTag("journal-ready")
+            click("nav-1")
+            click("journal-row-$postedId",true)
+            waitTag("journal-managed-$postedId")
+            compose.onNodeWithTag("journal-managed-$postedId").assertTextEquals("Managed from payment calendar")
+            compose.onNodeWithTag("edit-$postedId").assertDoesNotExist()
+            compose.onNodeWithTag("delete-$postedId").assertDoesNotExist()
         }
     }
 
