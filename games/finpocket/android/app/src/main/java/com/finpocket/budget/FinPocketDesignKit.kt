@@ -94,7 +94,14 @@ private val iconSpecs=listOf(
 }
 @Composable internal fun CategoryIconDialog(categoryId:String,label:String,onDismiss:()->Unit){
     val store=LocalCategoryIcons.current
-    var selected by remember(categoryId){mutableStateOf(store?.icon(categoryId)?:CategoryIconCatalog.resolve(categoryId,null))}
+    IconPickerDialog(store?.icon(categoryId)?:CategoryIconCatalog.resolve(categoryId,null),label,onDismiss,
+        {key->store?.set(categoryId,key);onDismiss()},store!=null)
+}
+@Composable internal fun CategoryKeyBadge(key:String,size:Dp=42.dp){
+    IconTile(iconSpecs.firstOrNull{it.key==key}?:iconSpecs.last(),size)
+}
+@Composable internal fun IconPickerDialog(initialKey:String,label:String,onDismiss:()->Unit,onSave:(String)->Unit,enabled:Boolean=true){
+    var selected by remember(initialKey){mutableStateOf(CategoryIconCatalog.resolve("",initialKey))}
     var query by remember{mutableStateOf("")}
     val localized=iconSpecs.map{it to stringResource(it.title)}
     val filtered=localized.filter{(s,t)->t.contains(query.trim(),true)||s.key.contains(query.trim(),true)}
@@ -115,7 +122,7 @@ private val iconSpecs=listOf(
             }
             if(filtered.isEmpty())Text(stringResource(R.string.fp_icon_empty))
         }
-    },confirmButton={Button(onClick={store?.set(categoryId,selected);onDismiss()},enabled=store!=null,modifier=Modifier.testTag("icon-confirm")){Text(stringResource(R.string.demo_save))}},
+    },confirmButton={Button(onClick={onSave(selected)},enabled=enabled,modifier=Modifier.testTag("icon-confirm")){Text(stringResource(R.string.demo_save))}},
     dismissButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.demo_cancel))}})
 }
 @Composable internal fun VisualSkinSettings(skin:VisualSkin,onSelect:(VisualSkin)->Unit,motion:Boolean,onMotion:(Boolean)->Unit){
@@ -141,4 +148,59 @@ private val iconSpecs=listOf(
     Box(Modifier.fillMaxWidth().shadow(6.dp,shape).clip(shape).background(Brush.linearGradient(listOf(c.primaryContainer,c.surface,c.primaryContainer))).border(1.dp,c.primary.copy(alpha=.16f),shape)){
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
     }
+}
+
+/** Finite visual transitions only; financial values retain exact current values. */
+@Composable internal fun animatedFraction(fraction:Float):Float{
+    val motion=LocalMotion.current
+    val safe=if(fraction.isFinite())fraction.coerceIn(0f,1f)else 0f
+    val result by animateFloatAsState(safe,animationSpec=tween(if(motion)320 else 0),label="financial-progress")
+    return result
+}
+@Composable internal fun WalletArt(size:Dp=72.dp){
+    val c=MaterialTheme.colorScheme
+    Box(Modifier.size(size),contentAlignment=Alignment.Center){
+        Box(Modifier.offset(y=size*(-0.12f)).size(size*0.68f,size*0.49f).graphicsLayer{rotationZ=-12f}
+            .shadow(3.dp,RoundedCornerShape(7.dp)).clip(RoundedCornerShape(7.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFB5C6FA),Color(0xFF6377B8)))))
+        Box(Modifier.offset(x=size*0.08f,y=size*(-0.10f)).size(size*0.68f,size*0.49f).graphicsLayer{rotationZ=12f}
+            .shadow(3.dp,RoundedCornerShape(7.dp)).clip(RoundedCornerShape(7.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFFFE4A3),Color(0xFFD9AE59)))))
+        Box(Modifier.offset(y=size*0.10f).size(size*0.92f,size*0.60f).shadow(5.dp,RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(c.primary,c.primary.copy(alpha=.80f),c.onPrimaryContainer)))
+            .border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(10.dp)))
+        Box(Modifier.align(Alignment.CenterEnd).offset(x=size*(-0.01f),y=size*0.10f).size(size*0.34f,size*0.20f)
+            .clip(RoundedCornerShape(7.dp)).background(Brush.linearGradient(listOf(c.primaryContainer,c.primary))),contentAlignment=Alignment.Center){
+            Box(Modifier.size(size*0.08f).clip(RoundedCornerShape(50)).background(Color(0xFFF7D58B)))
+        }
+    }
+}
+@Composable internal fun QuickCategoryPicker(book:com.finpocket.budget.domain.DemoBook,selected:String,options:List<com.finpocket.budget.domain.Category>,onSelect:(String)->Unit){
+    var open by remember{mutableStateOf(false)}
+    var query by remember{mutableStateOf("")}
+    val picked=options.firstOrNull{it.id==selected}
+    Text(stringResource(R.string.demo_categories),style=MaterialTheme.typography.labelMedium)
+    OutlinedCard(onClick={query="";open=true},modifier=Modifier.fillMaxWidth().testTag("entry-category")){
+        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            CategoryBadge(picked?.id)
+            Text(if(picked!=null)book.categoryLabel(picked.id)else stringResource(R.string.demo_choose),Modifier.weight(1f))
+            Text("›",style=MaterialTheme.typography.titleLarge)
+        }
+    }
+    if(open)AlertDialog(onDismissRequest={open=false},title={Text(stringResource(R.string.demo_categories))},text={
+        Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(query,{query=it.take(48)},singleLine=true,label={Text(stringResource(R.string.fp_category_search))},modifier=Modifier.fillMaxWidth())
+            val labels=options.map{it to book.categoryLabel(it.id)}.filter{(_,label)->label.contains(query.trim(),true)}
+            if(labels.isEmpty())Text(stringResource(R.string.fp_category_empty))
+            labels.forEach{(category,label)->
+                OutlinedCard(onClick={onSelect(category.id);open=false},modifier=Modifier.fillMaxWidth().testTag("entry-category-${category.id}")){
+                    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        CategoryBadge(category.id)
+                        Text(label,Modifier.weight(1f))
+                        RadioButton(selected=selected==category.id,onClick=null)
+                    }
+                }
+            }
+        }
+    },confirmButton={TextButton(onClick={open=false}){Text(stringResource(R.string.demo_cancel))}})
 }

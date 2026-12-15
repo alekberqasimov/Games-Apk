@@ -343,7 +343,7 @@ import kotlinx.coroutines.delay
 }
 @Composable private fun CashBar(label:String,amount:Money,max:Long,color:Color){
     Text("$label · ${money(amount)}",style=MaterialTheme.typography.bodySmall)
-    val ratio=(amount.minor.toDouble()/max.toDouble()).toFloat().coerceIn(0f,1f)
+    val ratio=animatedFraction((amount.minor.toDouble()/max.toDouble()).toFloat())
     Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant,MaterialTheme.shapes.small)){
         if(ratio>0f) Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color,MaterialTheme.shapes.small))
     }

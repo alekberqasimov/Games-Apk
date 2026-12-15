@@ -70,8 +70,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         }
     }
 }
-@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(),scheduledEntryIds:Set<String> = emptySet(), update: (JournalCommand) -> Unit) {
-    var section by remember { mutableIntStateOf(0) }
+@Composable internal fun DemoJournal(book: DemoBook, initialKind: EntryKind? = null, initialSection:Int=0, persistent:Boolean=false,reserveIds:Set<String> = emptySet(),linkedEntryIds:Set<String> = emptySet(),scheduledEntryIds:Set<String> = emptySet(), update: (JournalCommand) -> Unit) {
+    var section by remember(initialSection) { mutableIntStateOf(initialSection.coerceIn(0,4)) }
     var editor by remember { mutableStateOf(initialKind != null) }
     var draftKind by remember { mutableStateOf(initialKind ?: EntryKind.EXPENSE) }
     var editing by remember { mutableStateOf<Entry?>(null) }
@@ -141,14 +141,26 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
             var parent by remember { mutableStateOf("") }
             var rename by remember { mutableStateOf<String?>(null) }
+            val iconStore=LocalCategoryIcons.current
+            var newIcon by remember { mutableStateOf("other") }
+            var pickNewIcon by remember { mutableStateOf(false) }
+            if(pickNewIcon) IconPickerDialog(newIcon,if(name.isBlank())stringResource(R.string.demo_categories) else name,{pickNewIcon=false},{key->newIcon=key;pickNewIcon=false})
             var iconTarget by remember { mutableStateOf<String?>(null) }
             iconTarget?.let{id->if(book.categories.any{it.id==id})CategoryIconDialog(id,book.categoryLabel(id)){iconTarget=null}}
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(rename == null) {
                 Pick(kind.name,listOf(EntryKind.INCOME.name to kindLabel(EntryKind.INCOME),EntryKind.EXPENSE.name to kindLabel(EntryKind.EXPENSE))){kind=EntryKind.valueOf(it);parent=""}
                 Pick(parent,listOf("" to stringResource(R.string.demo_no_parent))+book.categories.filter{it.kind==kind&&!it.archived}.map{it.id to book.categoryLabel(it.id)}){parent=it}
+                OutlinedCard(onClick={pickNewIcon=true},modifier=Modifier.fillMaxWidth().testTag("new-category-icon")){
+                    Row(Modifier.padding(12.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        CategoryKeyBadge(newIcon);Text(stringResource(R.string.fp_icon_choose),Modifier.weight(1f))
+                    }
+                }
             }
-            Button(onClick={change(rename?.let { JournalCommand.RenameCategory(it,name) } ?: JournalCommand.AddCategory(name,kind,parent.ifEmpty{null})) { name="";rename=null }}) {Text(stringResource(if(rename==null) R.string.demo_add_category else R.string.demo_save))}
+            Button(onClick={
+                val command=rename?.let{JournalCommand.RenameCategory(it,name)}?:JournalCommand.AddCategory(name,kind,parent.ifEmpty{null})
+                change(command){if(command is JournalCommand.AddCategory)iconStore?.set(command.id,newIcon);name="";rename=null;newIcon="other"}
+            }) {Text(stringResource(if(rename==null) R.string.demo_add_category else R.string.demo_save))}
             if(rename!=null) TextButton(onClick={rename=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             Text(stringResource(R.string.fp_icon_hint),style=MaterialTheme.typography.bodySmall)
             book.categories.forEach { c ->
@@ -233,14 +245,17 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     val currency = book.accounts.first{it.id==account}.currency
     val activeFields = book.fields.filter{it.categoryId==category&&!it.archived&&kind!=EntryKind.TRANSFER}
     ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Pick(kind.name,EntryKind.entries.map{it.name to kindLabel(it)}){kind=EntryKind.valueOf(it);category="";dest=""}
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            EntryKind.entries.forEach{choice->FilterChip(selected=kind==choice,onClick={if(kind!=choice){kind=choice;category="";dest=""}},label={Text(kindLabel(choice))},modifier=Modifier.testTag("entry-kind-${choice.name}"))}
+        }
+        OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},textStyle=MaterialTheme.typography.headlineMedium,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("entry-amount"))
+        Text(stringResource(R.string.demo_accounts),style=MaterialTheme.typography.labelMedium)
         Pick(account,ordinary.map{it.id to "${book.accountLabel(it.id)} (${it.currency})"}){account=it;dest=""}
         if(kind==EntryKind.TRANSFER) {
             Pick(dest,listOf("" to stringResource(R.string.demo_choose))+ordinary.filter{it.id!=account&&it.currency==currency}.map{it.id to book.accountLabel(it.id)}){dest=it}
         } else {
-            Pick(category,listOf("" to stringResource(R.string.demo_choose))+book.categories.filter{it.kind==kind&&(!it.archived||it.id==editing?.categoryId)}.map{it.id to book.categoryLabel(it.id)}){category=it}
+            QuickCategoryPicker(book,category,book.categories.filter{it.kind==kind&&(!it.archived||it.id==editing?.categoryId)}){category=it}
         }
-        OutlinedTextField(amount,{amount=it.take(18)},label={Text("${stringResource(R.string.demo_amount)} ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("entry-amount"))
         OutlinedTextField(date,{date=it.take(10)},label={Text(stringResource(R.string.demo_date))},singleLine=true,modifier=Modifier.fillMaxWidth())
         activeFields.forEach { field ->
             val label=field.label+if(field.required) " *" else ""

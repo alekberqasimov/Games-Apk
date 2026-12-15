@@ -19,7 +19,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable internal fun PocketDashboard(
     book: DemoBook, onJournal: () -> Unit, onQuick: (EntryKind) -> Unit,
-    onSample: (() -> Unit)? = null, analyticsOnly: Boolean = false
+    onSample: (() -> Unit)? = null, analyticsOnly: Boolean = false, onAccounts:(()->Unit)?=null
 ) {
     val currencies = book.accounts.map { it.currency }.distinct().sorted()
     var selected by remember { mutableStateOf(if ("AZN" in currencies) "AZN" else currencies.first()) }
@@ -39,8 +39,13 @@ import androidx.compose.ui.platform.LocalConfiguration
     }
     if(!analyticsOnly) {
         DepthBalanceCard {
-                Text(stringResource(R.string.balance),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelLarge)
-                Text(money(total),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Column(Modifier.weight(1f)){
+                        Text(stringResource(R.string.balance),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelLarge)
+                        Text(money(total),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.SemiBold)
+                    }
+                    WalletArt(72.dp)
+                }
                 HorizontalDivider(color=MaterialTheme.colorScheme.primary.copy(alpha=.22f))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) { Text(stringResource(R.string.demo_accounts),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium);Text(book.accounts.count{it.currency==currency}.toString(),style=MaterialTheme.typography.titleLarge) }
@@ -54,6 +59,21 @@ import androidx.compose.ui.platform.LocalConfiguration
                         Text(symbol,style=MaterialTheme.typography.headlineSmall,color=if(kind==EntryKind.EXPENSE) negative else positive)
                         Text(kindLabel(kind),style=MaterialTheme.typography.labelMedium)
                     }
+                }
+            }
+        }
+    }
+    if(!analyticsOnly && onAccounts!=null){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(stringResource(R.string.demo_accounts),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+            TextButton(onClick=onAccounts,modifier=Modifier.testTag("home-wallets")){Text(stringResource(R.string.dashboard_all))}
+        }
+        book.accounts.filter{it.currency==currency}.take(3).forEach{account->
+            OutlinedCard(onClick=onAccounts,modifier=Modifier.fillMaxWidth()){
+                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    WalletArt(44.dp)
+                    Column(Modifier.weight(1f)){Text(book.accountLabel(account.id),style=MaterialTheme.typography.titleSmall);Text(account.currency,style=MaterialTheme.typography.labelSmall)}
+                    Text(money(ledger.balance(account.id)),style=MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -107,7 +127,8 @@ import androidx.compose.ui.platform.LocalConfiguration
         Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
         Text(amount,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
     }
+    val progress=animatedFraction(fraction)
     Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(8.dp))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f,1f)).fillMaxHeight().background(color,RoundedCornerShape(8.dp)))
+        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(color,RoundedCornerShape(8.dp)))
     }
 }

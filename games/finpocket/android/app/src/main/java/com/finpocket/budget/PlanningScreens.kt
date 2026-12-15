@@ -38,7 +38,7 @@ import java.util.UUID
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth().testTag(tag))
 }
 @Composable private fun PlannerProgress(value:Long,maximum:Long,color:Color) {
-    val ratio=(value.toDouble()/maximum.toDouble()).coerceIn(0.0,1.0).toFloat()
+    val ratio=animatedFraction(if(maximum>0L)(value.toDouble()/maximum.toDouble()).toFloat()else 0f)
     Box(Modifier.fillMaxWidth().height(9.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(8.dp))) {
         Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color,RoundedCornerShape(8.dp)))
     }
@@ -219,7 +219,10 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
             }
             ElevatedCard(Modifier.fillMaxWidth().testTag("goal-card")) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text(goal.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        CategoryKeyBadge("savings",48.dp)
+                        Text(goal.name,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    }
                     Text(stringResource(if(binding!=null)R.string.goal_linked else R.string.goal_standalone),style=MaterialTheme.typography.labelMedium)
                     val status=stringResource(when(progress.state){GoalState.ACTIVE->R.string.goal_active;GoalState.PAUSED->R.string.goal_paused;GoalState.COMPLETED->R.string.goal_completed;GoalState.OVERDUE->R.string.goal_overdue;GoalState.ARCHIVED->R.string.demo_archived})
                     Text(status+" · "+priorityLabel(goal.priority)+" · "+frequencyLabel(goal.schedule.frequency),color=if(progress.state==GoalState.OVERDUE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
