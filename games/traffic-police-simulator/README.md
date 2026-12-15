@@ -29,3 +29,7 @@ The nearby target button cycles eligible cars in distance order. A dedicated rad
 
 ## v0.15.0 candidate — Living City, emergency services
 Five dispatcher scenarios, randomized offers, three priority levels, emergency arrival time limit and physical ambulance/fire units (bounded to one active responder). Medical kit and stylized engine smoke distinguish scenes. Emergency vehicles request same-direction yielding and intersection priority without disabling normal collision, pedestrian or signal safeguards. Reports still resolve in five seconds; visible service units depart afterward. Five report options fit a two-column layout. Additional multi-vehicle accidents, ambient patrols, roadworks and pedestrian variation remain next batches. CI and physical acceptance pending.
+
+
+## v0.15.1 candidate — multi-car calls and roadwork scenes
+Two additional dispatch cases: a two-car incident using existing same-lane traffic positions and a temporary roadwork obstruction represented by a stopped vehicle and visible signage. The multi-car scene is offered only when two eligible vehicles are already spaced 9–17m apart. Both participants block their lane, stay in place until resolution, and are cleared or released together. Seven report options, five-second completion, independent reward accounting and participant journal fields. This is a simulated dispatch incident, not a physical crash simulation. CI pending.

@@ -3,12 +3,16 @@ extends RefCounted
 const OFFER_TIME := 25.0
 const CALL_TIME := 180.0
 const SERVICE_TIME := 5.0
+const MULTI_CRASH := 5
+const ROADWORKS := 6
 const CATALOG := [
 	{"name":"ДТП","clue":"Повреждён бампер, на дороге обломки. Водитель в безопасности.","bonus":100,"points":35,"priority":1,"service":"tow"},
 	{"name":"Поломка","clue":"Двигатель не запускается, горит аварийная сигнализация. Следов удара нет.","bonus":70,"points":25,"priority":0,"service":"tow"},
 	{"name":"Помощь водителю","clue":"Автомобиль исправен. Водитель просит помощь в продолжении пути.","bonus":45,"points":20,"priority":0,"service":""},
 	{"name":"Медицинская помощь","clue":"Водитель остановился и просит медицинскую помощь. Машина без повреждений.","bonus":120,"points":40,"priority":2,"service":"ambulance"},
-	{"name":"Задымление авто","clue":"Из моторного отсека идёт дым. Водитель покинул автомобиль.","bonus":140,"points":45,"priority":2,"service":"fire"}
+	{"name":"Задымление авто","clue":"Из моторного отсека идёт дым. Водитель покинул автомобиль.","bonus":140,"points":45,"priority":2,"service":"fire"},
+	{"name":"ДТП: два авто","clue":"На одной полосе остановлены два автомобиля со следами повреждений. Движение затруднено.","bonus":160,"points":50,"priority":1,"service":"tow"},
+	{"name":"Дорожные работы","clue":"Машина дорожной службы и временные знаки сужения полосы. Требуется организовать проезд.","bonus":80,"points":30,"priority":1,"service":""}
 ]
 var phase := "idle"
 var target := -1

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.1 candidate
+Two-car dispatch scenes and temporary roadwork obstruction. Seven report options; coordinated cleanup, participant journal, no traffic teleport. Code 23; CI pending.
+
 ## 0.15.0 candidate
 Five calls, priority levels, ambulance and fire unit, early response and emergency yielding, new scene markers and report layout. Existing five-second report completion retained. Code 22, fixed test signer. CI pending.
 

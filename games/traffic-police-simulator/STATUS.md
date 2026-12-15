@@ -1,5 +1,6 @@
 # Checkpoint
-- v0.14.0 verified publication at 175dbc1cadb859f4b6b7451bcd086bafdcd27869; native/Android CI 49540227449 success. Stable isolated test package az.demo.trafficpolice.test, versionCode 21, public test certificate unchanged.
-- v0.15.0 candidate, code 22: five dispatch scenarios, ordinary/elevated/urgent priority, medical and smoke incidents, physical ambulance and fire unit models, flashing lights, early emergency response dispatch, existing five-second completion rule, yielding and junction caution, two-column report options, service metadata in journal. One active unit cap retained; original dispatch/backup/tow/traffic and career mechanics preserved. Require EMERGENCY_SERVICES_SMOKE_OK plus previous CI checks.
-- Remaining Living City scope: multi-vehicle collisions, ambient independent patrol units, roadworks, richer pedestrian/driver behavior. Continue in subsequent tested batches before moving to v0.16.0 economy. Phone test/upgrade acceptance pending.
-- Fixed test key unchanged. Direct APK only after successful main publication.
+- v0.14.0 published and verified at 175dbc1cadb859f4b6b7451bcd086bafdcd27869.
+- v0.15.0 emergency services candidate 3f8def52912fc2f7850628f5c00cb1a0c7e6c07b; branch CI 49594011607 pending at v0.15.1 branch creation. Preserve its independent verification/publication.
+- v0.15.1 candidate (versionCode 23): seven calls, two-car incident with existing same-lane positions (9–17m separation), no vehicle teleportation, both participants cleared or released together, visible temporary roadworks scene, two-column report layout, participant count and second plate in journal. No new persistent save schema required. Require all v0.15.0 tests plus MULTI_INCIDENT_SMOKE_OK. Keep test package and certificate unchanged.
+- Do not merge v0.15.1 until v0.15.0 is independently verified and published; reconcile any predecessor fixes first. Actual device upgrade acceptance pending.
+- Remaining living city scope: independent ambient patrols, deeper driver and pedestrian behavior, full physical collision and roadwork dynamics; economy follows.
