@@ -44,8 +44,13 @@ jobs:
         run: |
           set -euo pipefail
           LOG="$RUNNER_TEMP/finpocket-quick-gradle.log"
+          # Room KSP variants share the exported schema directory. Serialize writes.
+          python3 -c 'import json,pathlib; [json.loads(p.read_text()) for p in pathlib.Path("app/schemas").rglob("*.json")]'
           for attempt in 1 2 3; do
-            if gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintQuickTest :app:assembleQuickTest 2>&1 | tee "$LOG"; then exit 0; fi
+            if gradle --no-daemon --max-workers=1 --no-parallel --console=plain :app:testDebugUnitTest :app:lintQuickTest :app:assembleQuickTest 2>&1 | tee "$LOG"; then
+              python3 -c 'import json,pathlib; files=list(pathlib.Path("app/schemas").rglob("*.json")); assert files; [json.loads(p.read_text()) for p in files]; assert any(p.name=="6.json" and json.loads(p.read_text())["database"]["version"]==6 for p in files)'
+              exit 0
+            fi
             if [ "$attempt" -eq 3 ] || ! grep -Eq 'status code (429|502|503|504)|Too Many Requests' "$LOG"; then exit 1; fi
             sleep "$((attempt * 30))"
           done
@@ -95,5 +100,6 @@ jobs:
             ${{ runner.temp }}/finpocket-quick-gradle.log
             games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
             games/finpocket/android/app/build/reports/lint-results-quickTest.xml
+            games/finpocket/android/app/schemas/com.finpocket.budget.storage.StorageDatabase/*.json
           if-no-files-found: ignore
           retention-days: 7
