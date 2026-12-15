@@ -154,6 +154,13 @@ var checked_groups: Dictionary={}
 var charges: Array[String]=[]
 var fine_total := 0
 var protocols: Array[Dictionary]=[]
+const PROTOCOL_PAGE_SIZE := 5
+var protocol_page := 0
+var protocol_selected := -1
+var protocol_row_buttons: Array[Button]=[]
+var protocol_prev: Button
+var protocol_next: Button
+var protocol_page_label: Label
 var tablet_panel: ColorRect
 var tablet_title: Label
 var tablet_result: Label
@@ -230,6 +237,8 @@ var stop_button: Button
 var fine_button: Button
 var release_button: Button
 var target_button: Button
+var radar_button: Button
+const PATROL_SCAN_RADIUS := 27.0
 var stopped_marker: MeshInstance3D
 var test_mode := false
 
@@ -1189,6 +1198,63 @@ func update_camera(dt: float) -> void:
 		camera.look_at(aim)
 	officer.visible=not first_person
 
+func targetable(index: int) -> bool:
+	if indoors or index<0 or index>=cars.size():
+		return false
+	var c: Dictionary=cars[index]
+	if c["state"]!="drive" or c.has("service_role") or clock<float(c.get("recheck_after",0.0)):
+		return false
+	var n:=c["node"] as Node3D
+	return is_instance_valid(n) and officer.position.distance_to(n.position)<PATROL_SCAN_RADIUS
+
+func observed_violation(c: Dictionary) -> bool:
+	# The field radar exposes only existing traffic observations, not hidden records.
+	return Rulebook.offense(c,"speed") or bool(c.get("red_light",false))
+
+func target_candidates(radar_only: bool=false) -> Array[int]:
+	var ranked: Array[Dictionary]=[]
+	for i in range(cars.size()):
+		if not targetable(i):
+			continue
+		var c: Dictionary=cars[i]
+		if radar_only and not observed_violation(c):
+			continue
+		var n:=c["node"] as Node3D
+		ranked.append({"index":i,"distance":officer.position.distance_squared_to(n.position)})
+	ranked.sort_custom(func(a: Dictionary,b: Dictionary):
+		var ad:=float(a["distance"])
+		var bd:=float(b["distance"])
+		return int(a["index"])<int(b["index"]) if is_equal_approx(ad,bd) else ad<bd)
+	var result: Array[int]=[]
+	for row in ranked:
+		result.append(int(row["index"]))
+	return result
+
+func cycle_target(radar_only: bool) -> void:
+	if indoors or tablet_open or history_open or stopped_car>=0 or pursuit.active() or dispatch.active() or not career.can_accept():
+		return
+	var candidates:=target_candidates(radar_only)
+	if candidates.is_empty():
+		if not targetable(selected):
+			selected=-1
+		notice="Радар: в радиусе 27 м нет зафиксированных нарушений." if radar_only else "Подойдите ближе к движущемуся автомобилю."
+	else:
+		var next:=posmod(candidates.find(selected)+1,candidates.size())
+		selected=candidates[next]
+		var c: Dictionary=cars[selected]
+		notice="%s · %d/%d · %s"%["Радар" if radar_only else "Цель",next+1,candidates.size(),c["plate"]]
+		if radar_only:
+			var signals: Array[String]=[]
+			if Rulebook.offense(c,"speed"):
+				signals.append("Скорость %.0f / 50 км/ч"%float(c["peak"]))
+			if c.get("red_light",false):
+				signals.append("Проезд на красный")
+			notice+=" · "+", ".join(signals)
+	update_hud()
+
+func scan_radar() -> void:
+	cycle_target(true)
+
 func closest() -> int:
 	if indoors:
 		return -1
@@ -1217,9 +1283,7 @@ func pick_target() -> void:
 	if stopped_car>=0:
 		notice="Сначала завершите текущую проверку."
 		return
-	selected=closest()
-	notice="Автомобиль выбран." if selected>=0 else "Подойдите ближе к движущемуся автомобилю."
-	update_hud()
+	cycle_target(false)
 
 func request_stop() -> void:
 	if indoors or not career.can_accept():
@@ -1230,13 +1294,12 @@ func request_stop() -> void:
 		selected=closest()
 	if selected<0:
 		return
-	var c:=cars[selected]
-	var node:=c["node"] as Node3D
-	if officer.position.distance_to(node.position)>27.0 or c["state"]!="drive" or clock<float(c.get("recheck_after",0.0)):
+	if not targetable(selected):
 		selected=-1
 		notice="Авто далеко или уже проверено. Выберите другое."
 		update_hud()
 		return
+	var c:=cars[selected]
 	if c.get("refuses_stop",false) and not c.get("refused_once",false):
 		c["refused_once"]=true
 		c["refusal"]=true
@@ -1406,6 +1469,8 @@ func show_history() -> void:
 	ranks_view=false
 	career_view=false
 	dispatch_history_view=false
+	protocol_page=0
+	protocol_selected=protocols.size()-1
 	history_open=true
 	tablet_open=false
 	clear_touches()
@@ -1448,7 +1513,10 @@ func resolve_case(action: String) -> void:
 	career.register_event("case_correct" if correct else "case_wrong",award)
 	cases+=1
 	fine_total+=total
-	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"action":action,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"]})
+	var accepted_amounts: Dictionary={}
+	for id in result["accepted"]:
+		accepted_amounts[String(id)]=Rulebook.amount(c,String(id))
+	protocols.append({"number":cases,"plate":String(c["plate"]),"amount":total,"correct":correct,"action":action,"charges":result["accepted"].duplicate(),"missed":result["missed"],"incorrect":result["incorrect"],"tariffs":accepted_amounts,"shift":career.shift_number,"district":RoadNetwork.district(officer.position),"radar_peak":float(c["peak"]),"red_light":bool(c.get("red_light",false))})
 	if protocols.size()>30:
 		protocols.pop_front()
 	if correct:
@@ -1605,6 +1673,8 @@ func build_hud() -> void:
 	reset_button=button_at("Центр",Rect2(0,0,125,46),reset_view)
 	sprint_button=button_at("Бег",Rect2(0,0,136,66),func(): sprint_enabled=not sprint_enabled; update_hud())
 	target_button=button_at("Выбрать авто",Rect2(0,0,244,60),pick_target)
+	radar_button=button_at("Радар нарушений",Rect2(0,0,214,46),scan_radar)
+	terminal_style(radar_button,"primary")
 	stop_button=button_at("Остановить",Rect2(0,0,244,60),request_stop)
 	doc_button=button_at("Документы",Rect2(0,0,244,60),inspect_documents)
 	fine_button=button_at("Штраф",Rect2(0,0,120,64),func(): conclude(true))
@@ -1679,6 +1749,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(recover_button,Rect2(16,466,210,44))
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
 	place_control(district_label,Rect2(258,185,minf(360.0,w-700.0),36))
+	place_control(radar_button,Rect2(258,232,214,46))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
 	place_control(auto_button,Rect2(16,208,210,48))
@@ -1728,6 +1799,7 @@ func update_hud() -> void:
 	var close:=can_examine()
 	target_button.visible=stopped_car<0
 	target_button.disabled=stopped_car>=0
+	target_button.text="Следующее авто" if targetable(selected) else "Выбрать авто"
 	stop_button.visible=stopped_car<0
 	stop_button.disabled=stopped_car>=0 or (selected<0 and closest()<0)
 	doc_button.text="Планшет проверки"
@@ -1802,6 +1874,7 @@ func update_hud() -> void:
 	for person in population.bodies:
 		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
 	refresh_station_hud()
+	radar_button.visible=target_button.visible and not indoors and career.can_accept() and not pursuit.active() and not dispatch.active()
 	refresh_climate_hud()
 	district_label.visible=not indoors
 	district_label.text=RoadNetwork.district(officer.position)+(" · Час пик" if climate.rush_hour() else "")
@@ -1902,6 +1975,7 @@ func smoke_test() -> void:
 	checks+=pursuit_smoke()
 	checks+=dispatch_smoke()
 	checks+=tablet_smoke()
+	checks+=police_operations_smoke()
 	checks+=career_smoke()
 	checks+=navigation_smoke()
 	checks+=garage_smoke()
@@ -2618,9 +2692,16 @@ func build_tablet() -> void:
 	terminal_style(tablet_tow,"danger")
 	tablet_title.add_theme_color_override("font_color",Color("#c8e9f5"))
 	tablet_sum.add_theme_color_override("font_color",Color("#79dfcd"))
-	history_patrol_tab=tablet_button("Протоколы",func(): career_view=false; dispatch_history_view=false; refresh_tablet())
+	history_patrol_tab=tablet_button("Протоколы",open_protocol_tab)
 	history_dispatch_tab=tablet_button("Вызовы",func(): career_view=false; dispatch_history_view=true; refresh_tablet())
 	history_career_tab=tablet_button("Карьера",func(): career_view=true; refresh_tablet())
+	for i in range(PROTOCOL_PAGE_SIZE):
+		var slot:=i
+		protocol_row_buttons.append(tablet_button("",func(): select_protocol_slot(slot)))
+	protocol_prev=tablet_button("Новее",func(): change_protocol_page(-1))
+	protocol_next=tablet_button("Старее",func(): change_protocol_page(1))
+	protocol_page_label=label_at("",Rect2(0,0,180,40),18)
+	protocol_page_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	career_start_button=tablet_button("Начать смену",start_career_shift)
 	career_ranks_button=tablet_button("Все звания",toggle_rank_list)
 	for i in range(FleetState.VEHICLES.size()):
@@ -2681,6 +2762,28 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
 	if tablet_open:
 		layout_case_tablet()
+	elif protocol_view_active():
+		layout_protocol_journal()
+
+func layout_protocol_journal() -> void:
+	var rect:=tablet_panel.get_global_rect()
+	var x:=rect.position.x
+	var y:=rect.position.y
+	var w:=rect.size.x
+	var h:=rect.size.y
+	var left_width:=floorf((w-54.0)*0.44)
+	var right_x:=x+36.0+left_width
+	var right_width:=x+w-18.0-right_x
+	place_control(tablet_side_panel,Rect2(right_x,y+114,right_width,h-248))
+	place_control(tablet_title,Rect2(x+18,y+10,w-36,36))
+	place_control(tablet_result,Rect2(right_x+16,y+126,right_width-32,h-280))
+	for i in range(protocol_row_buttons.size()):
+		place_control(protocol_row_buttons[i],Rect2(x+18,y+114+float(i)*66.0,left_width,60))
+	var pw:=(left_width-136.0)/2.0
+	place_control(protocol_prev,Rect2(x+18,y+452,pw,48))
+	place_control(protocol_page_label,Rect2(x+18+pw+4,y+452,128,48))
+	place_control(protocol_next,Rect2(x+18+pw+136,y+452,pw,48))
+	place_control(tablet_sum,Rect2(x+18,y+h-126,w-36,48))
 
 func layout_case_tablet() -> void:
 	var rect:=tablet_panel.get_global_rect()
@@ -2805,6 +2908,94 @@ func vehicle_history(c: Dictionary) -> String:
 	return "\n".join(lines)
 
 
+func protocol_view_active() -> bool:
+	return history_open and not garage_view and not career_view and not dispatch_history_view
+
+func protocol_action_name(action: String) -> String:
+	return {"fine":"Штраф","release":"Отпущен","warning":"Предупреждение","detain":"Задержан","tow":"Эвакуирован"}.get(action,"Протокол")
+
+func protocol_pages() -> int:
+	return maxi(1,ceili(float(protocols.size())/float(PROTOCOL_PAGE_SIZE)))
+
+func protocol_index(slot: int) -> int:
+	return protocols.size()-1-protocol_page*PROTOCOL_PAGE_SIZE-slot
+
+func open_protocol_tab() -> void:
+	career_view=false
+	dispatch_history_view=false
+	protocol_page=0
+	protocol_selected=protocols.size()-1
+	refresh_tablet()
+
+func select_protocol_slot(slot: int) -> void:
+	if not protocol_view_active() or slot<0 or slot>=PROTOCOL_PAGE_SIZE:
+		return
+	var index:=protocol_index(slot)
+	if index<0 or index>=protocols.size():
+		return
+	protocol_selected=index
+	refresh_tablet()
+
+func change_protocol_page(delta: int) -> void:
+	if not protocol_view_active():
+		return
+	protocol_page=clampi(protocol_page+delta,0,protocol_pages()-1)
+	protocol_selected=protocol_index(0)
+	refresh_tablet()
+
+func protocol_detail(row: Dictionary) -> String:
+	var lines: Array[String]=[
+		"ПРОТОКОЛ №%d   ·   %s"%[int(row["number"]),String(row["plate"])],
+		"%s   ·   %d AZN"%[protocol_action_name(String(row.get("action","fine"))),int(row["amount"])],
+		"Решение: "+("верное" if row["correct"] else "с ошибками"),
+		"Пропущено: %d   |   Ошибочных: %d"%[int(row.get("missed",0)),int(row.get("incorrect",0))]
+	]
+	if row.has("shift"):
+		lines.append("Смена %d · %s"%[int(row["shift"]),String(row.get("district",""))])
+	if row.has("radar_peak"):
+		lines.append("Радар: %.0f км/ч · Красный: %s"%[float(row["radar_peak"]),"да" if row.get("red_light",false) else "нет"])
+	lines.append("")
+	lines.append("Подтверждённые нарушения:")
+	var stored: Variant=row.get("charges",[])
+	var tariffs: Variant=row.get("tariffs",{})
+	var labels: Array[String]=[]
+	if stored is Array:
+		for raw in stored:
+			var id:=String(raw)
+			var name:=Rulebook.title_for(id)
+			if tariffs is Dictionary and tariffs.has(id):
+				name+=" (%d AZN)"%int(tariffs[id])
+			labels.append(name)
+	if labels.is_empty():
+		lines.append("Нет подтверждённых позиций.")
+	else:
+		for i in range(0,labels.size(),2):
+			lines.append(labels[i]+(" · "+labels[i+1] if i+1<labels.size() else ""))
+	return "\n".join(lines)
+
+func refresh_protocol_journal() -> void:
+	protocol_page=clampi(protocol_page,0,protocol_pages()-1)
+	if protocol_selected<0 or protocol_selected>=protocols.size():
+		protocol_selected=protocol_index(0)
+	tablet_side_panel.visible=true
+	protocol_prev.visible=true
+	protocol_next.visible=true
+	protocol_page_label.visible=true
+	protocol_prev.disabled=protocol_page<=0
+	protocol_next.disabled=protocol_page>=protocol_pages()-1
+	protocol_page_label.text="%d / %d"%[protocol_page+1,protocol_pages()]
+	tablet_title.text="ЖУРНАЛ ПРОТОКОЛОВ · %d проверок"%cases
+	for i in range(protocol_row_buttons.size()):
+		var b:=protocol_row_buttons[i]
+		var index:=protocol_index(i)
+		b.visible=index>=0 and index<protocols.size()
+		if b.visible:
+			var row: Dictionary=protocols[index]
+			b.text="№%d · %s · %d AZN\n%s · %s"%[row["number"],row["plate"],row["amount"],protocol_action_name(String(row.get("action","fine"))),"Верно" if row["correct"] else "С ошибками"]
+			terminal_style(b,"selected" if index==protocol_selected else "default")
+	tablet_result.text=protocol_detail(protocols[protocol_selected]) if protocol_selected>=0 and protocol_selected<protocols.size() else "Протоколов пока нет."
+	tablet_sum.text="Штрафы: %d AZN  |  Предупр.: %d  |  Задержания: %d  |  Эвакуации: %d"%[fine_total,warnings_total,detentions_total,tows_total]
+
 func refresh_tablet() -> void:
 	if not is_instance_valid(tablet_panel):
 		return
@@ -2817,6 +3008,7 @@ func refresh_tablet() -> void:
 	tablet_title.visible=active
 	tablet_result.visible=active
 	tablet_sum.visible=active
+	protocol_page_label.visible=false
 	for b in tablet_buttons:
 		b.visible=false
 	if not active:
@@ -2836,14 +3028,7 @@ func refresh_tablet() -> void:
 		if dispatch_history_view:
 			refresh_dispatch_history()
 			return
-		tablet_title.text="ЖУРНАЛ ПРОТОКОЛОВ · %d проверок"%cases
-		var lines: Array[String]=[]
-		for i in range(protocols.size()-1,maxi(-1,protocols.size()-9),-1):
-			var row: Dictionary=protocols[i]
-			var kind: String={"fine":"Штраф","release":"Отпущен","warning":"Предупреждение","detain":"Задержан","tow":"Эвакуирован"}.get(String(row.get("action","fine")),"Протокол")
-			lines.append("№%d   %s   |   %s   |   %d AZN   |   %s"%[row["number"],row["plate"],kind,row["amount"],"верно" if row["correct"] else "с ошибками"])
-		tablet_result.text="\n".join(lines) if not lines.is_empty() else "Протоколов пока нет."
-		tablet_sum.text="Штрафы: %d AZN  |  Предупр.: %d  |  Задержания: %d  |  Эвакуации: %d"%[fine_total,warnings_total,detentions_total,tows_total]
+		refresh_protocol_journal()
 		return
 	if stopped_car<0:
 		return
@@ -3515,6 +3700,70 @@ func tablet_smoke() -> int:
 	print("FIELD_TABLET_SMOKE_OK discovered_filter=true selected_filter=true batch_selection=true")
 	print("TABLET_SMOKE_OK categories=",Rulebook.CATALOG.size()," pages=",catalog_pages()," selected_total=140 prior_debt=80")
 	return 45
+
+func police_operations_smoke() -> int:
+	assert(not driving and not pursuit.active() and not dispatch.active() and stopped_car<0)
+	var old_pos:=officer.position
+	var old_selected:=selected
+	var old_notice:=notice
+	var old_score:=score
+	var old_cases:=cases
+	var old_states: Array[String]=[]
+	for c in cars:
+		old_states.append(String(c["state"]))
+		c["state"]="impounded"
+	var saved: Array[Dictionary]=[]
+	var saved_positions: Array[Vector3]=[]
+	officer.position=Vector3(5,0.16,-30)
+	for i in range(4):
+		var c: Dictionary=cars[i]
+		saved.append(c.duplicate(true))
+		var n:=c["node"] as Node3D
+		saved_positions.append(n.position)
+		n.position=officer.position+Vector3(0,-0.08,-float(4+i*4))
+		c["state"]="drive"
+		c["recheck_after"]=0.0
+		c["peak"]=48.0
+		c["red_light"]=false
+	cars[0]["license"]=false
+	cars[1]["peak"]=68.0
+	cars[2]["red_light"]=true
+	cars[3]["recheck_after"]=clock+20.0
+	assert(target_candidates()==[0,1,2])
+	assert(target_candidates(true)==[1,2])
+	selected=-1
+	pick_target()
+	assert(selected==0)
+	pick_target()
+	assert(selected==1)
+	scan_radar()
+	assert(selected==2 and notice.contains("красный"))
+	scan_radar()
+	assert(selected==1 and notice.contains("68"))
+	assert(score==old_score and cases==old_cases and stopped_car<0)
+	for i in range(4):
+		var n:=cars[i]["node"] as Node3D
+		cars[i]=saved[i]
+		n.position=saved_positions[i]
+	for i in range(cars.size()):
+		cars[i]["state"]=old_states[i]
+	officer.position=old_pos
+	selected=old_selected
+	notice=old_notice
+	show_history()
+	assert(protocol_view_active() and protocol_row_buttons[0].visible)
+	assert(tablet_result.text.contains("140 AZN"))
+	assert(tablet_result.text.contains("Нечитаемый номер"))
+	if protocols.size()>1:
+		select_protocol_slot(1)
+		assert(protocol_selected==protocols.size()-2)
+		assert(tablet_result.text.contains("ПРОТОКОЛ №%d"%int(protocols[protocol_selected]["number"])))
+	var legacy: Dictionary={"number":99,"plate":"TEST","amount":50,"correct":true,"charges":["insurance"]}
+	assert(protocol_detail(legacy).contains("Нет страховки"))
+	assert(not protocol_row_buttons[0].get_global_rect().intersects(tablet_result.get_global_rect()))
+	close_tablet()
+	print("POLICE_OPERATIONS_SMOKE_OK cycle=true observed_only=true journal=true legacy_profile=true")
+	return 13
 
 func no_open_cases() -> bool:
 	return stopped_car<0 and not pursuit.active() and not dispatch.active()

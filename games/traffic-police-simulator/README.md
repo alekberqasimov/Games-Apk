@@ -21,3 +21,7 @@ Manual “На полосу” action at near-zero speed searches the nearby dir
 
 ### Android installation and updates
 Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download verified APK directly from builds/vX.Y.Z; no ZIP publication. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
+
+
+## v0.14.0 candidate — Police operations
+The nearby target button cycles eligible cars in distance order. A dedicated radar button cycles nearby cars with an already observed speeding or red-light event; hidden inspection/database data are not revealed and no fines are issued automatically. Protocol journal provides selectable recent records, pagination, confirmed charge details, decision quality, and captured shift, district and radar evidence. Older stored protocol records remain readable. CI and phone upgrade acceptance pending.

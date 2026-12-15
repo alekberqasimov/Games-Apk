@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.0 candidate
+Nearby target cycling, observed traffic radar and selectable detailed protocol journal; backward-compatible snapshots. Code 21, stable test signer. CI and phone acceptance pending.
+
 ## 0.13.3 candidate
 Explicit local lane recovery for boxed-in patrols. New two-column evidence workspace, direct filters and case summary. Android CI and owner acceptance pending.
 

@@ -31,12 +31,12 @@ jobs:
     env:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.4.1
-      APK_NAME: Traffic_Police_Simulator_v0.13.3.apk
+      APK_NAME: Traffic_Police_Simulator_v0.14.0.apk
       BUILD_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'release' && 'release' || 'test' }}
       TEST_FIXTURE: .github/test-fixtures/traffic-police/public-test-only.jks
       TEST_FIXTURE_BLOB: af8bab9be9fa2a143a857e6abb4724ad5501647a
-      VERSION_CODE: '20'
-      VERSION_NAME: '0.13.3'
+      VERSION_CODE: '21'
+      VERSION_NAME: '0.14.0'
     steps:
       - uses: actions/checkout@v4
       - name: Require permanent signing configuration for official release
@@ -86,6 +86,7 @@ jobs:
           "$GODOT" --headless --path "$GAME" --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
           timeout 240 "$GODOT" --headless --path "$GAME" -- --smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          grep 'POLICE_OPERATIONS_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'LANE_RESET_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'TABLET_LAYOUT_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'REVERSE_RECOVERY_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
@@ -237,7 +238,7 @@ jobs:
       - name: Upload verified Android package
         uses: actions/upload-artifact@v4
         with:
-          name: TrafficPolice-0.13.3-Android-${{ env.BUILD_CHANNEL }}
+          name: TrafficPolice-0.14.0-Android-${{ env.BUILD_CHANNEL }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
