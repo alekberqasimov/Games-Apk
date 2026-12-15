@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.0 candidate
+Rotating shift assignments and quality bonuses, wallet transaction journal and finance tablet view, legacy save continuity and guarded upgrade spending. Code 26; CI pending.
+
 ## 0.15.3 candidate
 Pedestrian profiles, weather pace, emergency crossing deferral, opposing emergency response and integrated city regression. Code 25; combines planned 0.15.4 stability batch. CI pending.
 

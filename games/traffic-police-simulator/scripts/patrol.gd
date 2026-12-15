@@ -59,6 +59,8 @@ const STATION_POINT := Vector3(8.6,0.15,-21.0)
 var fleet: FleetState=FleetState.new()
 var garage_view := false
 var ranks_view := false
+var career_finance_view := false
+var career_finance_button: Button
 var garage_button: Button
 var career_ranks_button: Button
 var fleet_buttons: Array[Button]=[]
@@ -1593,6 +1595,7 @@ func toggle_charge(index: int) -> void:
 func close_tablet() -> void:
 	garage_view=false
 	ranks_view=false
+	career_finance_view=false
 	career_view=false
 	tablet_open=false
 	history_open=false
@@ -1604,6 +1607,7 @@ func show_history() -> void:
 		return
 	garage_view=false
 	ranks_view=false
+	career_finance_view=false
 	career_view=false
 	dispatch_history_view=false
 	protocol_page=0
@@ -2118,6 +2122,7 @@ func smoke_test() -> void:
 	checks+=tablet_smoke()
 	checks+=police_operations_smoke()
 	checks+=career_smoke()
+	checks+=career_economy_smoke()
 	checks+=navigation_smoke()
 	checks+=garage_smoke()
 	checks+=station_smoke()
@@ -2849,6 +2854,7 @@ func build_tablet() -> void:
 	protocol_page_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	career_start_button=tablet_button("Начать смену",start_career_shift)
 	career_ranks_button=tablet_button("Все звания",toggle_rank_list)
+	career_finance_button=tablet_button("Финансы",toggle_finance_view)
 	for i in range(FleetState.VEHICLES.size()):
 		var index:=i
 		fleet_buttons.append(tablet_button(String(FleetState.VEHICLES[i]["name"]),func(): select_fleet(index)))
@@ -2905,6 +2911,14 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_detain,Rect2(x+18,y+h-68,cw,49))
 	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
+	if history_open and career_view and not garage_view:
+		var career_w:=(w-60.0)/4.0
+		place_control(career_start_button,Rect2(x+18,y+h-68,career_w,49))
+		place_control(career_ranks_button,Rect2(x+18+career_w+8,y+h-68,career_w,49))
+		place_control(career_finance_button,Rect2(x+18+2*(career_w+8),y+h-68,career_w,49))
+		place_control(tablet_close,Rect2(x+18+3*(career_w+8),y+h-68,career_w,49))
+		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
+		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	if tablet_open:
 		layout_case_tablet()
 	elif protocol_view_active():
@@ -4069,6 +4083,7 @@ func show_career() -> void:
 		return
 	garage_view=false
 	ranks_view=false
+	career_finance_view=false
 	career_view=true
 	dispatch_history_view=false
 	history_open=true
@@ -4086,8 +4101,13 @@ func start_career_shift() -> void:
 	close_tablet()
 
 func refresh_career() -> void:
+	career_finance_button.visible=true
+	career_finance_button.text="Личное дело" if career_finance_view else "Финансы"
 	career_ranks_button.visible=true
 	career_ranks_button.text="Личное дело" if ranks_view else "Все звания"
+	if career_finance_view:
+		refresh_finance_view()
+		return
 	if ranks_view:
 		refresh_rank_list()
 		return
@@ -4099,11 +4119,12 @@ func refresh_career() -> void:
 		"Опыт: %d XP · Репутация: %d/100 · Личный баланс: %d AZN"%[career.xp,career.reputation,career.balance],
 		"Следующее повышение: "+career.next_rank_text(),
 		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
-		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards]
+		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
+		"Задание смены: "+career.objective_text()
 	]
 	if not career.statements.is_empty():
 		var last: Dictionary=career.statements.back()
-		lines.append("Последняя выплата: смена %d · %d AZN (оклад %d + премия %d + вызовы %d)"%[last["shift"],last["total"],last["salary"],last["quality"],last["rewards"]])
+		lines.append("Последняя выплата: смена %d · %d AZN (оклад %d + премия %d + вызовы %d + задание %d)"%[last["shift"],last["total"],last["salary"],last["quality"],last["rewards"],int(last.get("objective",0))])
 	lines.append("Штрафы не являются личным доходом. Все суммы игровые.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
@@ -4364,6 +4385,52 @@ func build_station() -> void:
 	marker.modulate=Color("#a2dbff")
 	station_root.add_child(marker)
 
+func career_economy_smoke() -> int:
+	var probe:=CareerState.new()
+	assert(probe.objective_kind==0 and probe.objective_bonus()==0)
+	for i in range(4):
+		probe.register_event("case_correct",10)
+	assert(probe.objective_bonus()==60 and probe.projected_pay()==156)
+	probe.tick(CareerState.SHIFT_SECONDS)
+	assert(probe.settle(false).is_empty() and probe.wallet_history.is_empty())
+	var paid:=probe.settle(true)
+	assert(paid["objective"]==60 and paid["total"]==156 and probe.balance==156)
+	assert(probe.wallet_history.size()==1 and probe.wallet_history[0]["amount"]==156)
+	assert(probe.settle(true).is_empty() and probe.wallet_history.size()==1)
+	assert(not probe.spend(157,"Too expensive") and not probe.spend(0,"Invalid"))
+	var fleet_probe:=FleetState.new()
+	assert(fleet_probe.purchase(1,probe) and probe.balance==36)
+	assert(not fleet_probe.purchase(1,probe) and probe.wallet_history.size()==2)
+	assert(probe.wallet_history.back()["amount"]==-120 and probe.wallet_history.back()["balance"]==36)
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.balance==36 and restored.wallet_history.size()==2 and not restored.active)
+	assert(restored.settle(true).is_empty())
+	assert(restored.start_shift() and restored.objective_kind==1 and restored.objective_bonus()==0)
+	restored.register_event("dispatch_complete",70)
+	restored.register_event("dispatch_complete",100)
+	assert(restored.objective_bonus()==90)
+	restored.register_event("case_wrong")
+	restored.register_event("case_wrong")
+	assert(restored.objective_bonus()==0)
+	var legacy:=CareerState.new()
+	legacy.restore({"rank_schema":2,"balance":435,"xp":200,"rank_index":1,"reputation":65,"active":true,"elapsed":100.0,"shift_salary":100})
+	assert(legacy.balance==435 and legacy.objective_kind==-1 and legacy.wallet_history.is_empty())
+	assert(legacy.elapsed==100.0 and legacy.projected_pay()==100 and legacy.rank_index==1)
+	show_career()
+	toggle_finance_view()
+	assert(career_finance_view and tablet_title.text.contains("ЛИЧНЫЕ ФИНАНСЫ") and tablet_sum.text.contains("Личный баланс"))
+	for viewport_size in [Vector2(1280,720),Vector2(1664,720),Vector2(1920,720)]:
+		layout_tablet(viewport_size)
+		assert(not career_finance_button.get_global_rect().intersects(career_ranks_button.get_global_rect()))
+		assert(not career_finance_button.get_global_rect().intersects(tablet_close.get_global_rect()))
+	toggle_rank_list()
+	assert(ranks_view and not career_finance_view)
+	close_tablet()
+	assert(not career_finance_view and not ranks_view)
+	print("CAREER_ECONOMY_SMOKE_OK objectives=3 ledger=true legacy=true duplicate_payment=false")
+	return 24
+
 func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
@@ -4375,6 +4442,7 @@ func show_garage() -> void:
 	garage_view=true
 	career_view=false
 	ranks_view=false
+	career_finance_view=false
 	dispatch_history_view=false
 	history_open=true
 	tablet_open=false
@@ -4432,8 +4500,27 @@ func refresh_garage() -> void:
 	tablet_sum.text="Личный баланс: %d AZN · Разгон %.1f м/с² · Торможение %.0f м/с²"%[career.balance,fleet.acceleration(),fleet.braking()]
 
 func toggle_rank_list() -> void:
+	career_finance_view=false
 	ranks_view=not ranks_view
 	refresh_tablet()
+
+func toggle_finance_view() -> void:
+	ranks_view=false
+	career_finance_view=not career_finance_view
+	refresh_tablet()
+
+func refresh_finance_view() -> void:
+	tablet_title.text="ЛИЧНЫЕ ФИНАНСЫ · %s"%career.rank_name()
+	var lines: Array[String]=["Последние операции с v0.16.0 (игровые AZN)."]
+	if career.wallet_history.is_empty():
+		lines.append("Новых начислений или расходов пока нет.")
+	for i in range(career.wallet_history.size()-1,maxi(-1,career.wallet_history.size()-8),-1):
+		var item: Dictionary=career.wallet_history[i]
+		var amount:=int(item["amount"])
+		var sign_text: String="+" if amount>=0 else ""
+		lines.append("Смена %d · %s · %s%d AZN · Остаток %d"%[int(item["shift"]),String(item["description"]),sign_text,amount,int(item["balance"])])
+	tablet_result.text="\n".join(lines)
+	tablet_sum.text="Личный баланс: %d AZN · Штрафы не зачисляются на личный счёт."%career.balance
 
 func refresh_rank_list() -> void:
 	tablet_title.text="КАРЬЕРНАЯ ЛЕСТНИЦА · 15 СТУПЕНЕЙ"
