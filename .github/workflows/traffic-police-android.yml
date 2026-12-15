@@ -22,11 +22,22 @@ jobs:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.4.1
       APK_NAME: Traffic_Police_Simulator_v0.13.3.apk
-      GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.TRAFFIC_POLICE_KEY_ALIAS }}
-      GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.TRAFFIC_POLICE_KEY_PASSWORD }}
-      SIGNING_KEY_B64: ${{ secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
+      - name: Require permanent signing configuration for published APK
+        if: github.ref == 'refs/heads/main'
+        env:
+          SIGNING_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_KEY_ALIAS || '' }}
+          SIGNING_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_KEY_PASSWORD || '' }}
+          SIGNING_KEY_B64: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 || '' }}
+          EXPECTED_CERT: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_CERT_SHA256 || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_ALIAS" || -z "$SIGNING_PASSWORD" || -z "$SIGNING_KEY_B64" || ! "$EXPECTED_CERT" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::Permanent APK signing is not configured. Follow games/traffic-police-simulator/docs/ANDROID_SIGNING.md. No temporary APK will be published to main."
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -123,33 +134,41 @@ jobs:
           test -s "$OUT/25_road_high.png"
           test -s "$OUT/26_road_wet_high.png"
       - name: Export signed Android APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_KEY_ALIAS || '' }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_KEY_PASSWORD || '' }}
+          SIGNING_KEY_B64: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 || '' }}
         shell: bash
         run: |
           set -euo pipefail
           GODOT=Godot_v4.4.1-stable_linux.x86_64
           OUT="$GITHUB_WORKSPACE/dist"
           mkdir -p "$OUT"
-          if [ -n "$SIGNING_KEY_B64" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            test -n "$SIGNING_KEY_B64"
             test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_USER"
             test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
             printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$RUNNER_TEMP/traffic-police.keystore"
             chmod 600 "$RUNNER_TEMP/traffic-police.keystore"
+            trap 'rm -f "$RUNNER_TEMP/traffic-police.keystore"' EXIT
             export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/traffic-police.keystore"
             "$GODOT" --headless --verbose --path "$GAME" --export-release Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
             echo "Persistent signing key configured" > "$OUT/SIGNING.txt"
           else
-            # One-run debug key for first device acceptance. Do not promise update compatibility.
+            # Non-main CI only: disposable key. These builds cannot be published to main.
             KEY="$RUNNER_TEMP/traffic-police-debug.keystore"
             keytool -genkeypair -noprompt -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Traffic Police Simulator Test"
             export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEY"
             export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
             export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
             "$GODOT" --headless --verbose --path "$GAME" --export-debug Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
-            echo "Temporary test signature; future CI runs may require uninstalling this test app. Set repository signing secrets for compatible updates." > "$OUT/SIGNING.txt"
+            echo "Temporary CI-only signature; not an update-compatible public release." > "$OUT/SIGNING.txt"
           fi
           test -s "$OUT/$APK_NAME"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to export|Export failed' "$RUNNER_TEMP/export.log"; then exit 1; fi
       - name: Verify APK signature, Godot payload and ZIP
+        env:
+          EXPECTED_CERT: ${{ github.ref == 'refs/heads/main' && secrets.TRAFFIC_POLICE_CERT_SHA256 || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -157,6 +176,19 @@ jobs:
           TOOLS="$ANDROID_SDK_ROOT/build-tools/34.0.0"
           unzip -t "$APK_NAME" > crc.txt
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK_NAME" | tee signature.txt
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signature.txt | tr '[:upper:]' '[:lower:]')"
+            expected="$(printf '%s' "$EXPECTED_CERT" | tr '[:upper:]' '[:lower:]')"
+            test "$actual" = "$expected" || { echo "::error::APK signer does not match the configured permanent certificate"; exit 1; }
+            # Refuse accidental key rotation even if all GitHub secrets were replaced.
+            while IFS= read -r -d '' previous; do
+              if grep -Fxq 'Persistent signing key configured' "$previous"; then
+                old="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$(dirname "$previous")/signature.txt" | tr '[:upper:]' '[:lower:]')"
+                test "$actual" = "$old" || { echo "::error::APK signer differs from a prior permanent release"; exit 1; }
+              fi
+            done < <(find "$GITHUB_WORKSPACE/$GAME/builds" -mindepth 2 -maxdepth 2 -name SIGNING.txt -print0)
+            printf '%s\n' "$actual" > certificate.sha256
+          fi
           "$TOOLS/aapt" dump badging "$APK_NAME" > manifest.txt
           grep -F "package: name='az.demo.trafficpolice' versionCode='20' versionName='0.13.3'" manifest.txt
           unzip -Z1 "$APK_NAME" > entries.txt
@@ -181,12 +213,14 @@ jobs:
           set -euo pipefail
           TARGET="$GAME/builds/v0.13.3"
           mkdir -p "$TARGET"
+          grep -Fxq "Persistent signing key configured" dist/SIGNING.txt
+          test -s dist/certificate.sha256
           if [ -e "$TARGET/$APK_NAME" ]; then echo "Version already published; refusing to overwrite"; exit 1; fi
           cp "dist/$APK_NAME" dist/Traffic_Police_Simulator_v0.13.3.zip dist/SHA256SUMS.txt dist/SIGNING.txt dist/signature.txt "$TARGET/"
           if [ -s dist/previews/01_patrol.png ] && [ -s dist/previews/02_vehicle.png ]; then
             cp dist/previews/*.png "$TARGET/"
           fi
-          cp dist/smoke.log "$TARGET/"
+          cp dist/smoke.log dist/certificate.sha256 "$TARGET/"
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

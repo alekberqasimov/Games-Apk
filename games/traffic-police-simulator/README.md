@@ -17,3 +17,7 @@ Owner confirmed v0.13.1 stability. Reverse-only overlap recovery, manual and aut
 
 ## v0.13.3 candidate — local lane recovery and case workspace
 Manual “На полосу” action at near-zero speed searches the nearby directed road lanes for a collision-free pose with clearance. No traffic relocation or progress reset. The tablet now has six larger charge cards per page, explicit evidence filters, and a persistent case summary with selection controls. CI and owner acceptance pending.
+
+
+### Android installation and updates
+Public APK publication requires a persistent signing certificate. See [Android signing](docs/ANDROID_SIGNING.md). Temporary branch artifacts are not compatible with updates and must not be published as direct public APKs.

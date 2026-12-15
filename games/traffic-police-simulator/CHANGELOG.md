@@ -50,3 +50,7 @@ Failed import, superseded.
 
 ## 0.1–0.4.0
 Verified prior builds; v0.4.0 owner-tested.
+
+
+### v0.13.3 publication control
+Require fixed owner-managed APK signing, certificate continuity checks and fail-closed publication. Windows setup helper provided. First permanent release is blocked until secrets are configured.
