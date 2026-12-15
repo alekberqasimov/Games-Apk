@@ -83,6 +83,7 @@ import java.time.YearMonth
                         if(breakdown.isEmpty())Text(stringResource(R.string.demo_no_entries))
                         breakdown.take(5).forEach{(id,value)->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                CategoryBadge(id,32.dp)
                                 Text(book.categoryLabel(id),Modifier.weight(1f));Text(money(value))
                             }
                             val fraction=if(totals.expenses.minor==0L)0f else (value.minor.toDouble()/totals.expenses.minor.toDouble()).toFloat().coerceIn(0f,1f)
@@ -198,6 +199,7 @@ import java.time.YearMonth
     if(recent.isEmpty())Text(stringResource(R.string.demo_no_entries))
     recent.forEach{e->
         Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            CategoryBadge(e.categoryId,36.dp)
             Column(Modifier.weight(1f)){
                 Text(e.categoryId?.let{book.categoryLabel(it)}?:kindLabel(e.kind),style=MaterialTheme.typography.bodyMedium)
                 Text("${book.accountLabel(e.accountId)} · ${e.date}",style=MaterialTheme.typography.labelSmall)

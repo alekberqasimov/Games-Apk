@@ -65,6 +65,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+            var skin by remember { mutableStateOf(VisualSkin.restore(prefs.getString("visual_skin",null))) }
+            var motion by remember { mutableStateOf(prefs.getBoolean("motion",true)) }
+            val categoryIcons=remember { CategoryIconPreferences(getSharedPreferences("category_icon_appearance",Context.MODE_PRIVATE)) }
             var layout by remember { mutableStateOf(InterfaceMode.restore(prefs.getString("interface_mode", null))) }
             var tab by rememberSaveable { mutableIntStateOf(0) }
             var preview by remember { mutableStateOf(CalendarSnapshot(FinanceSnapshot(DemoBook(),PlanningBook()))) }
@@ -99,12 +102,13 @@ class MainActivity : ComponentActivity() {
                 else preview=preview.applyPreview(command)
             }
             val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
-            val scheme = if (dark) darkColorScheme(primary = Color(0xFF9DDDBE), primaryContainer = Color(0xFF214D3D), background = Color(0xFF101815), surface = Color(0xFF19231F), surfaceVariant = Color(0xFF2A3932), secondaryContainer = Color(0xFF30483C)) else lightColorScheme(primary = Color(0xFF185B43), primaryContainer = Color(0xFFD9F2E3), background = Color(0xFFF4F6F3), surface = Color.White, surfaceVariant = Color(0xFFE5EBE6), secondaryContainer = Color(0xFFDFEDE3), onBackground = Color(0xFF192720), onSurface = Color(0xFF192720))
+            val scheme=designColors(skin,dark)
             fun selectLanguage(code: String) {
                 if (code !in supported) return
                 prefs.edit().putString("language", code).apply()
                 recreate()
             }
+            CompositionLocalProvider(LocalCategoryIcons provides categoryIcons,LocalMotion provides motion) {
             MaterialTheme(colorScheme = scheme, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp))) {
                 if (!onboarded) {
                     Scaffold(modifier=acceptanceSemantics) { padding ->
@@ -136,6 +140,8 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     val book=currentFinance.journal
+                    val categoryIds=book.categories.map{it.id}.toSet()
+                    LaunchedEffect(categoryIds){categoryIcons.retain(categoryIds)}
                     val planning=currentFinance.planner
                     val tabs = listOf(R.string.home, R.string.journal, R.string.goals, R.string.analytics, R.string.settings)
                     val symbols = listOf(R.drawable.nav_home, R.drawable.nav_journal, R.drawable.nav_goals, R.drawable.nav_analytics, R.drawable.nav_settings)
@@ -192,6 +198,7 @@ class MainActivity : ComponentActivity() {
                                         layout=next
                                         prefs.edit().putString("interface_mode",next.key).apply()
                                     }
+                                    VisualSkinSettings(skin,{next->skin=next;prefs.edit().putString("visual_skin",next.name).apply()},motion,{next->motion=next;prefs.edit().putBoolean("motion",next).apply()})
                                     Text(stringResource(R.string.choose_language), style = MaterialTheme.typography.titleMedium)
                                     LanguageButtons(::selectLanguage)
                                     Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
@@ -208,6 +215,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
         }
     }
 }

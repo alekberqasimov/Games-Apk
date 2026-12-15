@@ -38,16 +38,14 @@ import androidx.compose.ui.platform.LocalConfiguration
         }
     }
     if(!analyticsOnly) {
-        Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(26.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF174735),contentColor=Color.White)) {
-            Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.balance),color=Color(0xFFC2E2D2),style=MaterialTheme.typography.labelLarge)
+        DepthBalanceCard {
+                Text(stringResource(R.string.balance),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelLarge)
                 Text(money(total),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.SemiBold)
-                HorizontalDivider(color=Color(0xFF517462))
+                HorizontalDivider(color=MaterialTheme.colorScheme.primary.copy(alpha=.22f))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) { Text(stringResource(R.string.demo_accounts),color=Color(0xFFC2E2D2),style=MaterialTheme.typography.labelMedium);Text(book.accounts.count{it.currency==currency}.toString(),style=MaterialTheme.typography.titleLarge) }
-                    Column(Modifier.weight(1f)) { Text(stringResource(R.string.dashboard_count),color=Color(0xFFC2E2D2),style=MaterialTheme.typography.labelMedium);Text(book.entries.count{it.amount.currency==currency}.toString(),style=MaterialTheme.typography.titleLarge) }
+                    Column(Modifier.weight(1f)) { Text(stringResource(R.string.demo_accounts),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium);Text(book.accounts.count{it.currency==currency}.toString(),style=MaterialTheme.typography.titleLarge) }
+                    Column(Modifier.weight(1f)) { Text(stringResource(R.string.dashboard_count),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium);Text(book.entries.count{it.amount.currency==currency}.toString(),style=MaterialTheme.typography.titleLarge) }
                 }
-            }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf(EntryKind.INCOME to "+",EntryKind.EXPENSE to "−",EntryKind.TRANSFER to "↔").forEach { (kind,symbol) ->
@@ -91,9 +89,7 @@ import androidx.compose.ui.platform.LocalConfiguration
                 recent.forEachIndexed { index,e ->
                     Row(Modifier.fillMaxWidth().padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         val tint=if(e.kind==EntryKind.EXPENSE) negative else positive
-                        Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceVariant) {
-                            Text(when(e.kind){EntryKind.INCOME->"+";EntryKind.EXPENSE->"−";EntryKind.TRANSFER->"↔"},Modifier.padding(12.dp),color=tint,fontWeight=FontWeight.Bold)
-                        }
+                        CategoryBadge(e.categoryId)
                         Column(Modifier.weight(1f)) {
                             Text(e.categoryId?.let{book.categoryLabel(it)}?:kindLabel(e.kind),style=MaterialTheme.typography.titleSmall)
                             Text(book.accountLabel(e.accountId)+" · "+e.date.toString(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

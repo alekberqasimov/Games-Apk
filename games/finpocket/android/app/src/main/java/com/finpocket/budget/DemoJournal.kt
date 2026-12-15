@@ -98,7 +98,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             book.entries.sortedByDescending { it.date }.forEach { entry ->
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${kindLabel(entry.kind)} · ${money(entry.amount)}",style=MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){CategoryBadge(entry.categoryId);Text("${kindLabel(entry.kind)} · ${money(entry.amount)}",style=MaterialTheme.typography.titleMedium)}
                         val destination = entry.destinationId
                         val category = entry.categoryId
                         Text(if(destination != null) "${book.accountLabel(entry.accountId)} → ${book.accountLabel(destination)}" else "${book.accountLabel(entry.accountId)} · ${category?.let { book.categoryLabel(it) } ?: ""}")
@@ -141,6 +141,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
             var parent by remember { mutableStateOf("") }
             var rename by remember { mutableStateOf<String?>(null) }
+            var iconTarget by remember { mutableStateOf<String?>(null) }
+            iconTarget?.let{id->if(book.categories.any{it.id==id})CategoryIconDialog(id,book.categoryLabel(id)){iconTarget=null}}
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(rename == null) {
                 Pick(kind.name,listOf(EntryKind.INCOME.name to kindLabel(EntryKind.INCOME),EntryKind.EXPENSE.name to kindLabel(EntryKind.EXPENSE))){kind=EntryKind.valueOf(it);parent=""}
@@ -148,10 +150,12 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             }
             Button(onClick={change(rename?.let { JournalCommand.RenameCategory(it,name) } ?: JournalCommand.AddCategory(name,kind,parent.ifEmpty{null})) { name="";rename=null }}) {Text(stringResource(if(rename==null) R.string.demo_add_category else R.string.demo_save))}
             if(rename!=null) TextButton(onClick={rename=null;name=""}){Text(stringResource(R.string.demo_cancel))}
+            Text(stringResource(R.string.fp_icon_hint),style=MaterialTheme.typography.bodySmall)
             book.categories.forEach { c ->
                 val label = book.categoryLabel(c.id)
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                    Text(label,style=MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){CategoryBadge(c.id);Text(label,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)}
+                    TextButton(onClick={iconTarget=c.id},modifier=Modifier.testTag("category-icon-${c.id}")){Text(stringResource(R.string.fp_icon_choose))}
                     Text(kindLabel(c.kind) + (if(c.archived) " · " + stringResource(R.string.demo_archived) else ""))
                     c.parentId?.let { Text("${stringResource(R.string.demo_parent)}: ${book.categoryLabel(it)}") }
                     Row {
