@@ -225,7 +225,7 @@ internal object SyntheticJournalSession {
                         }
                     }else{
                         val plan=com.finpocket.budget.storage.JournalCsv.preview(before,bytes)
-                        if(preview==null)DataResult(R.string.fp_data_csv_checked,DataPreview(digest,before,additions=plan.additions.size,duplicates=plan.duplicates))
+                        if(preview==null)DataResult(R.string.fp_data_csv_checked,DataPreview(digest,before,additions=plan.additions.size,duplicates=plan.duplicates,rows=plan.additions))
                         else{
                             require(plan.additions.size==preview.additions&&plan.duplicates==preview.duplicates)
                             mutationStarted=true

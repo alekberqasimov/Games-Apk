@@ -17,7 +17,7 @@ import com.finpocket.budget.domain.CalendarSnapshot
 import com.finpocket.budget.storage.LogicalBackup
 
 internal enum class DataMode { RESTORE, CSV_IMPORT, CSV_EXPORT }
-internal data class DataPreview(val digest:ByteArray,val before:CalendarSnapshot,val summary:LogicalBackup.Summary?=null,val additions:Int=0,val duplicates:Int=0)
+internal data class DataPreview(val digest:ByteArray,val before:CalendarSnapshot,val summary:LogicalBackup.Summary?=null,val additions:Int=0,val duplicates:Int=0,val rows:List<com.finpocket.budget.domain.Entry> = emptyList())
 internal data class DataResult(val message:Int,val preview:DataPreview?=null)
 internal class DataTransferSelection(activity:ComponentActivity){
     data class Target(val uri:Uri,val mode:DataMode)
@@ -61,7 +61,13 @@ internal class DataTransferSelection(activity:ComponentActivity){
                 val export=target.mode==DataMode.CSV_EXPORT
                 if(isRestore)OutlinedTextField(secret,{secret=it.take(128)},label={Text(stringResource(R.string.fp_backup_password))},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,modifier=Modifier.fillMaxWidth())
                 preview?.summary?.let{s->Text(stringResource(R.string.fp_backup_summary,s.accounts,s.entries,s.budgets,s.goals,s.plans))}
-                if(preview!=null&&!isRestore)Text(stringResource(R.string.fp_data_csv_preview,preview.additions,preview.duplicates))
+                if(preview!=null&&!isRestore){
+                    Text(stringResource(R.string.fp_data_csv_preview,preview.additions,preview.duplicates))
+                    preview.rows.take(10).forEach{entry->
+                        Text(entry.date.toString()+" · "+kindLabel(entry.kind)+" · "+money(entry.amount)+" · "+entry.accountId+" / "+entry.categoryId.orEmpty(),style=MaterialTheme.typography.bodySmall)
+                    }
+                    if(preview.rows.size>10)Text("… +"+(preview.rows.size-10),style=MaterialTheme.typography.bodySmall)
+                }
                 if(preview!=null||export){
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                         Checkbox(accepted,{accepted=it},enabled=!busy)
@@ -71,7 +77,7 @@ internal class DataTransferSelection(activity:ComponentActivity){
                 Button(onClick={
                     val chars=secret.toCharArray();secret="";accepted=false
                     try{onRun(target,preview,chars)}finally{chars.fill('\u0000')}
-                },enabled=!busy&&(!isRestore||com.finpocket.budget.storage.PortableBackup.validPassword(secret.toCharArray()))&&((preview==null&&!export)||accepted)&&(!isRestore||emptyDestination)&&(preview==null||isRestore||preview.additions>0),
+                },enabled=!busy&&(!isRestore||(secret.length in 12..128&&secret.any{!it.isWhitespace()}))&&((preview==null&&!export)||accepted)&&(!isRestore||emptyDestination)&&(preview==null||isRestore||preview.additions>0),
                     modifier=Modifier.fillMaxWidth().testTag("data-run")){
                     Text(stringResource(if(export)R.string.fp_data_csv_export else if(preview==null)R.string.fp_data_preview else R.string.fp_data_apply))
                 }
