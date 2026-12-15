@@ -50,7 +50,20 @@ internal fun validateRestored(snapshot:CalendarSnapshot){
         require(e.amount.minor in 1..100_000_000_000L&&e.date.year in 1900..2100)
         require(b.accounts.any{it.id==e.accountId&&it.currency==e.amount.currency})
         require(e.destinationId==null||b.accounts.any{it.id==e.destinationId&&it.currency==e.amount.currency})
-        require(e.categoryId==null||b.categories.any{it.id==e.categoryId})
+        // Validate historical snapshots as well as the current ledger.
+        when(e.kind){
+            EntryKind.TRANSFER -> require(e.categoryId==null && e.destinationId!=null && e.destinationId!=e.accountId)
+            EntryKind.INCOME, EntryKind.EXPENSE -> {
+                require(e.destinationId==null && b.categories.any{it.id==e.categoryId && it.kind==e.kind})
+            }
+            EntryKind.REFUND -> {
+                require(e.destinationId==null && b.categories.any{it.id==e.categoryId && it.kind==EntryKind.EXPENSE})
+                val original=requireNotNull(b.entries.singleOrNull{it.id==e.refundOf})
+                require(original.kind==EntryKind.EXPENSE && original.accountId==e.accountId &&
+                    original.categoryId==e.categoryId && original.amount.currency==e.amount.currency &&
+                    e.date>=original.date && e.amount.minor<=original.amount.minor)
+            }
+        }
     }
     b.entries.forEach(::checkEntry)
     b.values.values.forEach(::checkValues)
@@ -58,6 +71,8 @@ internal fun validateRestored(snapshot:CalendarSnapshot){
     b.audit.forEach{event->
         require(event.at.toEpochMilli()>=0)
         event.before?.let(::checkEntry);event.after?.let(::checkEntry)
+        require(event.before!=null || event.beforeFields.isEmpty())
+        require(event.after!=null || event.afterFields.isEmpty())
         checkValues(event.beforeFields);checkValues(event.afterFields)
         latest[event.entryId]?.let{require(it.first==event.before&&it.second==event.beforeFields)}
         latest[event.entryId]=event.after to event.afterFields
