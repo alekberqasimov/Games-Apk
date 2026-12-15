@@ -67,3 +67,7 @@ Shared persistent arrears across citizen/driver roles; separate collection recei
 Five-second ordinary support/service waits, immediate close-range capture without siren, severity-weighted reputation with persistent per-shift duplicate protection. Deadlines and anti-repeat cooldowns unchanged. Physical prisoner transport is not yet implemented.
 
 Dispatch: one scene-specific confirmation, no unrelated incident choices. ДТП shows only the actual number of vehicles.
+
+
+## v0.18.4 Arrest & Transport candidate
+Choose personal detention or existing backup after evidence. Restrain, escort, load near a stopped patrol car, drive to station and process for five seconds. Pending custody and the new journal survive reload; the scene is reconstructed safely at the officer after restart. Representative actor and cuff indicator, no physical animated vehicle door.

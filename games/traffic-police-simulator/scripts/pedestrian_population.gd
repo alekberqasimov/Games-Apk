@@ -91,8 +91,17 @@ func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D) ->
 			return false
 	return true
 
+func visible_bodies() -> Array[Node3D]:
+	var result: Array[Node3D]=[]
+	for body in bodies:
+		if body.visible:
+			result.append(body)
+	return result
+
 func blocks_vehicle(pos: Vector3,angle: float) -> bool:
 	for body in bodies:
+		if not body.visible:
+			continue
 		if pos.distance_squared_to(body.position)<10.0 and Vehicle.footprint_hits_point(pos,angle,body.position):
 			return true
 	return false
@@ -120,6 +129,8 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 	for person in people:
 		var junction: int=person["junction"]
 		var body:=person["body"] as Node3D
+		if not body.visible and not bool(person["crossing"]):
+			continue
 		var a: Vector3=person["a"]
 		var b: Vector3=person["b"]
 		if not person["crossing"]:

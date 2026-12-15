@@ -1,0 +1,102 @@
+extends RefCounted
+# Fictional arcade custody state. One person per patrol car.
+const INTAKE_SECONDS := 5.0
+var pending: Dictionary={}
+var history: Array[Dictionary]=[]
+var serial := 0
+var remaining := 0.0
+
+func active() -> bool:
+	return not pending.is_empty()
+
+func stage() -> String:
+	return String(pending.get("stage",""))
+
+func matches(source: String,key: int) -> bool:
+	return active() and pending["source"]==source and int(pending["key"])==key
+
+func already_completed(key: int,shift: int) -> bool:
+	for row in history:
+		if int(row["key"])==key and int(row["shift"])==shift:
+			return true
+	return false
+
+func begin(source: String,person: Dictionary,shift: int,correct: bool,resists: bool) -> bool:
+	var key:=int(person.get("key",-1))
+	if active() or key<0 or shift<1 or source not in ["driver","citizen"] or already_completed(key,shift):
+		return false
+	serial+=1
+	pending={"id":serial,"key":key,"number":String(person["number"]),"name":String(person["name"]),"source":source,"shift":shift,"correct":correct,"stage":"resisting" if resists else "escort","resisted":resists}
+	remaining=0.0
+	return true
+
+func restrain(near: bool) -> bool:
+	if stage()!="resisting" or not near:
+		return false
+	pending["stage"]="escort"
+	return true
+
+func board(near: bool,parked: bool) -> bool:
+	if stage()!="escort" or not near or not parked:
+		return false
+	pending["stage"]="onboard"
+	return true
+
+func intake(near_station: bool,on_foot: bool,parked: bool) -> bool:
+	if stage()!="onboard" or not near_station or not on_foot or not parked:
+		return false
+	pending["stage"]="intake"
+	remaining=INTAKE_SECONDS
+	return true
+
+func tick(dt: float) -> Dictionary:
+	if stage()!="intake":
+		return {}
+	remaining=maxf(0.0,remaining-maxf(dt,0.0))
+	if remaining>0.00001:
+		return {}
+	return complete("personal")
+
+func complete(mode: String) -> Dictionary:
+	if not active() or (mode=="personal" and (stage()!="intake" or remaining>0.00001)) or mode not in ["personal","backup"]:
+		return {}
+	var row:=pending.duplicate(true)
+	row.erase("stage")
+	row["mode"]=mode
+	history.append(row)
+	while history.size()>40:
+		history.pop_front()
+	pending={}
+	remaining=0.0
+	return row
+
+func handoff(source: String,person: Dictionary,shift: int,correct: bool) -> Dictionary:
+	if not begin(source,person,shift,correct,false):
+		return {}
+	return complete("backup")
+
+func serialize() -> Dictionary:
+	return {"serial":serial,"pending":pending.duplicate(true),"history":history.duplicate(true)}
+
+func valid_row(row: Variant) -> bool:
+	return row is Dictionary and row.has("id") and int(row["id"])>0 and row.has("key") and int(row["key"])>=0 and row.has("shift") and int(row["shift"])>0 and row.has("name") and row.has("number") and row.has("correct") and String(row.get("source","")) in ["driver","citizen"]
+
+func restore(data: Dictionary) -> void:
+	pending={}
+	history.clear()
+	remaining=0.0
+	serial=maxi(0,int(data.get("serial",0)))
+	var rows: Variant=data.get("history",[])
+	if rows is Array:
+		for row in rows:
+			if valid_row(row) and String(row.get("mode","")) in ["personal","backup"]:
+				history.append(row.duplicate(true))
+				serial=maxi(serial,int(row["id"]))
+	while history.size()>40:
+		history.pop_front()
+	var row: Variant=data.get("pending",{})
+	if valid_row(row) and not already_completed(int(row["key"]),int(row["shift"])):
+		pending=row.duplicate(true)
+		# World positions are not persisted; resume safely beside the officer.
+		pending["stage"]="resisting" if String(row.get("stage",""))=="resisting" else "escort"
+		serial=maxi(serial,int(row["id"]))

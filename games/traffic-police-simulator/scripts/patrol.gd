@@ -22,6 +22,15 @@ const PoliceRecords = preload("res://scripts/police_records.gd")
 const CitizenContact = preload("res://scripts/citizen_contact.gd")
 const DebtLedger = preload("res://scripts/debt_ledger.gd")
 const FieldSupport = preload("res://scripts/field_support.gd")
+const CustodySession = preload("res://scripts/custody_session.gd")
+var custody:=CustodySession.new()
+var custody_actor: Node3D
+var custody_cuffs: Node3D
+var custody_label: Label3D
+var custody_action_button: Button
+var personal_detain_button: Button
+var history_custody_tab: Button
+var custody_history_view := false
 var citizens:=CitizenContact.new()
 var debts:=DebtLedger.new()
 var field_support:=FieldSupport.new()
@@ -292,6 +301,7 @@ func _ready() -> void:
 	build_world()
 	build_officer()
 	build_field_officer()
+	build_custody_actor()
 	station.build(self,art)
 	build_uniform_details()
 	build_traffic()
@@ -304,6 +314,7 @@ func _ready() -> void:
 	if not test_mode and not preview_mode:
 		load_profile()
 		sync_citizen_roles()
+		restore_custody_world()
 	apply_fleet()
 	apply_quality()
 	apply_climate()
@@ -974,6 +985,7 @@ func advance_traffic(dt: float) -> void:
 		signal_updates+=1
 	update_response(dt)
 	update_field_support(dt)
+	update_custody(dt)
 	update_pursuit(dt)
 	update_dispatch(dt)
 	var elapsed_usec:=Time.get_ticks_usec()-started_usec
@@ -1236,6 +1248,10 @@ func nearby_patrol_car() -> bool:
 func enter_exit_vehicle() -> void:
 	if indoors:
 		return
+	if not driving and custody.active() and custody.stage()!="onboard":
+		notice="Сначала посадите задержанного в служебный автомобиль."
+		update_hud()
+		return
 	if driving:
 		if absf(patrol_car.speed)>0.45:
 			notice="Сначала остановите машину."
@@ -1321,7 +1337,7 @@ func recover_patrol_car() -> void:
 		return
 	if clock-last_recovery_at<3.0:
 		return
-	var destination:=find_lane_recovery(patrol_car.position,patrol_car.rotation.y,drive_obstacles,population.bodies)
+	var destination:=find_lane_recovery(patrol_car.position,patrol_car.rotation.y,drive_obstacles,population.visible_bodies())
 	if destination.is_empty():
 		notice="Нет свободной полосы рядом. Дождитесь проезда машин."
 		update_hud()
@@ -1347,7 +1363,7 @@ func recover_patrol_car() -> void:
 func drive_step(throttle: float, steer: float, brake: bool, dt: float) -> void:
 	var old_heading:=patrol_car.rotation.y
 	var was_speed:=absf(patrol_car.speed)
-	var hit:=patrol_car.step(throttle,steer,brake,dt,drive_obstacles,population.bodies)
+	var hit:=patrol_car.step(throttle,steer,brake,dt,drive_obstacles,population.visible_bodies())
 	yaw=wrapf(yaw+wrapf(patrol_car.rotation.y-old_heading,-PI,PI),-PI,PI)
 	officer.position=patrol_car.position
 	officer.rotation.y=patrol_car.rotation.y
@@ -1471,7 +1487,7 @@ func target_candidates(radar_only: bool=false) -> Array[int]:
 	return result
 
 func cycle_target(radar_only: bool) -> void:
-	if indoors or tablet_open or history_open or stopped_car>=0 or pursuit.active() or dispatch.active() or not career.can_accept():
+	if indoors or tablet_open or history_open or stopped_car>=0 or pursuit.active() or dispatch.active() or custody.active() or not career.can_accept():
 		return
 	var candidates:=target_candidates(radar_only)
 	if candidates.is_empty():
@@ -1526,7 +1542,7 @@ func pick_target() -> void:
 	cycle_target(false)
 
 func request_stop() -> void:
-	if indoors or not career.can_accept():
+	if indoors or not career.can_accept() or custody.active():
 		return
 	if stopped_car>=0 or pursuit.active() or dispatch.active() or citizen_target>=0:
 		return
@@ -1703,6 +1719,7 @@ func toggle_charge(index: int) -> void:
 	refresh_tablet()
 
 func close_tablet() -> void:
+	custody_history_view=false
 	cancel_field_support()
 	debt_history_view=false
 	citizens.cancel()
@@ -1720,7 +1737,8 @@ func close_tablet() -> void:
 	update_hud()
 
 func show_history() -> void:
-	if driving or pursuit.active() or dispatch.active() or field_support.active() or citizen_target>=0:
+	custody_history_view=false
+	if driving or pursuit.active() or dispatch.active() or field_support.active() or citizen_target>=0 or custody.active():
 		return
 	debt_history_view=false
 	garage_view=false
@@ -1749,7 +1767,7 @@ func resolve_case(action: String) -> void:
 		return
 	var c:=cars[stopped_car]
 	var mandatory:=PoliceRecords.detention_required(c)
-	if action=="detain" and (not mandatory or not checked_groups.has(4) or not field_support.ready("driver",driver_key(c))):
+	if action=="detain" and (not mandatory or not checked_groups.has(4) or not (field_support.ready("driver",driver_key(c)) or custody.matches("driver",driver_key(c)))):
 		return
 	if field_support.active() and action!="detain":
 		return
@@ -1801,8 +1819,13 @@ func resolve_case(action: String) -> void:
 		notice="Ошибка: пропущено %d. Принято %d AZN. Реп. %d."%[result["missed"],total,rep_delta]
 	if action in ["detain","tow"]:
 		if action=="detain":
-			protocols.back()["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
-			notice+=" Экипаж принял задержанного."
+			if custody.matches("driver",driver_key(c)):
+				protocols.back()["custody_id"]=custody.pending["id"]
+				notice+=" Сопроводите задержанного."
+			else:
+				protocols.back()["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
+				custody.handoff("driver",PoliceRecords.citizen_profile(driver_key(c)),career.shift_number,correct)
+				notice+=" Экипаж принял задержанного."
 		impound_vehicle(c)
 	else:
 		c["state"]="drive"
@@ -1833,6 +1856,7 @@ func save_profile() -> void:
 	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
+	cfg.set_value("custody","state",custody.serialize())
 	cfg.set_value("station","uniform",uniform_variant)
 	cfg.set_value("climate","state",climate.serialize())
 	cfg.set_value("career","cases",cases)
@@ -1868,6 +1892,9 @@ func load_profile() -> void:
 		var debt_data: Variant=cfg.get_value("debts","state",{})
 		if debt_data is Dictionary:
 			debts.restore(debt_data)
+		var custody_data: Variant=cfg.get_value("custody","state",{})
+		if custody_data is Dictionary:
+			custody.restore(custody_data)
 		var climate_data: Variant=cfg.get_value("climate","state",{})
 		if climate_data is Dictionary:
 			climate.restore(climate_data)
@@ -1997,6 +2024,8 @@ func build_hud() -> void:
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
+	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
+	terminal_style(custody_action_button,"primary")
 	dispatch_cancel_button=button_at("Отказ",Rect2(0,0,133,58),cancel_dispatch)
 	for i in range(DispatchMission.CATALOG.size()):
 		var choice:=i
@@ -2048,6 +2077,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(steer_right_button,Rect2(130,h-167,96,82))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
+	place_control(custody_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
 	for i in range(dispatch_report_buttons.size()):
 		place_control(dispatch_report_buttons[i],Rect2(w-512+float(i%2)*256.0,h-430+floori(float(i)/2.0)*62.0,240,56))
@@ -2166,7 +2196,8 @@ func update_hud() -> void:
 			overlay.car_positions.append(Vector2(n.position.x,n.position.z))
 	overlay.pedestrian_positions.clear()
 	for person in population.bodies:
-		overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
+		if person.visible:
+			overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
 	refresh_station_hud()
 	var person_index:=near_citizen()
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
@@ -2180,6 +2211,7 @@ func update_hud() -> void:
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
 		overlay.target_pos=Vector2(n.position.x,n.position.z)
+	refresh_custody_hud()
 	overlay.queue_redraw()
 	refresh_tablet()
 
@@ -2283,6 +2315,7 @@ func smoke_test() -> void:
 	checks+=citizen_contact_smoke()
 	checks+=debt_support_smoke()
 	checks+=fast_patrol_reputation_smoke()
+	checks+=custody_smoke()
 	checks+=climate_smoke()
 	checks+=realistic_motion_smoke()
 	checks+=city_stabilization_smoke()
@@ -3242,6 +3275,8 @@ func build_tablet() -> void:
 	tablet_warning=tablet_button("Предупреждение",issue_warning)
 	tablet_detain=tablet_button("Подкрепление",func(): request_or_handoff("driver"))
 	tablet_tow=tablet_button("Эвакуировать",func(): resolve_case("tow"))
+	personal_detain_button=tablet_button("Задержать лично",begin_personal_custody)
+	terminal_style(personal_detain_button,"danger")
 	tablet_close=tablet_button("Закрыть",close_tablet)
 	terminal_style(tablet_issue,"primary")
 	terminal_style(tablet_detain,"danger")
@@ -3249,9 +3284,10 @@ func build_tablet() -> void:
 	tablet_title.add_theme_color_override("font_color",Color("#c8e9f5"))
 	tablet_sum.add_theme_color_override("font_color",Color("#79dfcd"))
 	history_patrol_tab=tablet_button("Протоколы",open_protocol_tab)
-	history_dispatch_tab=tablet_button("Вызовы",func(): debt_history_view=false; career_view=false; dispatch_history_view=true; refresh_tablet())
-	history_career_tab=tablet_button("Карьера",func(): debt_history_view=false; career_view=true; refresh_tablet())
+	history_dispatch_tab=tablet_button("Вызовы",func(): custody_history_view=false; debt_history_view=false; career_view=false; dispatch_history_view=true; refresh_tablet())
+	history_career_tab=tablet_button("Карьера",func(): custody_history_view=false; debt_history_view=false; career_view=true; refresh_tablet())
 	history_debt_tab=tablet_button("Взыскания",show_debt_history)
+	history_custody_tab=tablet_button("Задержания",show_custody_history)
 	for i in range(PROTOCOL_PAGE_SIZE):
 		var slot:=i
 		protocol_row_buttons.append(tablet_button("",func(): select_protocol_slot(slot)))
@@ -3316,6 +3352,7 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,48))
 	place_control(history_career_tab,Rect2(x+482,y+54,220,48))
 	place_control(history_debt_tab,Rect2(x+714,y+54,220,48))
+	place_control(history_custody_tab,Rect2(x+946,y+54,220,48))
 	place_control(career_start_button,Rect2(x+18,y+h-68,300,49))
 	place_control(career_ranks_button,Rect2(x+338,y+h-68,300,49))
 	var fw:=(w-60.0)/3.0
@@ -3340,12 +3377,13 @@ func layout_tablet(size: Vector2) -> void:
 		var citizen_top: Array[Button]=[citizen_docs_button,citizen_db_button,citizen_log_button,field_debt_button]
 		for i in range(citizen_top.size()):
 			place_control(citizen_top[i],Rect2(x+18+float(i)*(tw+8),y+54,tw,48))
-		var citizen_bottom: Array[Button]=[citizen_release_button,citizen_warning_button,citizen_detain_button,tablet_close]
+		var citizen_bottom: Array[Button]=[citizen_release_button,citizen_warning_button,citizen_detain_button,personal_detain_button,tablet_close]
+		var bw:=(w-68.0)/5.0
 		for i in range(citizen_bottom.size()):
-			place_control(citizen_bottom[i],Rect2(x+18+float(i)*(tw+8),y+h-68,tw,49))
+			place_control(citizen_bottom[i],Rect2(x+18+float(i)*(bw+8),y+h-68,bw,49))
 		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
-	elif history_open and debt_history_view:
+	elif history_open and (debt_history_view or custody_history_view):
 		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and garage_view:
@@ -3428,6 +3466,7 @@ func layout_case_tablet() -> void:
 	var aw:=(w-36.0-40.0)/5.0
 	for i in range(actions.size()):
 		place_control(actions[i],Rect2(left_x+float(i)*(aw+10.0),y+h-68,aw,50))
+	place_control(personal_detain_button,tablet_tow.get_global_rect())
 
 func set_tablet_tab(index: int) -> void:
 	if not tablet_open or index<0 or index>=TABLET_TABS.size():
@@ -3509,7 +3548,7 @@ func vehicle_history(c: Dictionary) -> String:
 
 
 func protocol_view_active() -> bool:
-	return history_open and citizen_target<0 and not debt_history_view and not garage_view and not career_view and not dispatch_history_view
+	return history_open and citizen_target<0 and not custody_history_view and not debt_history_view and not garage_view and not career_view and not dispatch_history_view
 
 func protocol_action_name(action: String) -> String:
 	return {"fine":"Штраф","release":"Отпущен","warning":"Предупреждение","detain":"Задержан","tow":"Эвакуирован"}.get(action,"Протокол")
@@ -3521,6 +3560,7 @@ func protocol_index(slot: int) -> int:
 	return protocols.size()-1-protocol_page*PROTOCOL_PAGE_SIZE-slot
 
 func open_protocol_tab() -> void:
+	custody_history_view=false
 	debt_history_view=false
 	career_view=false
 	dispatch_history_view=false
@@ -3629,6 +3669,10 @@ func refresh_tablet() -> void:
 		history_dispatch_tab.visible=true
 		history_career_tab.visible=true
 		history_debt_tab.visible=true
+		history_custody_tab.visible=true
+		if custody_history_view:
+			refresh_custody_history()
+			return
 		if debt_history_view:
 			refresh_debt_history()
 			return
@@ -3742,8 +3786,10 @@ func refresh_tablet() -> void:
 	tablet_detain.text=field_button_text("driver",driver_key(c))
 	if field_support.matches("driver",driver_key(c)):
 		tablet_case_summary.text+="\n"+field_status()
-	tablet_tow.visible=true
+	tablet_tow.visible=not mandatory
 	tablet_tow.disabled=not examined or not can_examine() or mandatory or not PoliceRecords.tow_allowed(c)
+	personal_detain_button.visible=mandatory and not field_support.active()
+	personal_detain_button.disabled=not examined or not can_examine() or custody.active() or custody.already_completed(driver_key(c),career.shift_number)
 
 func fine_smoke() -> int:
 	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"license_expired":false,"wrong_category":false,"plate_unreadable":false,"tires_worn":false,"tint_illegal":false,"kit_missing":false,"brake_fault":false,"overload":false,"peak":48.0}
@@ -4040,7 +4086,7 @@ func build_incident_scene() -> void:
 	incident_scene.visible=false
 
 func dispatch_available() -> bool:
-	return not indoors and career.can_accept() and not dispatch.active() and not pursuit.active() and stopped_car<0 and not tablet_open and not history_open
+	return not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
 
 func incident_candidate(index: int) -> bool:
 	if index<0 or index>=cars.size():
@@ -4554,7 +4600,7 @@ func police_operations_smoke() -> int:
 	return 13
 
 func no_open_cases() -> bool:
-	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active()
+	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active() and not custody.active()
 
 func settle_career_if_ready() -> bool:
 	var row:=career.settle(no_open_cases())
@@ -4576,6 +4622,7 @@ func update_career(dt: float) -> void:
 		save_profile()
 
 func show_career() -> void:
+	custody_history_view=false
 	if driving or not no_open_cases():
 		return
 	debt_history_view=false
@@ -5016,6 +5063,7 @@ func career_expansion_smoke() -> int:
 func sync_citizen_roles() -> void:
 	var swap_roles:=posmod(career.shift_number,2)==0
 	for person in population.people:
+		(person["body"] as Node3D).visible=true
 		person["citizen_id"]=1000+int(person["id"])
 	for c in cars:
 		if c.has("service_role") or is_ambient_patrol(c) or int(c.get("generation",0))!=0:
@@ -5041,7 +5089,7 @@ func near_citizen() -> int:
 	var best: int=-1
 	var dist:=4.6
 	for person in population.people:
-		if bool(person["crossing"]) or citizens.already_checked(int(person["citizen_id"]),career.shift_number):
+		if bool(person["crossing"]) or not (person["body"] as Node3D).visible or citizens.already_checked(int(person["citizen_id"]),career.shift_number):
 			continue
 		var body:=person["body"] as Node3D
 		var d:=officer.position.distance_to(body.position)
@@ -5102,6 +5150,8 @@ func refresh_citizen_contact() -> void:
 	citizen_warning_button.disabled=not citizens.can_finish("warning")
 	citizen_detain_button.disabled=not citizens.can_finish("detain") or (field_support.matches("citizen",citizens.key) and not field_support.ready("citizen",citizens.key))
 	citizen_detain_button.text=field_button_text("citizen",citizens.key)
+	personal_detain_button.visible=citizens.can_finish("detain") and not field_support.active()
+	personal_detain_button.disabled=custody.active() or custody.already_completed(citizens.key,career.shift_number)
 	field_debt_button.visible=citizens.database and not declined
 	field_debt_button.disabled=due<=0 or not citizens.database or declined
 	field_debt_button.text=debt_button_text(citizens.key)
@@ -5131,7 +5181,7 @@ func refresh_citizen_contact() -> void:
 	tablet_sum.text=field_status() if field_support.active() else "Взыскание не является новым штрафом. Задержание только при подтверждённом розыске."
 
 func finish_citizen(action: String) -> void:
-	if citizen_target<0 or (action=="detain" and not field_support.ready("citizen",citizens.key)):
+	if citizen_target<0 or (action=="detain" and not (field_support.ready("citizen",citizens.key) or custody.matches("citizen",citizens.key))):
 		return
 	if field_support.active() and action!="detain":
 		return
@@ -5149,8 +5199,13 @@ func finish_citizen(action: String) -> void:
 	notice=String(row["result"])
 	if action=="detain":
 		detentions_total+=1
-		row["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
-		notice="Гражданин передан прибывшему экипажу."
+		if custody.matches("citizen",int(row["key"])):
+			row["custody_id"]=custody.pending["id"]
+			notice="Задержание оформлено. Сопроводите гражданина."
+		else:
+			row["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
+			custody.handoff("citizen",PoliceRecords.citizen_profile(int(row["key"])),career.shift_number,bool(row["correct"]))
+			notice="Гражданин передан прибывшему экипажу."
 	close_tablet()
 	if not test_mode and not preview_mode:
 		save_profile()
@@ -5250,6 +5305,7 @@ func collect_current_debt() -> void:
 	update_hud()
 
 func show_debt_history() -> void:
+	custody_history_view=false
 	if not history_open or citizen_target>=0:
 		return
 	debt_history_view=true
@@ -5299,6 +5355,286 @@ func cancel_field_support() -> void:
 	field_support.reset()
 	if is_instance_valid(field_officer):
 		field_officer.visible=false
+
+func build_custody_actor() -> void:
+	custody_actor=Node3D.new()
+	custody_actor.name="CustodyPassenger"
+	add_child(custody_actor)
+	var clothing:=art.material(Color("#8a6553"),0.9)
+	var pants:=art.material(Color("#343a45"),0.9)
+	var skin:=art.material(Color("#b89278"),0.9)
+	art.oval(custody_actor,Vector3(0,1.17,0),Vector3(0.48,0.62,0.33),clothing)
+	art.oval(custody_actor,Vector3(0,1.65,0),Vector3(0.25,0.30,0.25),skin)
+	for side in [-1,1]:
+		art.taper(custody_actor,Vector3(float(side)*0.12,0.45,0),0.105,0.07,0.76,pants)
+		art.taper(custody_actor,Vector3(float(side)*0.25,1.03,0.05),0.08,0.05,0.45,clothing)
+	custody_cuffs=Node3D.new()
+	custody_actor.add_child(custody_cuffs)
+	var metal:=art.material(Color("#c0c9d1"),0.32,0.8)
+	for side in [-1,1]:
+		art.oval(custody_cuffs,Vector3(float(side)*0.105,0.85,0.19),Vector3(0.13,0.075,0.13),metal)
+	art.cube(custody_cuffs,Vector3(0,0.85,0.19),Vector3(0.13,0.03,0.03),metal)
+	custody_label=Label3D.new()
+	custody_label.font_size=34
+	custody_label.pixel_size=0.008
+	custody_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	custody_label.modulate=Color("#f2d4ab")
+	add_child(custody_label)
+	custody_actor.visible=false
+	custody_label.visible=false
+
+func restore_custody_world() -> void:
+	for person in population.people:
+		var key:=int(person["citizen_id"])
+		if (custody.matches("citizen",key) or custody.already_completed(key,career.shift_number)) and not bool(person["crossing"]):
+			(person["body"] as Node3D).visible=false
+	if custody.active():
+		custody_actor.position=officer.position+Vector3(1.6,0,0)
+		notice="Продолжите сохранённое задержание."
+		update_custody(0.0)
+
+func begin_personal_custody() -> void:
+	if driving or custody.active() or field_support.active():
+		return
+	var source: String=""
+	var key: int=-1
+	var person_node: Node3D=null
+	var correct:=true
+	if citizen_target>=0 and history_open and citizens.can_finish("detain"):
+		source="citizen"
+		key=citizens.key
+		person_node=population.people[citizen_target]["body"] as Node3D
+		if officer.position.distance_to(person_node.position)>6.5:
+			return
+	elif tablet_open and examined and can_examine() and checked_groups.has(4) and PoliceRecords.detention_required(cars[stopped_car]):
+		source="driver"
+		var car: Dictionary=cars[stopped_car]
+		key=driver_key(car)
+		person_node=car["node"] as Node3D
+		correct=bool(Rulebook.evaluate(car,charges)["correct"])
+	if key<0 or not is_instance_valid(person_node):
+		return
+	if not custody.begin(source,PoliceRecords.citizen_profile(key),career.shift_number,correct,posmod(key,3)==1):
+		return
+	custody_actor.position=person_node.position if source=="citizen" else officer.position+Vector3(1.6,0,0)
+	if source=="citizen":
+		person_node.visible=false
+		finish_citizen("detain")
+	else:
+		resolve_case("detain")
+	update_custody(0.0)
+	notice="Задержанный пытается уйти. Подойдите." if custody.stage()=="resisting" else "Наручники надеты. Сопроводите к машине."
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func custody_action() -> void:
+	if not custody.active() or tablet_open or history_open:
+		return
+	match custody.stage():
+		"resisting":
+			if custody.restrain(not driving and officer.position.distance_to(custody_actor.position)<=6.5):
+				notice="Задержанный зафиксирован. Сопроводите к машине."
+			else:
+				notice="Подойдите к задержанному."
+		"escort":
+			if custody.board(not driving and nearby_patrol_car() and custody_actor.position.distance_to(patrol_car.position)<=7.0,absf(patrol_car.speed)<0.45):
+				notice="Задержанный в машине. Садитесь и следуйте к синей метке участка."
+			else:
+				notice="Подведите задержанного к остановленной служебной машине."
+		"onboard":
+			var near:=officer.position.distance_to(STATION_POINT)<=8.0 and patrol_car.position.distance_to(STATION_POINT)<=17.0
+			if custody.intake(near,not driving,absf(patrol_car.speed)<0.45):
+				notice="Оформление в участке: 5 секунд."
+			else:
+				notice="Припаркуйтесь у синей метки, выйдите и подойдите к участку."
+	update_custody(0.0)
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func update_custody(dt: float) -> void:
+	if not is_instance_valid(custody_actor):
+		return
+	if not custody.active():
+		custody_actor.visible=false
+		custody_label.visible=false
+		return
+	var phase:=custody.stage()
+	custody_actor.visible=phase in ["resisting","escort"]
+	custody_cuffs.visible=phase=="escort"
+	custody_label.visible=true
+	if phase=="resisting" and not driving:
+		var away:=custody_actor.position-officer.position
+		away.y=0.0
+		if away.length()<0.3:
+			away=Vector3(1,0,0)
+		if away.length()<9.0:
+			var next:=custody_actor.position+away.normalized()*dt*2.0
+			if walkable(next) and population.point_clear(next,cars,patrol_car):
+				custody_actor.position=next
+		custody_label.text="ПЫТАЕТСЯ УЙТИ"
+	elif phase=="escort":
+		var goal:=officer.position+Vector3(1.4,0,0.8).rotated(Vector3.UP,officer.rotation.y)
+		if not walkable(goal) or not population.point_clear(goal,cars,patrol_car):
+			goal=officer.position
+		custody_actor.position=custody_actor.position.move_toward(goal,dt*9.0)
+		custody_actor.rotation.y=officer.rotation.y
+		custody_label.text="В НАРУЧНИКАХ"
+	elif phase=="onboard":
+		custody_label.text="ЗАДЕРЖАННЫЙ В АВТО"
+	else:
+		custody_label.text="ОФОРМЛЕНИЕ"
+	custody_label.position=(custody_actor.position if custody_actor.visible else (patrol_car.position if phase=="onboard" else STATION_POINT))+Vector3(0,2.25,0)
+	var row:=custody.tick(dt)
+	if not row.is_empty():
+		var before:=career.reputation
+		if bool(row["correct"]):
+			career.register_event("debt_collected",0,career.claim_reputation(int(row["key"]),"station_delivery",5))
+		row["delivery_rep"]=career.reputation-before
+		custody_actor.visible=false
+		custody_label.visible=false
+		notice="Задержанный оформлен в участке. Реп. +%d."%row["delivery_rep"]
+		if not test_mode and not preview_mode:
+			save_profile()
+		update_hud()
+
+func refresh_custody_hud() -> void:
+	custody_action_button.visible=custody.active() and not tablet_open and not history_open
+	if not custody.active():
+		return
+	target_button.visible=false
+	stop_button.visible=false
+	radar_button.visible=false
+	doc_button.visible=false
+	citizen_button.visible=false
+	history_button.visible=false
+	career_button.visible=false
+	garage_button.visible=false
+	station_button.visible=false
+	dispatch_request_button.visible=false
+	status.text="ЗАДЕРЖАНИЕ · "+String(custody.pending["number"])
+	var phase:=custody.stage()
+	custody_action_button.disabled=driving or phase=="intake"
+	match phase:
+		"resisting":
+			custody_action_button.text="Зафиксировать"
+			evidence.text="Задержанный пытается уйти · %.0f м"%officer.position.distance_to(custody_actor.position)
+		"escort":
+			custody_action_button.text="Посадить в авто"
+			evidence.text="В наручниках · до служебной машины %.0f м"%officer.position.distance_to(patrol_car.position)
+		"onboard":
+			custody_action_button.text="Передать в участок"
+			evidence.text="Задержанный в авто · до участка %.0f м"%officer.position.distance_to(STATION_POINT)
+		"intake":
+			custody_action_button.text="Оформление %d с"%ceili(custody.remaining)
+			evidence.text="Дежурная часть оформляет задержанного"
+	enter_button.disabled=enter_button.disabled or (not driving and phase!="onboard")
+
+func show_custody_history() -> void:
+	if not history_open or citizen_target>=0:
+		return
+	custody_history_view=true
+	debt_history_view=false
+	career_view=false
+	garage_view=false
+	dispatch_history_view=false
+	refresh_tablet()
+
+func refresh_custody_history() -> void:
+	tablet_title.text="ЖУРНАЛ ЗАДЕРЖАНИЙ"
+	var lines: Array[String]=[]
+	for i in range(custody.history.size()-1,maxi(-1,custody.history.size()-8),-1):
+		var row: Dictionary=custody.history[i]
+		lines.append("№%d · Смена %d · %s · %s · %s"%[row["id"],row["shift"],row["number"],"Доставлен лично" if row["mode"]=="personal" else "Передан экипажу","Верно" if row["correct"] else "С ошибками"])
+	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Завершённых задержаний пока нет."
+	tablet_sum.text="Последние %d дел · архив с версии 0.18.4."%custody.history.size()
+
+func custody_smoke() -> int:
+	var probe:=CustodySession.new()
+	var person:=PoliceRecords.citizen_profile(7)
+	assert(probe.begin("citizen",person,1,true,true))
+	assert(not probe.begin("driver",person,1,true,false))
+	assert(probe.stage()=="resisting" and not probe.restrain(false) and probe.restrain(true))
+	assert(not probe.board(false,true) and not probe.board(true,false) and probe.board(true,true))
+	assert(not probe.intake(false,true,true) and not probe.intake(true,false,true))
+	var restored:=CustodySession.new()
+	restored.restore(probe.serialize())
+	assert(restored.stage()=="escort" and restored.matches("citizen",7))
+	assert(probe.intake(true,true,true) and probe.tick(4.9).is_empty())
+	assert(not probe.tick(0.1).is_empty() and not probe.active() and probe.history.size()==1)
+	assert(probe.tick(5.0).is_empty() and probe.handoff("citizen",person,1,true).is_empty())
+	restored.restore(probe.serialize())
+	assert(restored.already_completed(7,1) and restored.handoff("citizen",person,1,true).is_empty())
+	# Integrate citizen evidence, visible restraint, boarding and station journal.
+	var old_career:=career
+	var old_citizens:=citizens
+	var old_custody:=custody
+	var old_officer:=officer.position
+	var old_car:=patrol_car.position
+	var old_speed:=patrol_car.speed
+	var old_score:=score
+	var old_detentions:=detentions_total
+	career=CareerState.new()
+	citizens=CitizenContact.new()
+	custody=CustodySession.new()
+	var chosen: int=-1
+	for item in population.people:
+		if not bool(item["crossing"]):
+			chosen=int(item["id"])
+			break
+	assert(chosen>=0)
+	var item: Dictionary=population.people[chosen]
+	var key:=int(item["citizen_id"])
+	var body:=item["body"] as Node3D
+	var was_visible:=body.visible
+	body.visible=true
+	item["citizen_id"]=7
+	officer.position=body.position
+	open_citizen_contact()
+	assert(citizen_target==chosen)
+	begin_personal_custody()
+	assert(not custody.active())
+	query_citizen("documents")
+	query_citizen("database")
+	assert(personal_detain_button.visible and not personal_detain_button.disabled)
+	begin_personal_custody()
+	assert(custody.stage()=="resisting" and not body.visible and citizen_target<0 and not no_open_cases())
+	custody_action()
+	assert(custody.stage()=="escort" and custody_cuffs.visible)
+	patrol_car.position=officer.position+Vector3(2.0,0,0)
+	patrol_car.speed=0.0
+	custody_actor.position=officer.position
+	custody_action()
+	assert(custody.stage()=="onboard" and not custody_actor.visible)
+	custody_action()
+	assert(custody.stage()=="onboard")
+	officer.position=STATION_POINT
+	patrol_car.position=STATION_POINT+Vector3(2.5,0,0)
+	custody_action()
+	assert(custody.stage()=="intake" and custody.remaining==5.0)
+	update_custody(4.0)
+	assert(custody.active())
+	update_custody(1.0)
+	assert(not custody.active() and custody.history.size()==1 and career.reputation==80 and detentions_total==old_detentions+1)
+	show_history()
+	show_custody_history()
+	assert(custody_history_view and tablet_result.text.contains("Доставлен лично"))
+	close_tablet()
+	item["citizen_id"]=key
+	body.visible=was_visible
+	career=old_career
+	citizens=old_citizens
+	custody=old_custody
+	officer.position=old_officer
+	patrol_car.position=old_car
+	patrol_car.speed=old_speed
+	score=old_score
+	detentions_total=old_detentions
+	update_custody(0.0)
+	update_hud()
+	print("CUSTODY_SMOKE_OK restraint=true evidence=true board_gate=true station_gate=true intake=5s persisted=true duplicate=false")
+	return 30
 
 func build_field_officer() -> void:
 	field_officer=Node3D.new()
@@ -5470,6 +5806,7 @@ func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
 func show_garage() -> void:
+	custody_history_view=false
 	if not garage_access():
 		notice="Вернитесь к синей метке участка, припаркуйте служебное авто и выйдите. До участка %.0f м."%officer.position.distance_to(STATION_POINT)
 		update_hud()
