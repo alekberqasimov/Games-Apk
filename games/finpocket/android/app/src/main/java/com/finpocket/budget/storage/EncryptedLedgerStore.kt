@@ -110,7 +110,13 @@ internal class EncryptedLedgerStore private constructor(
         val existing=dao.entries()
         val prior=existing.firstOrNull{it.id==entry.id}
         require(prior?.kind!=EntryKind.REFUND.name && existing.none{it.refundOf==entry.id})
-        if(entry.kind==EntryKind.REFUND){require(!linked&&!scheduled&&prior==null&&dao.audit().none{it.entryId==entry.id});require(entry.date<=LocalDate.now())}
+        if(entry.kind==EntryKind.REFUND){
+            require(!linked&&!scheduled&&prior==null&&dao.audit().none{it.entryId==entry.id})
+            require(entry.date<=LocalDate.now())
+            val original=requireNotNull(entry.refundOf)
+            require(!original.startsWith("scheduled:") && db.scheduleDao().resolutions().none{it.entryId==original})
+            require(db.goalLinkDao().transfers().none{it.entryId==original})
+        }
         require(existing.size<500 || prior!=null)
         val categories=dao.categories().map{it.domain()}
         val category=categories.firstOrNull{it.id==entry.categoryId}

@@ -28,7 +28,7 @@ data class DemoBook(
         return next
     }
     fun addCategory(name: String, kind: EntryKind, parentId: String? = null, id:String=UUID.randomUUID().toString()): DemoBook {
-        require(categories.size < 80 && kind != EntryKind.TRANSFER)
+        require(categories.size < 80 && kind in setOf(EntryKind.INCOME,EntryKind.EXPENSE))
         if (parentId != null) require(categories.any { it.id == parentId && it.kind == kind && !it.archived })
         require(id.isNotBlank() && id.length<=100 && categories.none{it.id==id})
         return copy(categories = categories + Category(id,kind,parentId), categoryNames = categoryNames + (id to cleanName(name)))

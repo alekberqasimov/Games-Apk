@@ -52,7 +52,7 @@ class Ledger(accounts: List<Account>, categories: List<Category>, entries: List<
                 }
                 EntryKind.REFUND -> {
                     val original=requireNotNull(byId[e.refundOf])
-                    require(original.kind==EntryKind.EXPENSE && e.accountId==original.accountId && e.categoryId==original.categoryId && e.amount.currency==original.amount.currency && e.date>=original.date && e.destinationId==null)
+                    require(e.date.year in 1900..2100 && original.kind==EntryKind.EXPENSE && e.accountId==original.accountId && e.categoryId==original.categoryId && e.amount.currency==original.amount.currency && e.date>=original.date && e.destinationId==null)
                 }
                 else -> {
                     require(e.destinationId == null)
