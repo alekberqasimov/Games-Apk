@@ -13,6 +13,7 @@ var traction := 1.0
 var head_beam: SpotLight3D
 var speed := 0.0
 var steering := 0.0
+var steering_response := 5.0
 var siren_on := false
 var flash_phase := 0.0
 var shell: Node3D
@@ -84,7 +85,7 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 	var sub:=time/float(count)
 	var collided:=false
 	for i in range(count):
-		steering=move_toward(steering,clampf(steer,-1.0,1.0),5.0*sub)
+		steering=move_toward(steering,clampf(steer,-1.0,1.0),steering_response*sub)
 		if brake:
 			speed=move_toward(speed,0.0,brake_power*traction*sub)
 		elif absf(throttle)<0.06:
@@ -140,13 +141,13 @@ func make_siren() -> AudioStreamWAV:
 	stream.loop_end=samples
 	return stream
 
-func rebuild_shell(art,style: int,plate: String) -> void:
+func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -> void:
 	if is_instance_valid(shell):
 		remove_child(shell)
 		shell.queue_free()
 	shell=Node3D.new()
 	add_child(shell)
-	art.make_vehicle(shell,Color("#e7e9e8"),style,true,plate)
+	art.make_vehicle(shell,paint,style,true,plate)
 	blue_material=StandardMaterial3D.new()
 	blue_material.albedo_color=Color("#2048a0")
 	blue_material.emission_enabled=true

@@ -41,3 +41,7 @@ Two of the existing 48 traffic slots are dedicated police units with their own c
 
 ## v0.16.0 candidate — Career & Economy
 Three rotating shift assignments reward correct decisions and completed calls with bounded optional bonuses. Existing salary, 15 ranks and fines separation preserved. Personal finances now include a rolling transaction journal of shift payments and purchased vehicle upgrades. Legacy saves retain balance, rank, and current shift pay terms; older wallet transactions are not fabricated. CI and actual phone upgrade acceptance pending.
+
+
+## v0.16.3 combined career expansion candidate
+Six permanent service medals with one-time premiums paid on shift settlement; service counters start with this update and do not invent historical achievements. Four specialization paths, selected between shifts subject to rank and reputation, with fixed next-shift allowances and quality-based tasks. Six fleet variants reuse existing three body geometries, with new liveries/specifications; four wallet-funded upgrades including tires and steering response. All money is fictional. Requires prior regression checks and CAREER_EXPANSION_SMOKE_OK; phone acceptance pending.
