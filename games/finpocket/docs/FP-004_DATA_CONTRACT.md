@@ -51,3 +51,7 @@ capture/domain (pure parsing, normalization, dedup and rule ranking), capture/pl
 
 ## Open decisions
 OQ-P3-01 source list and representative test fixtures; OQ-P3-02 retention, caps and time window; OQ-P3-03 auto-add activation criteria and undo policy; OQ-P3-04 future plan versioning/correction rules; OQ-P3-05 reminder delivery mechanism and permission UX; OQ-P3-06 backup inclusion for rules and subscription metadata; OQ-P3-07 physical schema/migration and performance. No approval inferred from broad product approval.
+
+
+### Implementation increment 01-B: pure review state
+CaptureInboxReview.kt provides an executable pure state transition model only, not persisted consent or authorization. Gate generation and source eligibility are checked for ingestion; pending rows contain normalized synthetic candidates and opaque 64-hex token supplied by adapter; terminal reject/clear/expiry preserves token and expiry only. Proposed limits 500 pending and 2000 reserved pending+terminal slots; no live dedup eviction on overflow. Pending expires at 30 days, terminal token retained 90 days from decision. Actual keyed token generation, versioned consent storage, encrypted Room migration, atomic journal link, OS permission/lock race and user-facing inbox are unimplemented. No real source profile or auto-add approval inferred. Four JVM tests authored; new runtime evidence pending. Original logical contracts and OQ decisions retained.

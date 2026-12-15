@@ -157,4 +157,53 @@ class DataRestoreStorageTest{
             }
         }finally{original.fill(0);invalid?.fill(0)}
     }
+    @Test fun extendedFieldsPersistAndRestoreWithAudit(){
+        val entry=Entry("typed-restore",EntryKind.EXPENSE,"cash",Money(500,"AZN"),LocalDate.of(2025,1,1),"food")
+        lateinit var source:CalendarSnapshot
+        val payload=EncryptedLedgerStore.open(context).use{store->
+            var state=store.loadCalendar()
+            for(type in listOf(FieldType.AMOUNT,FieldType.URL,FieldType.NOTES)){
+                state=store.executeCalendar(state,JournalCommand.AddField("food","Synthetic "+type.name,true,type,""))
+            }
+            val ids=state.finance.journal.fields.associate{it.type to it.id}
+            val amount=ids.getValue(FieldType.AMOUNT)
+            val url=ids.getValue(FieldType.URL)
+            val note=ids.getValue(FieldType.NOTES)
+            val input=mapOf(amount to "12,3 USD",url to "https://example.org/invoice",note to "Synthetic note")
+            assertTrue(runCatching{store.executeCalendar(state,JournalCommand.PutEntry(entry,input- note))}.isFailure)
+            assertTrue(runCatching{store.executeCalendar(state,JournalCommand.PutEntry(entry,input+(url to "file:///tmp/test")))}.isFailure)
+            assertEquals(state,store.loadCalendar())
+            state=store.executeCalendar(state,JournalCommand.PutEntry(entry,input))
+            val original=state.finance.journal
+            assertEquals("12.30 USD",original.values.getValue(entry.id).getValue(amount))
+            assertEquals(-500L,original.ledger.balance("cash").minor)
+            state=store.executeCalendar(state,JournalCommand.ArchiveField(note))
+            state=store.executeCalendar(state,JournalCommand.PutEntry(entry.copy(amount=Money(600,"AZN")),mapOf(amount to "13.00 USD",url to "https://example.org/invoice")))
+            val updated=state.finance.journal
+            assertEquals("Synthetic note",updated.values.getValue(entry.id).getValue(note))
+            assertEquals("12.30 USD",updated.audit.last().beforeFields.getValue(amount))
+            assertEquals("13.00 USD",updated.audit.last().afterFields.getValue(amount))
+            assertEquals(-600L,updated.ledger.balance("cash").minor)
+            source=state
+            store.portablePayload(source)
+        }
+        val pass="synthetic-fields-backup".toCharArray()
+        var sealed:ByteArray?=null
+        var decoded:ByteArray?=null
+        try{
+            EncryptedLedgerStore.open(context).use{assertEquals(source,it.loadCalendar())}
+            val encrypted=PortableBackup.seal(payload,pass)
+            sealed=encrypted
+            val opened=PortableBackup.open(encrypted,pass)
+            decoded=opened
+            clear()
+            EncryptedLedgerStore.open(context).use{store->
+                assertEquals(source,store.restorePortable(store.loadCalendar(),opened))
+            }
+            EncryptedLedgerStore.open(context).use{assertEquals(source,it.loadCalendar())}
+        }finally{
+            payload.fill(0);pass.fill('\u0000');sealed?.fill(0);decoded?.fill(0)
+        }
+    }
+
 }
