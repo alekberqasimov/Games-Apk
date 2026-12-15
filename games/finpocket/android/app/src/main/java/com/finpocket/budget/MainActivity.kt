@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import com.finpocket.budget.domain.DemoBook
 import com.finpocket.budget.domain.EntryKind
+import com.finpocket.budget.storage.isEmptyRestoreDestination
 import com.finpocket.budget.domain.LockPurpose
 import com.finpocket.budget.domain.JournalCommand
 import com.finpocket.budget.domain.JournalWriteOutcome
@@ -49,6 +50,7 @@ private val supported = setOf("az", "en", "ru")
 class MainActivity : ComponentActivity() {
     private lateinit var deviceLock:DeviceLockController
     private lateinit var backupSelection:BackupSelection
+    private lateinit var dataTransferSelection:DataTransferSelection
     override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume()}
     override fun onPause(){if(::deviceLock.isInitialized)deviceLock.pause();super.onPause()}
     override fun onStop(){if(::deviceLock.isInitialized)deviceLock.stop();super.onStop()}
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         deviceLock=DeviceLockController(this)
         backupSelection=BackupSelection(this)
+        dataTransferSelection=DataTransferSelection(this)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
@@ -257,6 +260,13 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }catch(_:IllegalArgumentException){backupSelection.finish(null,target.export)}
                                         }else backupSelection.clear()
+                                    }
+                                    if(persistent)DataTransferSettings(dataTransferSelection,currentCalendar.isEmptyRestoreDestination()){target,preview,password->
+                                        if(deviceLock.state.canAccess){
+                                            try{SyntheticJournalSession.dataTransfer(applicationContext,target,preview,password){result->
+                                                if(deviceLock.state.canAccess)dataTransferSelection.finish(result)else dataTransferSelection.clear()
+                                            }}catch(_:IllegalArgumentException){dataTransferSelection.finish(DataResult(R.string.fp_data_failed))}
+                                        }else dataTransferSelection.clear()
                                     }
                                     InterfaceModeSettings(layout) { next ->
                                         layout=next

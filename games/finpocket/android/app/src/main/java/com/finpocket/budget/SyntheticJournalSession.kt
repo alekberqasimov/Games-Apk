@@ -6,6 +6,7 @@ import android.os.Looper
 import android.net.Uri
 import com.finpocket.budget.storage.PortableBackup
 import com.finpocket.budget.storage.LogicalBackup
+import com.finpocket.budget.storage.isEmptyRestoreDestination
 import java.security.MessageDigest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -176,6 +177,76 @@ internal object SyntheticJournalSession {
             }catch(_:Exception){null}catch(_:LinkageError){null}
             finally{payload?.fill(0);sealed?.fill(0);secret.fill('\u0000')}
             handler.post{journalWriteInFlight=false;onResult(summary)}
+        }
+    }
+
+    fun dataTransfer(context:Context,target:DataTransferSelection.Target,preview:DataPreview?,password:CharArray,onResult:(DataResult)->Unit){
+        assertUi(context)
+        require(!journalWriteInFlight)
+        val before=(state as? State.Ready)?.calendar ?: throw IllegalArgumentException("Storage unavailable")
+        if(target.mode==DataMode.RESTORE){
+            require(before.isEmptyRestoreDestination())
+            require(PortableBackup.validPassword(password))
+        }
+        if(preview!=null)require(preview.before==before)
+        journalWriteInFlight=true
+        val app=context.applicationContext
+        val secret=password.copyOf()
+        worker.execute{
+            var data:ByteArray?=null
+            var plain:ByteArray?=null
+            var mutationStarted=false
+            var committed:CalendarSnapshot?=null
+            val result=try{
+                val resolver=app.contentResolver
+                if(target.mode==DataMode.CSV_EXPORT){
+                    val bytes=EncryptedLedgerStore.open(app).use{it.csvExport(before)}
+                    plain=bytes
+                    requireNotNull(resolver.openOutputStream(target.uri,"wt")).use{it.write(bytes);it.flush()}
+                    val readback=requireNotNull(resolver.openInputStream(target.uri)).use{com.finpocket.budget.storage.JournalCsv.readBounded(it)}
+                    try{require(MessageDigest.isEqual(bytes,readback))}finally{readback.fill(0)}
+                    DataResult(R.string.fp_data_exported)
+                }else{
+                    val bytes=requireNotNull(resolver.openInputStream(target.uri)).use{
+                        if(target.mode==DataMode.RESTORE)PortableBackup.readBounded(it)else com.finpocket.budget.storage.JournalCsv.readBounded(it)
+                    }
+                    data=bytes
+                    val digest=MessageDigest.getInstance("SHA-256").digest(bytes)
+                    if(preview!=null)require(MessageDigest.isEqual(digest,preview.digest))
+                    if(target.mode==DataMode.RESTORE){
+                        val payload=PortableBackup.open(bytes,secret);plain=payload
+                        val summary=LogicalBackup.inspect(payload)
+                        if(preview==null)DataResult(R.string.fp_data_restore_preview,DataPreview(digest,before,summary=summary))
+                        else{
+                            require(summary==preview.summary)
+                            mutationStarted=true
+                            committed=EncryptedLedgerStore.open(app).use{it.restorePortable(before,payload)}
+                            DataResult(R.string.fp_data_restored)
+                        }
+                    }else{
+                        val plan=com.finpocket.budget.storage.JournalCsv.preview(before,bytes)
+                        if(preview==null)DataResult(R.string.fp_data_csv_checked,DataPreview(digest,before,additions=plan.additions.size,duplicates=plan.duplicates))
+                        else{
+                            require(plan.additions.size==preview.additions&&plan.duplicates==preview.duplicates)
+                            mutationStarted=true
+                            committed=EncryptedLedgerStore.open(app).use{it.importCsv(before,bytes)}
+                            DataResult(R.string.fp_data_imported)
+                        }
+                    }
+                }
+            }catch(_:Exception){DataResult(R.string.fp_data_failed)}catch(_:LinkageError){DataResult(R.string.fp_data_failed)}
+            finally{data?.fill(0);plain?.fill(0);secret.fill('\u0000')}
+            val reloaded=if(mutationStarted&&committed==null)try{EncryptedLedgerStore.open(app).use{it.loadCalendar()}}catch(_:Exception){null}catch(_:LinkageError){null}else committed
+            val finalResult=if(mutationStarted&&committed==null)when(failedJournalWrite(before,reloaded)){
+                JournalWriteOutcome.UNCHANGED->result
+                JournalWriteOutcome.UNAVAILABLE->DataResult(R.string.fp_write_unavailable)
+                else->DataResult(R.string.fp_write_uncertain)
+            }else result
+            handler.post{
+                if(mutationStarted)state=if(reloaded!=null)State.Ready(reloaded)else State.Failed
+                journalWriteInFlight=false
+                onResult(finalResult)
+            }
         }
     }
 
