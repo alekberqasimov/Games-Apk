@@ -80,7 +80,8 @@ class MainActivity : ComponentActivity() {
         dataTransferSelection=DataTransferSelection(this)
         reminderController=ReminderController(this)
         resetController=ResetController(this)
-        notificationProbe=NotificationProbeController(this)
+        // No development notification controller or its preference file on release/UAT startup.
+        if(captureLabAvailable(packageName))notificationProbe=NotificationProbeController(this)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
@@ -284,7 +285,7 @@ class MainActivity : ComponentActivity() {
                                         }else dataTransferSelection.clear()
                                     }
                                     if(persistent){LocalReminderSettings(reminderController);ResetSettings(resetController)}
-                                    if(persistent&&captureLabAvailable(packageName))NotificationProbePanel(notificationProbe)
+                                    if(persistent&&::notificationProbe.isInitialized)NotificationProbePanel(notificationProbe)
                                     if(persistent&&captureLabAvailable(packageName))CaptureLabPanel(currentFinance,SyntheticJournalSession.journalWriteInFlight){command,complete->
                                         require(deviceLock.state.canAccess)
                                         SyntheticJournalSession.captureLab(applicationContext,command,complete)

@@ -199,4 +199,25 @@ class ScheduleStorageTest {
         EncryptedLedgerStore.open(context).use{store->assertEquals(saved,store.loadCalendar())}
     }
 
+    @Test fun nativePageSizeMatchesRunnerAndEncryptedLedgerReopens(){
+        val pageSize=android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
+        assertTrue("Unsupported process page size: $pageSize",pageSize in setOf(4096L,16384L))
+        val expected=InstrumentationRegistry.getArguments().getString("finpocketExpectedPageSize")
+        if(expected!=null)assertEquals("Process page size differs from requested profile",expected.toLong(),pageSize)
+        val entry=Entry("native-page-check",EntryKind.EXPENSE,"cash",Money(1234,"AZN"),date,"other")
+        lateinit var saved:CalendarSnapshot
+        EncryptedLedgerStore.open(context).use{store->
+            val initial=store.loadCalendar()
+            saved=store.executeCalendar(initial,JournalCommand.PutEntry(entry))
+            assertEquals(-1234L,saved.finance.journal.ledger.balance("cash").minor)
+            assertEquals(1,saved.finance.journal.audit.size)
+        }
+        val header=ByteArray(16)
+        java.io.DataInputStream(context.getDatabasePath(LedgerKeyVault.DB_NAME).inputStream()).use{it.readFully(header)}
+        assertFalse("Encrypted DB must not have a plaintext SQLite header",header.contentEquals("SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)))
+        EncryptedLedgerStore.open(context).use{store->
+            assertEquals(saved,store.loadCalendar())
+        }
+    }
+
 }
