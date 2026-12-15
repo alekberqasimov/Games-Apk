@@ -291,4 +291,16 @@
     <string name="fp_backup_verified">Şifrələnmiş nüsxə yazıldı və təkrar oxunaraq yoxlanıldı.</string>
     <string name="fp_backup_inspected">Parol, autentifikasiya nişanı və fayl strukturu yoxlanıldı. Bərpa uyğunluğu və maliyyə əlaqələri hələ yoxlanılmayıb; qeydlər dəyişməyib.</string>
     <string name="fp_backup_summary">Cüzdanlar: %1$d · Əməliyyatlar: %2$d · Büdcələr: %3$d · Hədəflər: %4$d · Planlar: %5$d</string>
+    <string name="fp_opening_balance">İlkin balans</string>
+    <string name="fp_opening_hint">Cüzdanın başlanğıc məbləği, gəlir deyil. Boş saxlandıqda sıfırdır. Mənfi məbləğ mövcud mənfi balansı göstərir. Yaradıldıqdan sonra dəyişdirilmir.</string>
+    <string name="fp_filters">Filtrlər</string>
+    <string name="fp_filters_active">Filtrlər aktivdir</string>
+    <string name="fp_filter_clear">Təmizlə</string>
+    <string name="fp_filter_kind">Əməliyyat növü</string>
+    <string name="fp_filter_all">Hamısı</string>
+    <string name="fp_filter_from">Başlanğıc tarix</string>
+    <string name="fp_filter_to">Son tarix</string>
+    <string name="fp_filter_invalid">Başlanğıc tarix son tarixdən sonra ola bilməz.</string>
+    <string name="fp_filter_count">Uyğun əməliyyatlar: %1$d</string>
+    <string name="fp_filter_totals">Gəlir %1$s · Xərc %2$s · Xalis %3$s</string>
 </resources>

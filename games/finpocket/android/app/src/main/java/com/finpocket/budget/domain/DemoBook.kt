@@ -19,10 +19,13 @@ data class DemoBook(
 ) {
     val ledger: Ledger get() = Ledger(accounts, categories, entries)
 
-    fun addAccount(name: String, currency: String): DemoBook {
-        require(accounts.size < 30 && currency in setOf("AZN","USD","EUR"))
-        val id = UUID.randomUUID().toString()
-        return copy(accounts = accounts + Account(id,currency), accountNames = accountNames + (id to cleanName(name)))
+    fun addAccount(name:String,currency:String,openingMinor:Long=0L,id:String=UUID.randomUUID().toString()):DemoBook {
+        require(accounts.size<30 && currency in setOf("AZN","USD","EUR"))
+        require(openingMinor in -100_000_000_000L..100_000_000_000L)
+        require(accounts.none{it.id==id})
+        val next=copy(accounts=accounts+Account(id,currency,openingMinor),accountNames=accountNames+(id to cleanName(name)))
+        next.ledger.balance(id)
+        return next
     }
     fun addCategory(name: String, kind: EntryKind, parentId: String? = null, id:String=UUID.randomUUID().toString()): DemoBook {
         require(categories.size < 80 && kind != EntryKind.TRANSFER)
@@ -101,6 +104,16 @@ data class DemoBook(
     }
     companion object {
         private fun cleanName(input: String): String = input.trim().also { require(it.isNotEmpty() && it.length <= 48 && it.none(Char::isISOControl)) }
+        /** Initial wallet stock is not ordinary period income or expense. */
+        fun parseOpening(text:String,currency:String):Long {
+            require(currency in setOf("AZN","USD","EUR"))
+            val raw=text.trim()
+            if(raw.isEmpty())return 0L
+            require(raw.length<=18 && raw.matches(Regex("-?[0-9]+([.,][0-9]+)?")))
+            val minor=BigDecimal(raw.replace(',','.')).movePointRight(Currency.getInstance(currency).defaultFractionDigits).longValueExact()
+            require(minor in -100_000_000_000L..100_000_000_000L)
+            return minor
+        }
         fun parseAmount(text: String, currency: String): Money {
             val raw = text.trim()
             require(raw.length <= 18 && raw.matches(Regex("[0-9]+([.,][0-9]+)?")))

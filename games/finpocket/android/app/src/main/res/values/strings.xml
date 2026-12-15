@@ -291,4 +291,16 @@
     <string name="fp_backup_verified">Encrypted backup written and read back successfully.</string>
     <string name="fp_backup_inspected">Password, authentication tag and file structure verified. Restore compatibility and financial links are not yet verified; no records were changed.</string>
     <string name="fp_backup_summary">Wallets: %1$d · Entries: %2$d · Budgets: %3$d · Goals: %4$d · Plans: %5$d</string>
+    <string name="fp_opening_balance">Opening balance</string>
+    <string name="fp_opening_hint">Initial wallet amount, not income. Leave blank for zero. Negative amount represents an existing negative balance. Cannot be changed after creation.</string>
+    <string name="fp_filters">Filters</string>
+    <string name="fp_filters_active">Filters active</string>
+    <string name="fp_filter_clear">Clear</string>
+    <string name="fp_filter_kind">Transaction type</string>
+    <string name="fp_filter_all">All</string>
+    <string name="fp_filter_from">From date</string>
+    <string name="fp_filter_to">Through date</string>
+    <string name="fp_filter_invalid">Start date must not be later than end date.</string>
+    <string name="fp_filter_count">Matching entries: %1$d</string>
+    <string name="fp_filter_totals">Income %1$s · Expense %2$s · Net %3$s</string>
 </resources>

@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 /** Commands are the shared boundary for the memory preview and encrypted debug sandbox. */
 internal sealed interface JournalCommand {
-    data class AddAccount(val label:String,val currency:String):JournalCommand
+    data class AddAccount(val label:String,val currency:String,val openingMinor:Long=0L,val id:String=java.util.UUID.randomUUID().toString()):JournalCommand
     data class RenameAccount(val id:String,val label:String):JournalCommand
     data class DeleteAccount(val id:String):JournalCommand
     data class AddCategory(val label:String,val kind:EntryKind,val parentId:String?,val id:String=java.util.UUID.randomUUID().toString()):JournalCommand
@@ -28,7 +28,7 @@ internal fun DemoBook.isPristine():Boolean {
 }
 
 internal fun JournalCommand.applyTo(book:DemoBook):DemoBook = when(this) {
-    is JournalCommand.AddAccount -> book.addAccount(label,currency)
+    is JournalCommand.AddAccount -> book.addAccount(label,currency,openingMinor,id)
     is JournalCommand.RenameAccount -> book.renameAccount(id,label)
     is JournalCommand.DeleteAccount -> book.deleteAccount(id)
     is JournalCommand.AddCategory -> book.addCategory(label,kind,parentId,id)

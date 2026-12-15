@@ -116,7 +116,21 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
     when(section) {
         0 -> {
             var search by remember { mutableStateOf("") }
-            var visibleCount by remember(search){mutableIntStateOf(40)}
+            var filterOpen by remember { mutableStateOf(false) }
+            var filterKind by remember { mutableStateOf("") }
+            var filterCurrency by remember { mutableStateOf("") }
+            var filterWallet by remember { mutableStateOf("") }
+            var filterCategory by remember { mutableStateOf("") }
+            var from by remember { mutableStateOf<LocalDate?>(null) }
+            var through by remember { mutableStateOf<LocalDate?>(null) }
+            var visibleCount by remember(search,filterKind,filterCurrency,filterWallet,filterCategory,from,through){mutableIntStateOf(40)}
+            val filterInvalid=from!=null && through!=null && from!!>through!!
+            val anyFilter=filterKind.isNotEmpty()||filterCurrency.isNotEmpty()||filterWallet.isNotEmpty()||filterCategory.isNotEmpty()||from!=null||through!=null
+            val ctx=LocalContext.current
+            fun chooseDate(initial:LocalDate?,onPick:(LocalDate)->Unit){
+                val day=initial?:LocalDate.now()
+                android.app.DatePickerDialog(ctx,{_,y,m,d->onPick(LocalDate.of(y,m+1,d))},day.year,day.monthValue-1,day.dayOfMonth).show()
+            }
             var deleteTarget by remember { mutableStateOf<Entry?>(null) }
             deleteTarget?.let{target->
                 AlertDialog(onDismissRequest={deleteTarget=null},title={Text(stringResource(R.string.demo_delete))},
@@ -147,10 +161,34 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 }
             }
             OutlinedTextField(search,{search=it.take(64)},label={Text(stringResource(R.string.fp_journal_search))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("journal-search"))
-            val display=book.entries.sortedByDescending{it.date}.map{entry->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                OutlinedButton(onClick={filterOpen=!filterOpen},modifier=Modifier.weight(1f).testTag("journal-filters")){Text(stringResource(if(anyFilter)R.string.fp_filters_active else R.string.fp_filters))}
+                if(anyFilter)TextButton(onClick={filterKind="";filterCurrency="";filterWallet="";filterCategory="";from=null;through=null}){Text(stringResource(R.string.fp_filter_clear))}
+            }
+            if(filterOpen){
+                Text(stringResource(R.string.fp_filter_kind))
+                Pick(filterKind,listOf("" to stringResource(R.string.fp_filter_all))+EntryKind.entries.map{it.name to kindLabel(it)}){filterKind=it;filterCategory=""}
+                Text(stringResource(R.string.plan_currency))
+                Pick(filterCurrency,listOf("" to stringResource(R.string.fp_filter_all))+listOf("AZN","USD","EUR").map{it to it}){filterCurrency=it;filterWallet=""}
+                Text(stringResource(R.string.demo_accounts))
+                Pick(filterWallet,listOf("" to stringResource(R.string.fp_filter_all))+book.accounts.filter{filterCurrency.isEmpty()||it.currency==filterCurrency}.map{it.id to book.accountLabel(it.id)}){filterWallet=it}
+                Text(stringResource(R.string.demo_categories))
+                Pick(filterCategory,listOf("" to stringResource(R.string.fp_filter_all))+book.categories.filter{filterKind.isEmpty()||it.kind.name==filterKind}.map{it.id to book.categoryLabel(it.id)}){filterCategory=it}
+                OutlinedButton(onClick={chooseDate(from){from=it}},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_filter_from)+": "+(from?.toString()?:stringResource(R.string.fp_filter_all)))}
+                OutlinedButton(onClick={chooseDate(through){through=it}},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_filter_to)+": "+(through?.toString()?:stringResource(R.string.fp_filter_all)))}
+                if(filterInvalid)Text(stringResource(R.string.fp_filter_invalid),color=MaterialTheme.colorScheme.error)
+            }
+            val filtered=if(filterInvalid)emptyList()else JournalSelection(filterKind.takeIf{it.isNotEmpty()}?.let{EntryKind.valueOf(it)},filterCurrency.ifEmpty{null},filterWallet.ifEmpty{null},filterCategory.ifEmpty{null},from,through).select(book)
+            val display=filtered.map{entry->
                 val title=if(entry.destinationId!=null)book.accountLabel(entry.accountId)+" → "+book.accountLabel(entry.destinationId!!) else entry.categoryId?.let{book.categoryLabel(it)}?:kindLabel(entry.kind)
                 Triple(entry,title,book.accountLabel(entry.accountId))
             }.filter{(entry,title,wallet)->search.isBlank()||listOf(title,wallet,entry.date.toString(),money(entry.amount)).any{it.contains(search.trim(),ignoreCase=true)}}
+            if(anyFilter||search.isNotBlank()){
+                Text(stringResource(R.string.fp_filter_count,display.size),style=MaterialTheme.typography.labelLarge)
+                selectionTotals(display.map{it.first}).forEach{total->
+                    Text(stringResource(R.string.fp_filter_totals,money(total.income),money(total.expenses),money(total.net)),style=MaterialTheme.typography.bodyMedium)
+                }
+            }
             if(display.isEmpty())Text(stringResource(if(book.entries.isEmpty())R.string.demo_no_entries else R.string.fp_no_results))
             var expandedId by remember { mutableStateOf<String?>(null) }
             display.take(visibleCount).forEach { (entry,title,wallet) ->
@@ -185,15 +223,26 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
         1 -> {
             var name by remember { mutableStateOf("") }
             var currency by remember { mutableStateOf("AZN") }
+            var opening by remember { mutableStateOf("") }
             var renameAccount by remember { mutableStateOf<String?>(null) }
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
-            if(renameAccount == null) Pick(currency,listOf("AZN" to "AZN","USD" to "USD","EUR" to "EUR")){currency=it}
-            Button(onClick={change(renameAccount?.let { JournalCommand.RenameAccount(it,name) } ?: JournalCommand.AddAccount(name,currency)) { name="";renameAccount=null }}){Text(stringResource(if(renameAccount==null) R.string.demo_add_account else R.string.demo_save))}
+            if(renameAccount == null){
+                Pick(currency,listOf("AZN" to "AZN","USD" to "USD","EUR" to "EUR")){currency=it;opening=""}
+                OutlinedTextField(opening,{opening=it.take(18)},label={Text(stringResource(R.string.fp_opening_balance)+" ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("wallet-opening"))
+                Text(stringResource(R.string.fp_opening_hint),style=MaterialTheme.typography.bodySmall)
+            }
+            Button(onClick={
+                try{
+                    val command=renameAccount?.let{JournalCommand.RenameAccount(it,name)}?:JournalCommand.AddAccount(name,currency,DemoBook.parseOpening(opening,currency))
+                    change(command){name="";renameAccount=null;opening=""}
+                }catch(_:IllegalArgumentException){error=true}catch(_:ArithmeticException){error=true}
+            },enabled=!pending){Text(stringResource(if(renameAccount==null) R.string.demo_add_account else R.string.demo_save))}
             if(renameAccount!=null) TextButton(onClick={renameAccount=null;name=""}){Text(stringResource(R.string.demo_cancel))}
             book.accounts.forEach { account ->
                 val label=book.accountLabel(account.id)
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                     Text(label);Text(money(book.ledger.balance(account.id)),style=MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.fp_opening_balance)+": "+money(Money(account.openingMinor,account.currency)),style=MaterialTheme.typography.bodySmall)
                     if(account.id in reserveIds)Text(stringResource(R.string.goal_managed),style=MaterialTheme.typography.labelMedium)
                     else Row {
                         TextButton(onClick={renameAccount=account.id;name=label}){Text(stringResource(R.string.demo_edit))}

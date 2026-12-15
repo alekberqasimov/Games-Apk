@@ -291,4 +291,16 @@
     <string name="fp_backup_verified">Зашифрованная копия записана и проверена повторным чтением.</string>
     <string name="fp_backup_inspected">Пароль, тег аутентификации и структура проверены. Совместимость восстановления и финансовые связи пока не проверены; записи не изменены.</string>
     <string name="fp_backup_summary">Кошельки: %1$d · Операции: %2$d · Бюджеты: %3$d · Цели: %4$d · Планы: %5$d</string>
+    <string name="fp_opening_balance">Начальный баланс</string>
+    <string name="fp_opening_hint">Начальная сумма кошелька, не доход. Пустое поле означает ноль. Отрицательная сумма обозначает существующий отрицательный баланс. После создания не изменяется.</string>
+    <string name="fp_filters">Фильтры</string>
+    <string name="fp_filters_active">Фильтры активны</string>
+    <string name="fp_filter_clear">Сбросить</string>
+    <string name="fp_filter_kind">Тип операции</string>
+    <string name="fp_filter_all">Все</string>
+    <string name="fp_filter_from">С даты</string>
+    <string name="fp_filter_to">По дату</string>
+    <string name="fp_filter_invalid">Начальная дата не может быть позже конечной.</string>
+    <string name="fp_filter_count">Найдено операций: %1$d</string>
+    <string name="fp_filter_totals">Доход %1$s · Расход %2$s · Итог %3$s</string>
 </resources>
