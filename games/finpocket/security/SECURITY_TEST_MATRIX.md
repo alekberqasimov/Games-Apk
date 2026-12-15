@@ -12,3 +12,7 @@ Status: NOT RUN for all. Record build SHA, tool/version, device/API, date, resul
 | ST08 | SEC16,18,19 | Static/dynamic review in isolated emulator, current Play Protect checks, independent penetration review, supported-device tests |
 | ST09 | SEC17 | Incident response exercise and patch/rollback procedures |
 Scanners are supporting evidence, not proof of absence of malware. No real personal data in fixtures or external scan uploads. No production release without documented gate and review.
+
+
+## FP-DOC-P4-A
+FP-DOC-P4-A: detailed Package 4 specification, 42 requirements, 42 planned acceptance cases and 15 risk scenarios, logical auth/backup/import/reset data contract. Existing Keystore wrapping lacks user-auth binding; app lock not implemented. Proposed independent backup passphrase, authenticated encrypted portable archive, staged replace, bounded import and recoverable reset. P3 activation/grants/pending/raw/tokens excluded, no restore reactivation. Official Android biometric/Keystore/backup/SAF and OWASP MASVS/password/CSV guidance reviewed 2026-12-15. OQ-P4-01..08 unresolved: auth/recovery policy, algorithms/KDF, limits, physical schema and activation design. All new tests NOT RUN. No code/visual changes or new APK; 0.3.2-rc1-devtest unchanged. FR-010/014/015/016/019/022/023/024 + FR-008; NFR-004/005/006/007/008/009/010/012/013/014/018/019; SEC-01/02/03/04/06/07/08/09/10/16/18/19/20. Next FP-DOC-P5-A achievements, monetization/consent, performance/accessibility; P6 audit/release; final consistency and approval. FP-UX5-C remains deferred.
