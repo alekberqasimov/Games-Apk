@@ -40,6 +40,7 @@ internal object SyntheticJournalSession {
         private set
     var journalWriteInFlight by mutableStateOf(false)
         private set
+    fun canReset()=!journalWriteInFlight && state !is State.Busy
     private val handler=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadExecutor()
 

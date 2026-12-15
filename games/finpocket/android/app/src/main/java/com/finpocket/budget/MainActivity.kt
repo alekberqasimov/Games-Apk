@@ -51,7 +51,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var deviceLock:DeviceLockController
     private lateinit var backupSelection:BackupSelection
     private lateinit var dataTransferSelection:DataTransferSelection
-    override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume()}
+    private lateinit var reminderController:ReminderController
+    private lateinit var resetController:ResetController
+    override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume();if(::reminderController.isInitialized){reminderController.refresh();LocalReminder.rearm(this)}}
     override fun onPause(){if(::deviceLock.isInitialized)deviceLock.pause();super.onPause()}
     override fun onStop(){if(::deviceLock.isInitialized)deviceLock.stop();super.onStop()}
     override fun onDestroy(){if(::deviceLock.isInitialized)deviceLock.destroy();super.onDestroy()}
@@ -69,6 +71,8 @@ class MainActivity : ComponentActivity() {
         deviceLock=DeviceLockController(this)
         backupSelection=BackupSelection(this)
         dataTransferSelection=DataTransferSelection(this)
+        reminderController=ReminderController(this)
+        resetController=ResetController(this)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
@@ -174,6 +178,7 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineMedium)
                             if(!endUser) Text(stringResource(R.string.persistent_notice))
                             if(session==SyntheticJournalSession.State.Failed) {
+                                ResetSettings(resetController)
                                 Text(stringResource(R.string.storage_failure),modifier=Modifier.testTag("storage-failed"),color=MaterialTheme.colorScheme.error)
                                 Button(onClick={SyntheticJournalSession.load(applicationContext)},modifier=Modifier.testTag("storage-reload")) { Text(stringResource(R.string.storage_reload)) }
                             } else {
@@ -268,6 +273,7 @@ class MainActivity : ComponentActivity() {
                                             }}catch(_:IllegalArgumentException){dataTransferSelection.finish(DataResult(R.string.fp_data_failed))}
                                         }else dataTransferSelection.clear()
                                     }
+                                    if(persistent){LocalReminderSettings(reminderController);ResetSettings(resetController)}
                                     InterfaceModeSettings(layout) { next ->
                                         layout=next
                                         prefs.edit().putString("interface_mode",next.key).apply()

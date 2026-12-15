@@ -35,11 +35,13 @@ import kotlinx.coroutines.delay
             FilterChip(selected=mode==i,onClick={actionState.clear();onMode(i)},label={Text(stringResource(label),style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f).testTag(listOf("cal-calendar-tab","cal-analytics-tab","cal-schedules-tab")[i]))
         }
     }
+    OutlinedButton(onClick={actionState.clear();onMode(3)},modifier=Modifier.fillMaxWidth().testTag("cal-subscriptions")){Text(stringResource(R.string.fp_subscriptions))}
     actionState.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("cal-error"))}
     when(mode) {
         0->CalendarMonth(snapshot,anchor,onAnchor,now,change,actionState)
         1->CalendarAnalytics(snapshot,anchor,onAnchor,now)
-        else->ScheduleList(snapshot,anchor,change,actionState)
+        2->ScheduleList(snapshot,anchor,change,actionState)
+        else->ScheduleList(snapshot,anchor,change,actionState,subscriptions=true,now=now)
     }
 }
 
@@ -207,14 +209,15 @@ import kotlinx.coroutines.delay
     },dismissButton={TextButton(onClick={dialog=""},enabled=!actionState.pending){Text(stringResource(R.string.demo_cancel))}})
 }
 
-@Composable private fun ScheduleList(snapshot:CalendarSnapshot,anchor:LocalDate,change:(CalendarCommand,()->Unit)->Unit,actionState:ConfirmedFinanceAction) {
+@Composable private fun ScheduleList(snapshot:CalendarSnapshot,anchor:LocalDate,change:(CalendarCommand,()->Unit)->Unit,actionState:ConfirmedFinanceAction,subscriptions:Boolean=false,now:Instant=Instant.now()) {
     val book=snapshot.finance.journal
     var adding by remember { mutableStateOf(false) }
-    Button(onClick={adding=true},modifier=Modifier.fillMaxWidth().testTag("cal-new")) { Text(stringResource(R.string.fp_cal_new)) }
-    if(adding) ScheduleEditor(snapshot,anchor,{adding=false},{payment->change(CalendarCommand.Add(payment)){adding=false}})
-    Text(stringResource(R.string.fp_cal_schedule_notice),style=MaterialTheme.typography.bodySmall)
-    if(snapshot.payments.isEmpty()) Text(stringResource(R.string.fp_cal_empty))
-    snapshot.payments.forEach{p->
+    val plans=if(subscriptions)snapshot.payments.filter{it.isSubscription()}else snapshot.payments
+    Button(onClick={adding=true},enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.fillMaxWidth().testTag("cal-new")) { Text(stringResource(if(subscriptions)R.string.fp_sub_new else R.string.fp_cal_new)) }
+    if(adding) ScheduleEditor(snapshot,anchor,{adding=false},{payment->change(CalendarCommand.Add(payment)){adding=false}},subscription=subscriptions)
+    Text(stringResource(if(subscriptions)R.string.fp_sub_notice else R.string.fp_cal_schedule_notice),style=MaterialTheme.typography.bodySmall)
+    if(plans.isEmpty()) Text(stringResource(R.string.fp_cal_empty))
+    plans.forEach{p->
         key(p.id) {
             ElevatedCard(Modifier.fillMaxWidth().testTag("cal-schedule-${p.id}")){
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -225,6 +228,7 @@ import kotlinx.coroutines.delay
                     Text(stringResource(R.string.fp_cal_interval_value,p.interval))
                     p.endInclusive?.let{Text(stringResource(R.string.fp_cal_end_value,it.toString()))}
                     Text(stringResource(if(p.enabled)R.string.fp_cal_active else R.string.fp_cal_paused))
+                    if(subscriptions)Text(stringResource(R.string.fp_sub_next,snapshot.nextSubscriptionDate(p,now)?.toString()?:stringResource(R.string.fp_sub_none)))
                     OutlinedButton(onClick={change(CalendarCommand.Enable(p.id,!p.enabled)){}},modifier=Modifier.testTag("cal-enable-${p.id}")){
                         Text(stringResource(if(p.enabled)R.string.goal_pause else R.string.goal_resume))
                     }
@@ -233,8 +237,9 @@ import kotlinx.coroutines.delay
         }
     }
     Text(stringResource(R.string.fp_cal_history),style=MaterialTheme.typography.titleLarge)
-    if(snapshot.resolutions.isEmpty()) Text(stringResource(R.string.fp_cal_empty_history))
-    snapshot.resolutions.sortedWith(compareByDescending<ScheduleResolution>{it.atMillis}.thenByDescending{it.date}).take(50).forEach{r->
+    val history=snapshot.resolutions.filter{r->plans.any{it.id==r.paymentId}}
+    if(history.isEmpty()) Text(stringResource(R.string.fp_cal_empty_history))
+    history.sortedWith(compareByDescending<ScheduleResolution>{it.atMillis}.thenByDescending{it.date}).take(50).forEach{r->
         val name=snapshot.payments.firstOrNull{it.id==r.paymentId}?.label ?: r.paymentId
         Text("${r.date} · $name · ${stringResource(when(r.decision){
             ScheduleDecision.POSTED->R.string.fp_cal_posted
@@ -244,7 +249,7 @@ import kotlinx.coroutines.delay
     }
 }
 
-@Composable private fun ScheduleEditor(snapshot:CalendarSnapshot,anchor:LocalDate,cancel:()->Unit,save:(ScheduledPayment)->Unit) {
+@Composable private fun ScheduleEditor(snapshot:CalendarSnapshot,anchor:LocalDate,cancel:()->Unit,save:(ScheduledPayment)->Unit,subscription:Boolean=false) {
     val book=snapshot.finance.journal
     val accounts=book.accounts.filter{it.id !in snapshot.finance.reserveIds && it.currency in setOf("AZN","USD","EUR")}
     var name by remember { mutableStateOf("") }
@@ -257,7 +262,7 @@ import kotlinx.coroutines.delay
     var zone by remember { mutableStateOf(ZoneId.systemDefault().id) }
     var interval by remember { mutableStateOf("1") }
     var end by remember { mutableStateOf("") }
-    var recurrence by remember { mutableStateOf(Recurrence.ONCE) }
+    var recurrence by remember { mutableStateOf(if(subscription)Recurrence.MONTHLY else Recurrence.ONCE) }
     var error by remember { mutableStateOf(false) }
     val categories=book.categories.filter{it.kind==kind && !it.archived}
     val chosen=accounts.firstOrNull{it.id==account}
@@ -265,14 +270,14 @@ import kotlinx.coroutines.delay
     ElevatedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(name,{name=it.take(80)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("cal-name"))
-            CalPicker(stringResource(R.string.fp_cal_kind),kind.name,listOf(EntryKind.INCOME,EntryKind.EXPENSE).map{it.name to kindLabel(it)},{kind=EntryKind.valueOf(it);category=""})
+            if(!subscription)CalPicker(stringResource(R.string.fp_cal_kind),kind.name,listOf(EntryKind.INCOME,EntryKind.EXPENSE).map{it.name to kindLabel(it)},{kind=EntryKind.valueOf(it);category=""})
             CalPicker(stringResource(R.string.demo_accounts),account,accounts.map{it.id to "${book.accountLabel(it.id)} · ${it.currency}"},{account=it})
             CalPicker(stringResource(R.string.demo_categories),selected?.id.orEmpty(),categories.map{it.id to book.categoryLabel(it.id)},{category=it})
             OutlinedTextField(amount,{amount=it.take(24)},label={Text("${stringResource(R.string.demo_amount)} (${chosen?.currency.orEmpty()})")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("cal-amount"))
             OutlinedTextField(start,{start=it.take(10)},label={Text(stringResource(R.string.demo_date))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("cal-start"))
             OutlinedTextField(time,{time=it.take(5)},label={Text(stringResource(R.string.fp_cal_time))},singleLine=true,modifier=Modifier.fillMaxWidth())
             OutlinedTextField(zone,{zone=it.take(80)},label={Text(stringResource(R.string.fp_cal_zone))},singleLine=true,modifier=Modifier.fillMaxWidth())
-            CalPicker(stringResource(R.string.fp_cal_frequency),recurrence.name,Recurrence.entries.map{it.name to recurrenceLabel(it)},{recurrence=Recurrence.valueOf(it);interval="1"})
+            CalPicker(stringResource(R.string.fp_cal_frequency),recurrence.name,Recurrence.entries.filter{!subscription||it!=Recurrence.ONCE}.map{it.name to recurrenceLabel(it)},{recurrence=Recurrence.valueOf(it);interval="1"})
             if(recurrence!=Recurrence.ONCE) OutlinedTextField(interval,{interval=it.take(3)},label={Text(stringResource(R.string.fp_cal_interval))},singleLine=true,modifier=Modifier.fillMaxWidth())
             OutlinedTextField(end,{end=it.take(10)},label={Text(stringResource(R.string.fp_cal_end))},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
