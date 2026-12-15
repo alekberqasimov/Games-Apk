@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import com.finpocket.budget.domain.DemoBook
 import com.finpocket.budget.domain.EntryKind
+import com.finpocket.budget.domain.LockPurpose
 import com.finpocket.budget.domain.JournalCommand
 import com.finpocket.budget.domain.JournalWriteOutcome
 import com.finpocket.budget.domain.applyTo
@@ -46,6 +47,11 @@ private const val PREFS = "appearance"
 private val supported = setOf("az", "en", "ru")
 
 class MainActivity : ComponentActivity() {
+    private lateinit var deviceLock:DeviceLockController
+    override fun onResume(){super.onResume();if(::deviceLock.isInitialized)deviceLock.resume()}
+    override fun onPause(){if(::deviceLock.isInitialized)deviceLock.pause();super.onPause()}
+    override fun onStop(){if(::deviceLock.isInitialized)deviceLock.stop();super.onStop()}
+    override fun onDestroy(){if(::deviceLock.isInitialized)deviceLock.destroy();super.onDestroy()}
     override fun attachBaseContext(newBase: Context) {
         val stored = newBase.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("language", null)
         val device = newBase.resources.configuration.locales[0].language
@@ -57,6 +63,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        deviceLock=DeviceLockController(this)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val persistent=BuildConfig.PERSISTENT_PREVIEW && packageName==BuildConfig.APPLICATION_ID
         val endUser=BuildConfig.END_USER_UI
@@ -64,6 +71,8 @@ class MainActivity : ComponentActivity() {
         check(!endUser || persistent)
         if(endUser && android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false)
         setContent {
+            val lockState=deviceLock.state
+            val accessAllowed=lockState.canAccess
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
             var skin by remember { mutableStateOf(VisualSkin.restore(prefs.getString("visual_skin",null))) }
@@ -78,9 +87,9 @@ class MainActivity : ComponentActivity() {
             val session=if(persistent) SyntheticJournalSession.state else null
             val currentCalendar=if(persistent) (session as? SyntheticJournalSession.State.Ready)?.calendar else preview
             val currentFinance=currentCalendar?.finance
-            BackHandler(enabled=tab==0 && budgetOpen) { budgetOpen=false }
-            LaunchedEffect(onboarded) {
-                if(persistent && onboarded && SyntheticJournalSession.state==SyntheticJournalSession.State.Idle) {
+            BackHandler(enabled=accessAllowed && tab==0 && budgetOpen) { budgetOpen=false }
+            LaunchedEffect(onboarded,accessAllowed) {
+                if(accessAllowed && persistent && onboarded && SyntheticJournalSession.state==SyntheticJournalSession.State.Idle) {
                     SyntheticJournalSession.load(applicationContext)
                 }
             }
@@ -89,11 +98,13 @@ class MainActivity : ComponentActivity() {
             var entryRequest by remember{mutableIntStateOf(0)}
             fun openEntry(kind:EntryKind){budgetOpen=false;journalSection=0;journalStart=kind;entryRequest++;tab=1}
             fun applyCommand(command:JournalCommand) {
+                require(deviceLock.state.canAccess) { "Authentication required" }
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.applyPreview(command)
                 journalStart=null
             }
             fun applyConfirmedJournal(command:JournalCommand,complete:(JournalWriteOutcome)->Unit){
+                require(deviceLock.state.canAccess) { "Authentication required" }
                 if(persistent) SyntheticJournalSession.submitJournalConfirmed(applicationContext,command){outcome->
                     if(outcome==JournalWriteOutcome.COMMITTED)journalStart=null
                     complete(outcome)
@@ -104,14 +115,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             fun applyPlan(command:PlanningCommand) {
+                require(deviceLock.state.canAccess) { "Authentication required" }
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.applyPreview(command)
             }
             fun applyLinkedGoal(command:GoalWalletCommand) {
+                require(deviceLock.state.canAccess) { "Authentication required" }
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.applyPreview(command)
             }
             fun applyCalendar(command:CalendarCommand) {
+                require(deviceLock.state.canAccess) { "Authentication required" }
                 if(persistent) SyntheticJournalSession.submit(applicationContext,command)
                 else preview=preview.applyPreview(command)
             }
@@ -124,7 +138,18 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalCategoryIcons provides categoryIcons,LocalMotion provides motion) {
             MaterialTheme(colorScheme = scheme, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp))) {
-                if (!onboarded) {
+                if(!accessAllowed){
+                    Scaffold(modifier=acceptanceSemantics){padding->
+                        Column(Modifier.fillMaxSize().padding(padding).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                            Icon(painterResource(R.drawable.nav_wallet),null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(16.dp))
+                            Text(stringResource(R.string.fp_lock_title),style=MaterialTheme.typography.headlineMedium)
+                            Text(stringResource(R.string.fp_lock_locked),Modifier.padding(vertical=12.dp))
+                            deviceLock.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                            Button(onClick={deviceLock.request(LockPurpose.UNLOCK)},enabled=lockState.foreground && lockState.challenge==null,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("device-unlock")){Text(stringResource(R.string.fp_lock_unlock))}
+                        }
+                    }
+                }else if (!onboarded) {
                     Scaffold(modifier=acceptanceSemantics) { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(24.dp)) { Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -211,6 +236,16 @@ class MainActivity : ComponentActivity() {
                                 3 -> FinanceCalendarScreen(currentCalendar,calendarMode,{calendarMode=it},
                                     boundedFinanceDay(LocalDate.ofEpochDay(calendarEpoch)),{calendarEpoch=it.toEpochDay()},::applyCalendar)
                                 4 -> {
+                                    OutlinedCard(Modifier.fillMaxWidth()){
+                                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                            Text(stringResource(R.string.fp_lock_title),style=MaterialTheme.typography.titleLarge)
+                                            Text(stringResource(R.string.fp_lock_explain),style=MaterialTheme.typography.bodySmall)
+                                            Text(stringResource(if(lockState.enabled)R.string.fp_lock_on else R.string.fp_lock_off),style=MaterialTheme.typography.labelLarge)
+                                            deviceLock.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                                            Button(onClick={deviceLock.request(if(lockState.enabled)LockPurpose.DISABLE else LockPurpose.ENABLE)},enabled=lockState.foreground && lockState.challenge==null && !SyntheticJournalSession.journalWriteInFlight,modifier=Modifier.fillMaxWidth().testTag("device-lock-toggle")){Text(stringResource(if(lockState.enabled)R.string.fp_lock_disable else R.string.fp_lock_enable))}
+                                            if(lockState.enabled)OutlinedButton(onClick={deviceLock.lockNow()},modifier=Modifier.fillMaxWidth().testTag("device-lock-now")){Text(stringResource(R.string.fp_lock_now))}
+                                        }
+                                    }
                                     InterfaceModeSettings(layout) { next ->
                                         layout=next
                                         prefs.edit().putString("interface_mode",next.key).apply()
@@ -231,7 +266,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if(persistent && SyntheticJournalSession.journalWriteInFlight){
+                if(accessAllowed && persistent && SyntheticJournalSession.journalWriteInFlight){
                     AlertDialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),
                         title={Text(stringResource(R.string.fp_write_pending))},
                         text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text(stringResource(R.string.fp_write_wait))}},

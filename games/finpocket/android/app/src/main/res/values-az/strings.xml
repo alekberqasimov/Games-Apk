@@ -266,4 +266,17 @@
     <string name="fp_write_unchanged">Saxlama uğursuz oldu. Məlumat bazası dəyişməyib. Yoxlayıb yenidən cəhd edə bilərsiniz.</string>
     <string name="fp_write_uncertain">Xətadan sonra məlumat bazası yenidən oxundu. Təkrar göndərməzdən əvvəl qeydləri yoxlayın.</string>
     <string name="fp_write_unavailable">Məlumat bazası yoxlanıla bilmədi. Dəyişiklikdən əvvəl yenidən yükləyin.</string>
+    <string name="fp_lock_title">Tətbiq kilidi</string>
+    <string name="fp_lock_explain">Telefonun ekran kilidindən və ya dəstəklənən güclü biometrikadan istifadə edin. Tətbiqdən çıxanda kilidlənir. Bu, əlavə giriş nəzarətidir, ayrıca məlumat bazası parolu deyil.</string>
+    <string name="fp_lock_prompt">Cihaz üzrə kimliyinizi təsdiqləyin</string>
+    <string name="fp_lock_locked">Maliyyə qeydlərini görmək üçün kimliyinizi təsdiqləyin.</string>
+    <string name="fp_lock_unlock">Kilidi aç</string>
+    <string name="fp_lock_enable">Tətbiq kilidini aktiv et</string>
+    <string name="fp_lock_disable">Tətbiq kilidini söndür</string>
+    <string name="fp_lock_now">İndi kilidlə</string>
+    <string name="fp_lock_on">Aktivdir</string>
+    <string name="fp_lock_off">Deaktivdir</string>
+    <string name="fp_lock_setup_required">Android parametrlərində təhlükəsiz ekran kilidi qurun, sonra yenidən cəhd edin.</string>
+    <string name="fp_lock_auth_failed">Kimlik təsdiqlənmədi. Kilid parametri dəyişməyib.</string>
+    <string name="fp_lock_save_failed">Kilid parametri saxlanmadı. Yenidən cəhd edin.</string>
 </resources>

@@ -266,4 +266,17 @@
     <string name="fp_write_unchanged">Save failed. The database is unchanged. You can review and try again.</string>
     <string name="fp_write_uncertain">The database was reloaded after an error. Check your records before submitting again.</string>
     <string name="fp_write_unavailable">The database could not be verified. Reload before making changes.</string>
+    <string name="fp_lock_title">App lock</string>
+    <string name="fp_lock_explain">Use your phone screen-lock credential or supported strong biometrics. Locks when leaving the app. This is an additional screen-access control, not a separate database password.</string>
+    <string name="fp_lock_prompt">Confirm your device identity</string>
+    <string name="fp_lock_locked">Authenticate to view your financial records.</string>
+    <string name="fp_lock_unlock">Unlock</string>
+    <string name="fp_lock_enable">Enable app lock</string>
+    <string name="fp_lock_disable">Disable app lock</string>
+    <string name="fp_lock_now">Lock now</string>
+    <string name="fp_lock_on">Enabled</string>
+    <string name="fp_lock_off">Disabled</string>
+    <string name="fp_lock_setup_required">Set up a secure screen lock in Android settings, then try again.</string>
+    <string name="fp_lock_auth_failed">Authentication was not completed. No lock setting was changed.</string>
+    <string name="fp_lock_save_failed">The lock policy could not be saved. Try again.</string>
 </resources>

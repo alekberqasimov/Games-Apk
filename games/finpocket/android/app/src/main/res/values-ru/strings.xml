@@ -266,4 +266,17 @@
     <string name="fp_write_unchanged">Сохранение не удалось. База не изменилась. Проверьте и повторите попытку.</string>
     <string name="fp_write_uncertain">После ошибки база перечитана. Проверьте записи перед повторной отправкой.</string>
     <string name="fp_write_unavailable">Не удалось проверить базу. Перезагрузите её перед изменениями.</string>
+    <string name="fp_lock_title">Блокировка приложения</string>
+    <string name="fp_lock_explain">Используйте код блокировки телефона или поддерживаемую надёжную биометрию. Приложение блокируется при выходе. Это дополнительная защита экрана, а не отдельный пароль базы.</string>
+    <string name="fp_lock_prompt">Подтвердите личность на устройстве</string>
+    <string name="fp_lock_locked">Подтвердите личность для просмотра финансовых записей.</string>
+    <string name="fp_lock_unlock">Разблокировать</string>
+    <string name="fp_lock_enable">Включить блокировку</string>
+    <string name="fp_lock_disable">Отключить блокировку</string>
+    <string name="fp_lock_now">Заблокировать сейчас</string>
+    <string name="fp_lock_on">Включено</string>
+    <string name="fp_lock_off">Выключено</string>
+    <string name="fp_lock_setup_required">Настройте защищённую блокировку экрана Android и повторите попытку.</string>
+    <string name="fp_lock_auth_failed">Проверка личности не завершена. Настройка не изменена.</string>
+    <string name="fp_lock_save_failed">Не удалось сохранить настройку блокировки. Повторите попытку.</string>
 </resources>
