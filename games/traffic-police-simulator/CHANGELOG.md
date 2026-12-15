@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.2 candidate — Arrears & Backup
+Persistent shared arrears and separate collection receipts, collection journal, 10-second scripted field handoff for citizens and stopped drivers, 20-second pursuit support with traffic-dependent responding vehicle. New fines add debt, debt alone never authorizes detention, no personal income from receipts. Code 31; CI pending.
+
 ## 0.18.1 candidate — Stability & Scenario Depth
 Owner-reported steering, night illumination and tree placement fixes; turn-aware gas, pooled citywide street lights, validated vegetation, distinct seven-call procedures and mandatory response choices with specialty-weighted rotation. Retained existing map, collision checks, five-second service and save format. Code 30; native/Android CI pending.
 

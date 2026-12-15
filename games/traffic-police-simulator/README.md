@@ -57,3 +57,7 @@ Voluntary sidewalk contact with fictional identity records, separate document/wa
 
 ## v0.18.1 Stability & Scenario Depth candidate
 Restored urban-speed steering with corner-aware gas, validated tree footprints, citywide shared street-light geometry and bounded active light pool, seven distinct field procedures and evidence-gated response decisions, scenario rotation influenced by specialty. Existing city size, save format, signer and five-second service preserved. Native/Android gates and physical phone acceptance pending; no expansion until stability confirmed.
+
+
+## v0.18.2 Arrears & Backup candidate
+Shared persistent arrears across citizen/driver roles; separate collection receipts, journal, no duplicate payment; 10-second scripted on-foot support with explicit handoff; 20-second pursuit radio support, responder physically follows traffic. No detention for debt alone. Native and phone acceptance pending.

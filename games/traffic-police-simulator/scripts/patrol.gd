@@ -20,7 +20,15 @@ const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const CitizenContact = preload("res://scripts/citizen_contact.gd")
+const DebtLedger = preload("res://scripts/debt_ledger.gd")
+const FieldSupport = preload("res://scripts/field_support.gd")
 var citizens:=CitizenContact.new()
+var debts:=DebtLedger.new()
+var field_support:=FieldSupport.new()
+var field_officer: Node3D
+var field_debt_button: Button
+var history_debt_tab: Button
+var debt_history_view := false
 var citizen_target := -1
 var citizen_button: Button
 var citizen_docs_button: Button
@@ -283,6 +291,7 @@ func _ready() -> void:
 	roads.prepare()
 	build_world()
 	build_officer()
+	build_field_officer()
 	station.build(self,art)
 	build_uniform_details()
 	build_traffic()
@@ -964,6 +973,7 @@ func advance_traffic(dt: float) -> void:
 		lens.material_override=art.material(Color("#6cdb96") if green_now else Color("#e45445"),0.25,0.0,0.75)
 		signal_updates+=1
 	update_response(dt)
+	update_field_support(dt)
 	update_pursuit(dt)
 	update_dispatch(dt)
 	var elapsed_usec:=Time.get_ticks_usec()-started_usec
@@ -1194,7 +1204,7 @@ func _physics_process(dt: float) -> void:
 		patrol_car.update_motion_audio(false,false,climate.wetness,0.0)
 		patrol_car.update_lights(dt)
 		modal_refresh_acc+=dt
-		if career_view and modal_refresh_acc>=0.25:
+		if (career_view or field_support.active()) and modal_refresh_acc>=0.25:
 			modal_refresh_acc=0.0
 			refresh_tablet()
 		return
@@ -1555,8 +1565,9 @@ func park_target(index: int) -> void:
 
 func call_backup() -> void:
 	if pursuit.request_backup():
+		response_retry=2.0
 		spawn_response("backup",pursuit.target)
-		notice="Запрос принят. Радиоподдержка через 8 сек.; экипаж направлен."
+		notice="Запрос принят. Поддержка через 20 сек.; экипаж направлен."
 		update_hud()
 
 func abort_pursuit() -> void:
@@ -1591,6 +1602,11 @@ func finish_pursuit(outcome: String) -> void:
 func update_pursuit(dt: float) -> void:
 	if not pursuit.active():
 		return
+	if pursuit.backup_requested and (response_id<0 or response_role=="return"):
+		response_retry-=dt
+		if response_retry<=0.0:
+			response_retry=2.0
+			spawn_response("backup",pursuit.target)
 	var c:=cars[pursuit.target]
 	var node:=c["node"] as Node3D
 	var distance:=officer.position.distance_to(node.position)
@@ -1667,6 +1683,9 @@ func run_check(group: int) -> void:
 	if not tablet_open or not can_examine():
 		return
 	checked_groups[group]=true
+	if group==4:
+		var car: Dictionary=cars[stopped_car]
+		car["old_debt"]=debts.balance(driver_key(car))
 	examined=checked_groups.size()==Rulebook.GROUPS.size()
 	refresh_tablet()
 
@@ -1684,6 +1703,8 @@ func toggle_charge(index: int) -> void:
 	refresh_tablet()
 
 func close_tablet() -> void:
+	cancel_field_support()
+	debt_history_view=false
 	citizens.cancel()
 	citizen_target=-1
 	population.contact_id=-1
@@ -1699,8 +1720,9 @@ func close_tablet() -> void:
 	update_hud()
 
 func show_history() -> void:
-	if driving or pursuit.active() or dispatch.active():
+	if driving or pursuit.active() or dispatch.active() or field_support.active() or citizen_target>=0:
 		return
+	debt_history_view=false
 	garage_view=false
 	ranks_view=false
 	career_finance_view=false
@@ -1727,7 +1749,9 @@ func resolve_case(action: String) -> void:
 		return
 	var c:=cars[stopped_car]
 	var mandatory:=PoliceRecords.detention_required(c)
-	if action=="detain" and not mandatory:
+	if action=="detain" and (not mandatory or not checked_groups.has(4) or not field_support.ready("driver",driver_key(c))):
+		return
+	if field_support.active() and action!="detain":
 		return
 	if action=="tow" and (mandatory or not PoliceRecords.tow_allowed(c)):
 		return
@@ -1751,6 +1775,9 @@ func resolve_case(action: String) -> void:
 	career.register_event("case_correct" if correct else "case_wrong",award)
 	cases+=1
 	fine_total+=total
+	if total>0:
+		debts.assess(driver_key(c),total)
+		c["old_debt"]=debts.balance(driver_key(c))
 	var accepted_amounts: Dictionary={}
 	for id in result["accepted"]:
 		accepted_amounts[String(id)]=Rulebook.amount(c,String(id))
@@ -1763,6 +1790,9 @@ func resolve_case(action: String) -> void:
 	else:
 		notice="Решение ошибочно. Пропущено: %d. Принято %d AZN, -15."%[result["missed"],total]
 	if action in ["detain","tow"]:
+		if action=="detain":
+			protocols.back()["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
+			notice+=" Экипаж принял задержанного."
 		impound_vehicle(c)
 	else:
 		c["state"]="drive"
@@ -1772,6 +1802,7 @@ func resolve_case(action: String) -> void:
 		c["red_junction"]=-1
 		c["refusal"]=false
 		c["recheck_after"]=clock+35.0
+	cancel_field_support()
 	stopped_car=-1
 	selected=-1
 	examined=false
@@ -1791,6 +1822,7 @@ func save_profile() -> void:
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("citizens","state",citizens.serialize())
+	cfg.set_value("debts","state",debts.serialize())
 	cfg.set_value("station","uniform",uniform_variant)
 	cfg.set_value("climate","state",climate.serialize())
 	cfg.set_value("career","cases",cases)
@@ -1823,6 +1855,9 @@ func load_profile() -> void:
 		var citizen_data: Variant=cfg.get_value("citizens","state",{})
 		if citizen_data is Dictionary:
 			citizens.restore(citizen_data)
+		var debt_data: Variant=cfg.get_value("debts","state",{})
+		if debt_data is Dictionary:
+			debts.restore(debt_data)
 		var climate_data: Variant=cfg.get_value("climate","state",{})
 		if climate_data is Dictionary:
 			climate.restore(climate_data)
@@ -2083,7 +2118,7 @@ func update_hud() -> void:
 		var suspect:=cars[pursuit.target]
 		var dist:=officer.position.distance_to((suspect["node"] as Node3D).position)
 		status.text="ПОГОНЯ  |  %s  |  %.0f сек."%[suspect["plate"],maxf(0.0,PursuitSession.TIME_LIMIT-pursuit.elapsed)]
-		var backup_text: String="Радиоподдержка: %.0f сек."%pursuit.backup_eta if pursuit.backup_requested and pursuit.backup_eta>0.0 else ("Радиоподдержка активна" if pursuit.backup_requested else "Можно вызвать поддержку")
+		var backup_text: String="Подкрепление: %d сек."%ceili(pursuit.backup_eta) if pursuit.backup_requested and pursuit.backup_eta>0.00001 else (("Поддержка активна · экипаж рядом" if response_arrived else "Поддержка активна · экипаж в пути") if pursuit.backup_requested else "Можно вызвать поддержку")
 		evidence.text="Дистанция %.0f м  |  Готовность %.0f%%\n%s"%[dist,100.0*pursuit.compliance/PursuitSession.HOLD_SECONDS,backup_text]
 	update_dispatch_hud()
 	career_button.visible=not driving and not pursuit.active() and not dispatch.active() and stopped_car<0
@@ -2236,6 +2271,7 @@ func smoke_test() -> void:
 	checks+=career_expansion_smoke()
 	checks+=station_smoke()
 	checks+=citizen_contact_smoke()
+	checks+=debt_support_smoke()
 	checks+=climate_smoke()
 	checks+=realistic_motion_smoke()
 	checks+=city_stabilization_smoke()
@@ -2758,6 +2794,45 @@ func capture_visuals() -> void:
 		if img.is_empty() or img.save_png(out.path_join(name_value))!=OK:
 			get_tree().quit(33)
 			return
+	quality=1
+	climate.mode=1
+	climate.elapsed=WorldClimate.DAY_SECONDS*12.0/24.0
+	apply_quality()
+	apply_climate()
+	driving=false
+	first_person=false
+	officer.visible=true
+	ui.visible=true
+	career=CareerState.new()
+	close_tablet()
+	var preview_person: int=-1
+	for person in population.people:
+		if not bool(person["crossing"]):
+			preview_person=int(person["id"])
+			break
+	if preview_person<0:
+		get_tree().quit(35)
+		return
+	population.people[preview_person]["citizen_id"]=7
+	officer.position=(population.people[preview_person]["body"] as Node3D).position
+	debts.assess(7,80)
+	open_citizen_contact()
+	query_citizen("documents")
+	query_citizen("database")
+	if citizen_target<0 or not field_debt_button.visible:
+		get_tree().quit(36)
+		return
+	request_or_handoff("citizen")
+	update_field_support(5.0)
+	refresh_tablet()
+	for k in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	img=get_viewport().get_texture().get_image()
+	if img.is_empty() or img.save_png(out.path_join("31_debt_and_backup.png"))!=OK:
+		get_tree().quit(37)
+		return
+	close_tablet()
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -3154,7 +3229,7 @@ func build_tablet() -> void:
 	tablet_issue=tablet_button("Оформить",func(): conclude(true))
 	tablet_release=tablet_button("Без штрафа",func(): conclude(false))
 	tablet_warning=tablet_button("Предупреждение",issue_warning)
-	tablet_detain=tablet_button("Задержать",func(): resolve_case("detain"))
+	tablet_detain=tablet_button("Подкрепление",func(): request_or_handoff("driver"))
 	tablet_tow=tablet_button("Эвакуировать",func(): resolve_case("tow"))
 	tablet_close=tablet_button("Закрыть",close_tablet)
 	terminal_style(tablet_issue,"primary")
@@ -3163,8 +3238,9 @@ func build_tablet() -> void:
 	tablet_title.add_theme_color_override("font_color",Color("#c8e9f5"))
 	tablet_sum.add_theme_color_override("font_color",Color("#79dfcd"))
 	history_patrol_tab=tablet_button("Протоколы",open_protocol_tab)
-	history_dispatch_tab=tablet_button("Вызовы",func(): career_view=false; dispatch_history_view=true; refresh_tablet())
-	history_career_tab=tablet_button("Карьера",func(): career_view=true; refresh_tablet())
+	history_dispatch_tab=tablet_button("Вызовы",func(): debt_history_view=false; career_view=false; dispatch_history_view=true; refresh_tablet())
+	history_career_tab=tablet_button("Карьера",func(): debt_history_view=false; career_view=true; refresh_tablet())
+	history_debt_tab=tablet_button("Взыскания",show_debt_history)
 	for i in range(PROTOCOL_PAGE_SIZE):
 		var slot:=i
 		protocol_row_buttons.append(tablet_button("",func(): select_protocol_slot(slot)))
@@ -3179,7 +3255,9 @@ func build_tablet() -> void:
 	citizen_log_button=tablet_button("История контактов",toggle_citizen_log)
 	citizen_release_button=tablet_button("Завершить контакт",func(): finish_citizen("release"))
 	citizen_warning_button=tablet_button("Предупреждение",func(): finish_citizen("warning"))
-	citizen_detain_button=tablet_button("Передать дежурному",func(): finish_citizen("detain"))
+	citizen_detain_button=tablet_button("Подкрепление",func(): request_or_handoff("citizen"))
+	field_debt_button=tablet_button("Взыскать задолженность",collect_current_debt)
+	terminal_style(field_debt_button,"primary")
 	terminal_style(citizen_release_button,"primary")
 	terminal_style(citizen_detain_button,"danger")
 	career_finance_button=tablet_button("Финансы",toggle_finance_view)
@@ -3226,6 +3304,7 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(history_patrol_tab,Rect2(x+18,y+54,220,48))
 	place_control(history_dispatch_tab,Rect2(x+250,y+54,220,48))
 	place_control(history_career_tab,Rect2(x+482,y+54,220,48))
+	place_control(history_debt_tab,Rect2(x+714,y+54,220,48))
 	place_control(career_start_button,Rect2(x+18,y+h-68,300,49))
 	place_control(career_ranks_button,Rect2(x+338,y+h-68,300,49))
 	var fw:=(w-60.0)/3.0
@@ -3247,12 +3326,15 @@ func layout_tablet(size: Vector2) -> void:
 	place_control(tablet_tow,Rect2(x+18+cw+12,y+h-68,cw,49))
 	place_control(tablet_close,Rect2(x+18+2.0*(cw+12),y+h-68,cw,49))
 	if history_open and citizen_target>=0:
-		var citizen_top: Array[Button]=[citizen_docs_button,citizen_db_button,citizen_log_button]
+		var citizen_top: Array[Button]=[citizen_docs_button,citizen_db_button,citizen_log_button,field_debt_button]
 		for i in range(citizen_top.size()):
-			place_control(citizen_top[i],Rect2(x+18+float(i)*(cw+12),y+54,cw,48))
+			place_control(citizen_top[i],Rect2(x+18+float(i)*(tw+8),y+54,tw,48))
 		var citizen_bottom: Array[Button]=[citizen_release_button,citizen_warning_button,citizen_detain_button,tablet_close]
 		for i in range(citizen_bottom.size()):
 			place_control(citizen_bottom[i],Rect2(x+18+float(i)*(tw+8),y+h-68,tw,49))
+		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
+		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
+	elif history_open and debt_history_view:
 		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and garage_view:
@@ -3313,7 +3395,8 @@ func layout_case_tablet() -> void:
 	var cell:=(left_width-12.0)*0.5
 	for i in range(4):
 		place_control(check_buttons[i],Rect2(left_x+float(i%2)*(cell+12.0),y+114+floori(float(i)/2.0)*56.0,cell,48))
-	place_control(check_buttons[4],Rect2(left_x,y+114,left_width,48))
+	place_control(check_buttons[4],Rect2(left_x,y+114,cell,48))
+	place_control(field_debt_button,Rect2(left_x+cell+12.0,y+114,cell,48))
 	var filter_width:=(left_width-16.0)/3.0
 	for i in range(catalog_filter_buttons.size()):
 		place_control(catalog_filter_buttons[i],Rect2(left_x+float(i)*(filter_width+8.0),y+114,filter_width,46))
@@ -3394,7 +3477,7 @@ func vehicle_history(c: Dictionary) -> String:
 	if not checked_groups.has(4):
 		return "Сначала выполните запрос во вкладке «База ДПС»."
 	var lines: Array[String]=[]
-	lines.append("Ранее начисленная задолженность в базе: %d AZN (не новый штраф)."%int(c.get("old_debt",0)))
+	lines.append("Текущая задолженность: %d AZN (не новый штраф)."%debts.balance(driver_key(c)))
 	lines.append("Последние протоколы по номеру %s в этой игре:"%c["plate"])
 	var count:=0
 	for i in range(protocols.size()-1,-1,-1):
@@ -3415,7 +3498,7 @@ func vehicle_history(c: Dictionary) -> String:
 
 
 func protocol_view_active() -> bool:
-	return history_open and citizen_target<0 and not garage_view and not career_view and not dispatch_history_view
+	return history_open and citizen_target<0 and not debt_history_view and not garage_view and not career_view and not dispatch_history_view
 
 func protocol_action_name(action: String) -> String:
 	return {"fine":"Штраф","release":"Отпущен","warning":"Предупреждение","detain":"Задержан","tow":"Эвакуирован"}.get(action,"Протокол")
@@ -3427,6 +3510,7 @@ func protocol_index(slot: int) -> int:
 	return protocols.size()-1-protocol_page*PROTOCOL_PAGE_SIZE-slot
 
 func open_protocol_tab() -> void:
+	debt_history_view=false
 	career_view=false
 	dispatch_history_view=false
 	protocol_page=0
@@ -3531,6 +3615,10 @@ func refresh_tablet() -> void:
 		history_patrol_tab.visible=true
 		history_dispatch_tab.visible=true
 		history_career_tab.visible=true
+		history_debt_tab.visible=true
+		if debt_history_view:
+			refresh_debt_history()
+			return
 		if career_view:
 			refresh_career()
 			return
@@ -3567,7 +3655,10 @@ func refresh_tablet() -> void:
 		query.text="Обновить запрос" if checked_groups.has(4) else "Проверить по базе"
 		tablet_result.text=PoliceRecords.result_text(c) if checked_groups.has(4) else "Введите запрос по выбранному номеру %s.\nЛокальная вымышленная база, без реальных персональных данных."%c["plate"]
 		if checked_groups.has(4):
-			tablet_result.text+="\nКонтакты гражданина: "+citizens.last_record(int(c.get("citizen_id",c["id"])))
+			tablet_result.text+="\nКонтакты гражданина: "+citizens.last_record(driver_key(c))
+			field_debt_button.visible=true
+			field_debt_button.disabled=not can_examine() or debts.balance(driver_key(c))<=0
+			field_debt_button.text=debt_button_text(driver_key(c))
 	elif tablet_tab==2:
 		catalog_page=clampi(catalog_page,0,catalog_pages()-1)
 		catalog_prev.visible=true
@@ -3634,7 +3725,10 @@ func refresh_tablet() -> void:
 		tablet_release.disabled=true
 		tablet_warning.disabled=true
 	tablet_detain.visible=true
-	tablet_detain.disabled=not examined or not can_examine() or not mandatory
+	tablet_detain.disabled=not examined or not can_examine() or not mandatory or (field_support.matches("driver",driver_key(c)) and not field_support.ready("driver",driver_key(c)))
+	tablet_detain.text=field_button_text("driver",driver_key(c))
+	if field_support.matches("driver",driver_key(c)):
+		tablet_case_summary.text+="\n"+field_status()
 	tablet_tow.visible=true
 	tablet_tow.disabled=not examined or not can_examine() or mandatory or not PoliceRecords.tow_allowed(c)
 
@@ -3778,7 +3872,8 @@ func pursuit_smoke() -> int:
 	assert(session.active() and session.target==3)
 	assert(session.request_backup() and not session.request_backup())
 	var outcome:=""
-	for k in range(8):
+	assert(session.backup_eta==20.0)
+	for k in range(20):
 		outcome=session.tick(1.0,28.0,true,true)
 		assert(outcome=="")
 	for k in range(5):
@@ -3817,7 +3912,17 @@ func pursuit_smoke() -> int:
 	var prior:=detentions_total
 	var prior_tows:=tows_total
 	resolve_case("detain")
-	assert(detentions_total==prior+1 and tows_total==prior_tows+1 and not n.visible and c["state"]=="impounded")
+	assert(detentions_total==prior and c["state"]=="parked")
+	request_or_handoff("driver")
+	assert(field_support.matches("driver",driver_key(c)) and tablet_detain.disabled)
+	update_field_support(9.0)
+	assert(not field_support.ready("driver",driver_key(c)))
+	resolve_case("detain")
+	assert(detentions_total==prior)
+	update_field_support(1.0)
+	assert(field_support.ready("driver",driver_key(c)) and not tablet_detain.disabled)
+	request_or_handoff("driver")
+	assert(detentions_total==prior+1 and tows_total==prior_tows+1 and not n.visible and c["state"]=="impounded" and not field_support.active())
 	assert(protocols.back()["action"]=="detain" and protocols.back()["correct"])
 	var old_clock:=clock
 	try_replace_impounded(c)
@@ -4320,6 +4425,7 @@ func tablet_smoke() -> int:
 	var c: Dictionary=cars[index]
 	var clean: Dictionary={"license":true,"insurance":true,"registration":true,"inspection":true,"belt":true,"phone":false,"lights":true,"alcohol":false,"red_light":false,"refusal":false,"wanted":false,"stolen":false,"suspended":false,"license_expired":false,"wrong_category":false,"plate_unreadable":true,"tires_worn":false,"tint_illegal":false,"kit_missing":false,"brake_fault":true,"overload":false,"peak":48.0,"old_debt":80}
 	c.merge(clean,true)
+	debts.balances[str(driver_key(c))]=80
 	park_target(index)
 	officer.position=(c["node"] as Node3D).position+Vector3(2,0.16,0)
 	inspect_documents()
@@ -4470,6 +4576,7 @@ func update_career(dt: float) -> void:
 func show_career() -> void:
 	if driving or not no_open_cases():
 		return
+	debt_history_view=false
 	garage_view=false
 	ranks_view=false
 	career_finance_view=false
@@ -4976,6 +5083,7 @@ func refresh_citizen_contact() -> void:
 	tablet_title.text="ГРАЖДАНИН · ДОБРОВОЛЬНЫЙ КОНТАКТ"
 	var person:=citizens.info()
 	var declined:=bool(person["declines"])
+	var due:=debts.balance(citizens.key)
 	citizen_docs_button.visible=true
 	citizen_db_button.visible=true
 	citizen_log_button.visible=true
@@ -4990,7 +5098,14 @@ func refresh_citizen_contact() -> void:
 	citizen_detain_button.visible=true
 	citizen_release_button.disabled=not citizens.can_finish("release")
 	citizen_warning_button.disabled=not citizens.can_finish("warning")
-	citizen_detain_button.disabled=not citizens.can_finish("detain")
+	citizen_detain_button.disabled=not citizens.can_finish("detain") or (field_support.matches("citizen",citizens.key) and not field_support.ready("citizen",citizens.key))
+	citizen_detain_button.text=field_button_text("citizen",citizens.key)
+	field_debt_button.visible=citizens.database and not declined
+	field_debt_button.disabled=due<=0 or not citizens.database or declined
+	field_debt_button.text=debt_button_text(citizens.key)
+	if field_support.active():
+		citizen_release_button.disabled=true
+		citizen_warning_button.disabled=true
 	var lines: Array[String]=["Удостоверение личности · локальная вымышленная база"]
 	if declined:
 		lines.append("Гражданин отказался от добровольного общения. Завершите контакт.")
@@ -4999,22 +5114,24 @@ func refresh_citizen_contact() -> void:
 	elif citizen_log_view:
 		lines.append("%s · %s"%[person["name"],person["number"]])
 		lines.append("Последняя запись: "+citizens.last_record(citizens.key))
-		lines.append("Справочная задолженность: %d AZN"%person["debt"])
+		lines.append("Остаток задолженности: %d AZN"%due)
 	else:
 		lines.append("%s · %s · %d лет"%[person["name"],person["number"],person["age"]])
 		lines.append("Адрес: "+String(person["address"]))
 		lines.append("Документ: "+("действителен" if bool(person["valid"]) else "требует обновления"))
 		if citizens.database:
 			lines.append("Розыск: "+("активен" if bool(person["wanted"]) else "нет"))
-			lines.append("Задолженность: %d AZN · справочно, не основание для задержания"%person["debt"])
+			lines.append("Задолженность: %d AZN · взыскание отдельно, не основание для задержания"%due)
 			lines.append("Вынесите решение по результатам запроса.")
 		else:
 			lines.append("Розыск: запрос ещё не выполнен.")
 	tablet_result.text="\n".join(lines)
-	tablet_sum.text="Нет штрафов за сам контакт. Передача только при подтверждённом розыске."
+	tablet_sum.text=field_status() if field_support.active() else "Взыскание не является новым штрафом. Задержание только при подтверждённом розыске."
 
 func finish_citizen(action: String) -> void:
-	if citizen_target<0:
+	if citizen_target<0 or (action=="detain" and not field_support.ready("citizen",citizens.key)):
+		return
+	if field_support.active() and action!="detain":
 		return
 	var row:=citizens.finish(action,career.shift_number)
 	if row.is_empty():
@@ -5026,7 +5143,9 @@ func finish_citizen(action: String) -> void:
 		score+=xp if correct else -10
 	notice=String(row["result"])
 	if action=="detain":
-		notice+=" (в журнале; без физической перевозки)."
+		detentions_total+=1
+		row["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
+		notice="Гражданин передан прибывшему экипажу."
 	close_tablet()
 	if not test_mode and not preview_mode:
 		save_profile()
@@ -5094,6 +5213,223 @@ func citizen_contact_smoke() -> int:
 	print("CITIZEN_CONTACT_SMOKE_OK consent=true database=true evidence_gate=true once_per_shift=true queue_specialty=true uniforms=4")
 	return 36
 
+func driver_key(car: Dictionary) -> int:
+	return int(car.get("citizen_id",car.get("id",-1)))
+
+func debt_button_text(key: int) -> String:
+	var amount:=debts.balance(key)
+	return "Взыскать %d AZN"%amount if amount>0 else "Задолженность погашена"
+
+func collect_current_debt() -> void:
+	var kind: String=""
+	var key: int=-1
+	if citizen_target>=0 and history_open and citizens.database and citizens.documents and not bool(citizens.info()["declines"]):
+		kind="citizen"
+		key=citizens.key
+	elif tablet_open and tablet_tab==1 and checked_groups.has(4) and can_examine():
+		kind="driver"
+		key=driver_key(cars[stopped_car])
+	if key<0:
+		return
+	var receipt:=debts.collect(key,career.shift_number,kind)
+	if receipt.is_empty():
+		return
+	if kind=="driver":
+		cars[stopped_car]["old_debt"]=0
+	notice="Квитанция №%d: погашено %d AZN. Остаток 0."%[receipt["id"],receipt["amount"]]
+	if not test_mode and not preview_mode:
+		save_profile()
+	update_hud()
+
+func show_debt_history() -> void:
+	if not history_open or citizen_target>=0:
+		return
+	debt_history_view=true
+	garage_view=false
+	career_view=false
+	dispatch_history_view=false
+	refresh_tablet()
+
+func refresh_debt_history() -> void:
+	tablet_title.text="ЖУРНАЛ ВЗЫСКАНИЙ · КВИТАНЦИИ"
+	var lines: Array[String]=[]
+	for i in range(debts.receipts.size()-1,maxi(-1,debts.receipts.size()-8),-1):
+		var receipt: Dictionary=debts.receipts[i]
+		lines.append("№%d · Смена %d · %s · %s · %d AZN · Остаток 0"%[receipt["id"],receipt["shift"],receipt["number"],"Водитель" if receipt["source"]=="driver" else "Гражданин",receipt["amount"]])
+	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Взысканий пока нет."
+	tablet_sum.text="Взыскано: %d AZN · Отдельно от новых штрафов и личного баланса."%debts.collected
+
+func field_button_text(kind: String,key: int) -> String:
+	if field_support.ready(kind,key):
+		return "Передать экипажу"
+	if field_support.matches(kind,key):
+		return "Экипаж: %d с"%ceili(field_support.remaining)
+	return "Подкрепление · 10 с"
+
+func field_status() -> String:
+	return "Экипаж готов принять задержанного." if field_support.remaining<=0.00001 else "Подкрепление: %d сек."%ceili(field_support.remaining)
+
+func request_or_handoff(kind: String) -> void:
+	var key: int=-1
+	if kind=="driver" and tablet_open and examined and can_examine() and checked_groups.has(4) and PoliceRecords.detention_required(cars[stopped_car]):
+		key=driver_key(cars[stopped_car])
+	elif kind=="citizen" and history_open and citizen_target>=0 and citizens.can_finish("detain"):
+		key=citizens.key
+	if key<0:
+		return
+	if field_support.ready(kind,key):
+		if kind=="driver":
+			resolve_case("detain")
+		else:
+			finish_citizen("detain")
+		return
+	if field_support.request(kind,key):
+		notice="Экипаж направлен. Ожидание 10 секунд."
+		update_hud()
+
+func cancel_field_support() -> void:
+	field_support.reset()
+	if is_instance_valid(field_officer):
+		field_officer.visible=false
+
+func build_field_officer() -> void:
+	field_officer=Node3D.new()
+	field_officer.name="FieldBackupOfficer"
+	add_child(field_officer)
+	var blue:=art.material(Color("#293f55"),0.92)
+	var dark:=art.material(Color("#202f40"),0.92)
+	var skin:=art.material(Color("#b89278"),0.84)
+	art.oval(field_officer,Vector3(0,1.17,0),Vector3(0.52,0.64,0.33),blue)
+	art.oval(field_officer,Vector3(0,1.65,0),Vector3(0.26,0.30,0.25),skin)
+	art.oval(field_officer,Vector3(0,1.84,0),Vector3(0.35,0.11,0.33),dark)
+	for side in [-1,1]:
+		art.taper(field_officer,Vector3(float(side)*0.13,0.44,0),0.105,0.065,0.76,dark)
+		art.taper(field_officer,Vector3(float(side)*0.31,1.04,0),0.085,0.054,0.50,blue)
+		art.oval(field_officer,Vector3(float(side)*0.31,0.75,0),Vector3(0.10,0.15,0.10),skin)
+	art.cube(field_officer,Vector3(0,1.28,-0.18),Vector3(0.32,0.065,0.025),art.material(Color("#b7d3dc"),0.5,0.0,0.4))
+	var label:=Label3D.new()
+	label.text="ЭКИПАЖ ДПС"
+	label.position=Vector3(0,2.25,0)
+	label.font_size=38
+	label.pixel_size=0.008
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate=Color("#b8e8ff")
+	field_officer.add_child(label)
+	field_officer.visible=false
+
+func update_field_support(dt: float) -> void:
+	if not field_support.tick(dt):
+		return
+	# Show a representative officer only on a clear sidewalk. The timed game
+	# handoff remains available even if no safe visual placement exists.
+	var origin:=officer.position
+	var found:=false
+	for radius in [2.0,3.5,5.0,7.0,9.0,11.0]:
+		for i in range(12):
+			var angle:=float(i)*TAU/12.0
+			var spot:=origin+Vector3(cos(angle)*float(radius),0,sin(angle)*float(radius))
+			var h_limit:=10.0 if RoadNetwork.wide_axis(spot.z) else 7.0
+			if RoadNetwork.road_distance(spot.x)<7.45 or RoadNetwork.road_distance(spot.z)<h_limit+0.45 or not walkable(spot):
+				continue
+			if not population.point_clear(spot,cars,patrol_car):
+				continue
+			var clear:=true
+			for body in population.bodies:
+				if body.position.distance_to(spot)<0.9:
+					clear=false
+					break
+			if not clear:
+				continue
+			field_officer.position=spot
+			field_officer.rotation.y=atan2(spot.x-origin.x,spot.z-origin.z)
+			field_officer.visible=true
+			found=true
+			break
+		if found:
+			break
+	notice="Экипаж прибыл. Подтвердите передачу."
+	update_hud()
+
+func debt_support_smoke() -> int:
+	var ledger:=DebtLedger.new()
+	var key:=5
+	assert(ledger.balance(key)==120)
+	var receipt:=ledger.collect(key,1,"citizen")
+	assert(receipt["amount"]==120 and ledger.balance(key)==0)
+	assert(ledger.collect(key,1,"driver").is_empty())
+	assert(ledger.assess(key,50) and ledger.balance(key)==50)
+	assert(ledger.collect(key,2,"driver")["amount"]==50 and ledger.collected==170)
+	var restored:=DebtLedger.new()
+	restored.restore(ledger.serialize())
+	assert(restored.balance(key)==0 and restored.collected==170 and restored.receipts.size()==2 and restored.serial==2)
+	var support:=FieldSupport.new()
+	assert(support.request("citizen",7) and not support.request("driver",7))
+	assert(not support.tick(9.0) and not support.ready("citizen",7))
+	assert(support.tick(1.0) and support.ready("citizen",7) and not support.ready("driver",7))
+	assert(not support.tick(1.0))
+	support.reset()
+	assert(not support.active())
+	# Integrated citizen tablet, evidence gating, shared balance and timed handoff.
+	var old_career:=career
+	var old_debts:=debts
+	var old_citizens:=citizens
+	var old_officer:=officer.position
+	var old_detentions:=detentions_total
+	var old_score:=score
+	var old_fines:=fine_total
+	career=CareerState.new()
+	debts=DebtLedger.new()
+	citizens=CitizenContact.new()
+	var chosen: int=-1
+	for person in population.people:
+		if not bool(person["crossing"]):
+			chosen=int(person["id"])
+			break
+	assert(chosen>=0)
+	var old_key:=int(population.people[chosen]["citizen_id"])
+	population.people[chosen]["citizen_id"]=7
+	officer.position=(population.people[chosen]["body"] as Node3D).position
+	debts.assess(7,80)
+	open_citizen_contact()
+	assert(citizen_target==chosen)
+	collect_current_debt()
+	assert(debts.receipts.is_empty())
+	query_citizen("documents")
+	query_citizen("database")
+	assert(field_debt_button.visible and not field_debt_button.disabled)
+	var due:=debts.balance(7)
+	collect_current_debt()
+	assert(debts.balance(7)==0 and debts.collected==due and field_debt_button.disabled)
+	collect_current_debt()
+	assert(debts.receipts.size()==1 and fine_total==old_fines and career.balance==0)
+	for viewport_size in [Vector2(1280,720),Vector2(1664,720),Vector2(1920,720)]:
+		layout_tablet(viewport_size)
+		assert(not field_debt_button.get_global_rect().intersects(citizen_log_button.get_global_rect()))
+	request_or_handoff("citizen")
+	assert(field_support.active() and citizen_detain_button.disabled)
+	finish_citizen("detain")
+	assert(citizen_target==chosen and detentions_total==old_detentions)
+	update_field_support(9.0)
+	assert(not field_support.ready("citizen",7))
+	update_field_support(1.0)
+	assert(field_support.ready("citizen",7) and not citizen_detain_button.disabled)
+	request_or_handoff("citizen")
+	assert(citizen_target<0 and not field_support.active() and not field_officer.visible and detentions_total==old_detentions+1)
+	show_history()
+	show_debt_history()
+	assert(debt_history_view and tablet_title.text.contains("ВЗЫСКАНИЙ") and tablet_sum.text.contains(str(due)))
+	close_tablet()
+	population.people[chosen]["citizen_id"]=old_key
+	career=old_career
+	debts=old_debts
+	citizens=old_citizens
+	officer.position=old_officer
+	detentions_total=old_detentions
+	score=old_score
+	update_hud()
+	print("DEBT_SUPPORT_SMOKE_OK shared=true persistent=true no_duplicate=true field=10s pursuit=20s")
+	return 32
+
 func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
@@ -5103,6 +5439,7 @@ func show_garage() -> void:
 		update_hud()
 		return
 	garage_view=true
+	debt_history_view=false
 	career_view=false
 	ranks_view=false
 	career_finance_view=false
@@ -5448,6 +5785,11 @@ func refresh_station_hud() -> void:
 		overlay.response_pos=Vector2(n.position.x,n.position.z)
 		if response_role!="return":
 			evidence.text+="\n"+response_name(response_role)+(": на месте" if response_arrived else ": %.0f м"%officer.position.distance_to(n.position))
+	if field_support.active():
+		overlay.response_visible=true
+		var marker:=field_officer.position if field_officer.visible else officer.position
+		overlay.response_pos=Vector2(marker.x,marker.z)
+		evidence.text+="\n"+field_status()
 	if not indoors:
 		return
 	target_button.visible=false
@@ -5624,7 +5966,7 @@ func update_response(dt: float) -> void:
 	var n:=c["node"] as Node3D
 	var body:=target["node"] as Node3D
 	if response_role=="backup":
-		response_arrived=n.position.distance_to(body.position)<18.0
+		response_arrived=n.position.distance_to(body.position)<18.0 and (not pursuit.active() or pursuit.backup_eta<=0.00001)
 	else:
 		if not response_arrived and not c["turning"] and n.position.distance_to(body.position)<12.0:
 			response_arrived=true

@@ -3,7 +3,7 @@ extends RefCounted
 const TIME_LIMIT := 90.0
 const LOST_LIMIT := 18.0
 const HOLD_SECONDS := 6.0
-const BACKUP_DELAY := 8.0
+const BACKUP_DELAY := 20.0
 var target := -1
 var elapsed := 0.0
 var lost_time := 0.0

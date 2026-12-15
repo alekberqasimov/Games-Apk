@@ -20,7 +20,7 @@ static func tow_allowed(c: Dictionary) -> bool:
 
 static func result_text(c: Dictionary) -> String:
 	var person:=citizen_profile(int(c.get("citizen_id",c.get("id",0))))
-	return "Личность: %s · %s\nУчётная запись: %s · %s\nВладелец: %s · Водитель: %s\nРозыск: %s · Угон: %s · Лишение прав: %s\nРанее начисленная задолженность: %d AZN (справочно)"%[
+	return "Личность: %s · %s\nУчётная запись: %s · %s\nВладелец: %s · Водитель: %s\nРозыск: %s · Угон: %s · Лишение прав: %s\nТекущая задолженность: %d AZN (отдельно от нового штрафа)"%[
 		person["name"],person["number"],String(c.get("vehicle_code","SIM-000000")),String(c.get("required_category","B")),
 		String(c.get("owner_code","—")),String(c.get("driver_code","—")),
 		"активен" if c.get("wanted",false) else "нет","да" if c.get("stolen",false) else "нет",
