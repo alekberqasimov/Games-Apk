@@ -42,6 +42,12 @@ data class DemoBook(
         require(categories.none { it.parentId == id && !it.archived })
         return copy(categories = categories.map { if (it.id == id) it.copy(archived = true) else it })
     }
+    fun restoreCategory(id:String):DemoBook {
+        val category=requireNotNull(categories.singleOrNull{it.id==id})
+        require(category.archived)
+        require(category.parentId==null||categories.any{it.id==category.parentId&&!it.archived})
+        return copy(categories=categories.map{if(it.id==id)it.copy(archived=false)else it})
+    }
     fun deleteCategory(id: String): DemoBook {
         require(categories.any { it.id == id })
         require(entries.none { it.categoryId == id } && categories.none { it.parentId == id } && fields.none { it.categoryId == id })
@@ -50,7 +56,8 @@ data class DemoBook(
     }
     fun addField(categoryId: String, name: String, required: Boolean, type: FieldType = FieldType.TEXT, optionInput: String = ""): DemoBook {
         require(fields.size < 80 && categories.any { it.id == categoryId && !it.archived })
-        val options = if (type == FieldType.SELECT) FieldValidation.options(optionInput) else emptyList()
+        val options = if (type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)) FieldValidation.options(optionInput) else emptyList()
+        require(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)||optionInput.isBlank())
         return copy(fields = fields + DemoField(UUID.randomUUID().toString(), categoryId, cleanName(name), required, type=type, options=options))
     }
     fun renameField(id: String, name: String): DemoBook {

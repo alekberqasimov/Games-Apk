@@ -4,7 +4,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
-enum class FieldType { TEXT, NUMBER, DATE, BOOLEAN, SELECT }
+enum class FieldType { TEXT, NUMBER, DATE, BOOLEAN, SELECT, MULTI_SELECT, RATING, DATE_TIME }
 
 object FieldValidation {
     fun options(raw: String): List<String> {
@@ -34,6 +34,17 @@ object FieldValidation {
             }
             FieldType.BOOLEAN -> value.also { require(it == "true" || it == "false") }
             FieldType.SELECT -> value.also { require(it in field.options) }
+            FieldType.MULTI_SELECT -> {
+                val selected=value.split('|')
+                require(selected.distinct().size==selected.size && selected.all{it in field.options})
+                field.options.filter{it in selected}.joinToString("|").also{require(it.length<=160)}
+            }
+            FieldType.RATING -> value.also{require(it in listOf("1","2","3","4","5"))}
+            FieldType.DATE_TIME -> {
+                val time=try{java.time.LocalDateTime.parse(value)}catch(_:DateTimeParseException){throw IllegalArgumentException("Invalid date/time")}
+                require(time.year in 1900..2100 && time.second==0 && time.nano==0)
+                time.format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm",java.util.Locale.ROOT))
+            }
         }
     }
 }

@@ -70,8 +70,8 @@ internal class EncryptedLedgerStore private constructor(
     fun addField(categoryId:String,label:String,required:Boolean,type:FieldType=FieldType.TEXT,optionInput:String=""):String=tx {
         val dao=db.dao()
         require(dao.fields().size<80 && dao.categories().any{it.id==categoryId && !it.archived})
-        val options=if(type==FieldType.SELECT) FieldValidation.options(optionInput) else emptyList()
-        require(type==FieldType.SELECT || optionInput.isBlank())
+        val options=if(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)) FieldValidation.options(optionInput) else emptyList()
+        require(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT) || optionInput.isBlank())
         val id=UUID.randomUUID().toString()
         dao.insertField(StoredField(id,categoryId,cleanLabel(label),type.name,required,false))
         if(options.isNotEmpty()) dao.insertOptions(options.mapIndexed{index,value->StoredOption(id,index,value)})
@@ -221,6 +221,14 @@ internal class EncryptedLedgerStore private constructor(
             }
             is JournalCommand.RenameCategory -> check(dao.renameCategory(command.id,next.categoryNames.getValue(command.id))==1)
             is JournalCommand.ArchiveCategory -> check(dao.archiveCategory(command.id)==1)
+            is JournalCommand.RestoreCategory -> check(dao.restoreCategory(command.id)==1)
+            is JournalCommand.ReassignEntries -> {
+                command.entryIds.sorted().forEach{id->
+                    val entry=next.entries.single{it.id==id}
+                    val active=next.fields.filter{it.categoryId==entry.categoryId&&!it.archived}.map{it.id}.toSet()
+                    put(entry,next.values[id].orEmpty().filterKeys{it in active})
+                }
+            }
             is JournalCommand.DeleteCategory -> check(dao.deleteCategory(command.id)==1)
             is JournalCommand.AddField -> {
                 val row=next.fields.last()

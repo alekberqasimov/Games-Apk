@@ -17,6 +17,7 @@ internal data class FinanceSnapshot(
             }
             is JournalCommand.RenameAccount -> require(command.id !in reserveIds)
             is JournalCommand.DeleteEntry -> require(command.id !in linkedEntryIds)
+            is JournalCommand.ReassignEntries -> require(command.entryIds.none{it in linkedEntryIds})
             is JournalCommand.AddRefund -> {
                 val original=requireNotNull(journal.entries.singleOrNull{it.id==command.originalId})
                 require(original.id !in linkedEntryIds && original.accountId !in reserveIds)

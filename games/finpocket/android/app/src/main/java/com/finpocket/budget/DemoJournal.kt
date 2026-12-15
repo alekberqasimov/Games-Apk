@@ -50,6 +50,9 @@ import java.util.UUID
     FieldType.DATE -> R.string.field_date
     FieldType.BOOLEAN -> R.string.field_boolean
     FieldType.SELECT -> R.string.field_select
+    FieldType.MULTI_SELECT -> R.string.fp_field_multi
+    FieldType.RATING -> R.string.fp_field_rating
+    FieldType.DATE_TIME -> R.string.fp_field_datetime
 })
 @Composable private fun auditLabel(action: AuditAction): String = stringResource(when(action) {
     AuditAction.CREATE -> R.string.audit_create
@@ -293,6 +296,24 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
             var parent by remember { mutableStateOf("") }
             var rename by remember { mutableStateOf<String?>(null) }
+            var reassignSource by remember { mutableStateOf<String?>(null) }
+            reassignSource?.let{sourceId->
+                val source=book.categories.singleOrNull{it.id==sourceId}
+                if(source!=null){
+                    var targetId by remember(sourceId){mutableStateOf("")}
+                    val candidates=if(targetId.isEmpty())emptyList()else runCatching{book.reassignmentCandidates(sourceId,targetId)}.getOrDefault(emptyList()).filter{it.id !in linkedEntryIds && it.id !in scheduledEntryIds}
+                    AlertDialog(onDismissRequest={if(!pending)reassignSource=null},title={Text(stringResource(R.string.fp_category_reassign))},
+                        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Text(stringResource(R.string.fp_category_reassign_notice))
+                            Pick(targetId,listOf("" to stringResource(R.string.demo_choose))+book.categories.filter{it.id!=sourceId&&it.kind==source.kind&&!it.archived}.map{it.id to book.categoryLabel(it.id)}){targetId=it}
+                            Text(stringResource(R.string.fp_filter_count,candidates.size))
+                            if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+                            writeMessage?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
+                        }},
+                        confirmButton={Button(onClick={change(JournalCommand.ReassignEntries(sourceId,targetId,candidates.map{it.id}.toSet())){reassignSource=null}},enabled=candidates.isNotEmpty()&&!pending&&!reviewRequired){Text(stringResource(R.string.demo_save))}},
+                        dismissButton={TextButton(onClick={reassignSource=null},enabled=!pending){Text(stringResource(R.string.demo_cancel))}})
+                }
+            }
             val iconStore=LocalCategoryIcons.current
             var newIcon by remember { mutableStateOf("other") }
             var pickNewIcon by remember { mutableStateOf(false) }
@@ -322,9 +343,11 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     TextButton(onClick={iconTarget=c.id},modifier=Modifier.testTag("category-icon-${c.id}")){Text(stringResource(R.string.fp_icon_choose))}
                     Text(kindLabel(c.kind) + (if(c.archived) " · " + stringResource(R.string.demo_archived) else ""))
                     c.parentId?.let { Text("${stringResource(R.string.demo_parent)}: ${book.categoryLabel(it)}") }
+                    if(book.entries.any{it.categoryId==c.id})OutlinedButton(onClick={error=false;writeMessage=null;reassignSource=c.id},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.fp_category_reassign))}
                     Row {
                         TextButton(onClick={rename=c.id;name=label}){Text(stringResource(R.string.demo_edit))}
                         if(!c.archived) TextButton(onClick={change(JournalCommand.ArchiveCategory(c.id))}){Text(stringResource(R.string.demo_archive))}
+                        else TextButton(onClick={change(JournalCommand.RestoreCategory(c.id))}){Text(stringResource(R.string.fp_category_restore))}
                         TextButton(onClick={change(JournalCommand.DeleteCategory(c.id))}){Text(stringResource(R.string.demo_delete))}
                     }
                 } }
@@ -340,8 +363,8 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
             OutlinedTextField(name,{name=it.take(48)},label={Text(stringResource(R.string.demo_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(renameField==null) {
                 Pick(category,listOf("" to stringResource(R.string.demo_choose))+book.categories.filterNot{it.archived}.map{it.id to book.categoryLabel(it.id)}){category=it}
-                Pick(type.name,FieldType.entries.map{it.name to fieldLabel(it)}){type=FieldType.valueOf(it)}
-                if(type==FieldType.SELECT) OutlinedTextField(options,{options=it.take(800)},label={Text(stringResource(R.string.field_options))},modifier=Modifier.fillMaxWidth())
+                Pick(type.name,FieldType.entries.map{it.name to fieldLabel(it)}){type=FieldType.valueOf(it);options=""}
+                if(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)) OutlinedTextField(options,{options=it.take(800)},label={Text(stringResource(R.string.field_options))},modifier=Modifier.fillMaxWidth())
                 Row { Checkbox(required,{required=it});Text(stringResource(R.string.demo_required),Modifier.padding(top=14.dp)) }
             }
             Button(onClick={change(renameField?.let { JournalCommand.RenameField(it,name) } ?: JournalCommand.AddField(category,name,required,type,options)) { name="";renameField=null;options="" }}){Text(stringResource(if(renameField==null) R.string.demo_add_field else R.string.demo_save))}
@@ -350,7 +373,7 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                 ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                     Text(field.label,style=MaterialTheme.typography.titleMedium)
                     Text(book.categoryLabel(field.categoryId) + " · " + fieldLabel(field.type))
-                    if(field.type==FieldType.SELECT) Text(field.options.joinToString(" · "))
+                    if(field.type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)) Text(field.options.joinToString(" · "))
                     if(field.required) Text(stringResource(R.string.demo_required))
                     if(field.archived) Text(stringResource(R.string.demo_archived))
                     Row {
@@ -458,6 +481,25 @@ internal fun money(m: Money): String = "${decimal(m)} ${m.currency}"
                     Text(label)
                     Pick(inputs[field.id].orEmpty(),listOf("" to stringResource(R.string.demo_choose))+field.options.map{it to it}){inputs=inputs+(field.id to it)}
                 }
+                FieldType.MULTI_SELECT -> {
+                    Text(label)
+                    val selected=inputs[field.id].orEmpty().split('|').filter{it.isNotEmpty()}.toSet()
+                    field.options.forEach{option->
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Checkbox(option in selected,{checked->
+                                val next=if(checked)selected+option else selected-option
+                                val encoded=field.options.filter{it in next}.joinToString("|")
+                                if(encoded.length<=160)inputs=inputs+(field.id to encoded)
+                            })
+                            Text(option)
+                        }
+                    }
+                }
+                FieldType.RATING -> {
+                    Text(label)
+                    Pick(inputs[field.id].orEmpty(),listOf("" to stringResource(R.string.demo_choose))+(1..5).map{it.toString() to it.toString()}){inputs=inputs+(field.id to it)}
+                }
+                FieldType.DATE_TIME -> OutlinedTextField(inputs[field.id].orEmpty(),{inputs=inputs+(field.id to it.take(16))},label={Text(label+" (YYYY-MM-DDTHH:mm)")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 else -> OutlinedTextField(inputs[field.id].orEmpty(),{v->inputs=inputs+(field.id to v.take(160))},label={Text(label+if(field.type==FieldType.DATE) " (YYYY-MM-DD)" else "")},keyboardOptions=KeyboardOptions(keyboardType=if(field.type==FieldType.NUMBER) KeyboardType.Decimal else KeyboardType.Text),modifier=Modifier.fillMaxWidth())
             }
         }

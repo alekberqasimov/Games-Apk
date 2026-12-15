@@ -10,6 +10,8 @@ internal sealed interface JournalCommand {
     data class AddCategory(val label:String,val kind:EntryKind,val parentId:String?,val id:String=java.util.UUID.randomUUID().toString()):JournalCommand
     data class RenameCategory(val id:String,val label:String):JournalCommand
     data class ArchiveCategory(val id:String):JournalCommand
+    data class RestoreCategory(val id:String):JournalCommand
+    data class ReassignEntries(val sourceId:String,val targetId:String,val entryIds:Set<String>):JournalCommand
     data class DeleteCategory(val id:String):JournalCommand
     data class AddField(val categoryId:String,val label:String,val required:Boolean,val type:FieldType,val options:String):JournalCommand
     data class RenameField(val id:String,val label:String):JournalCommand
@@ -36,6 +38,8 @@ internal fun JournalCommand.applyTo(book:DemoBook):DemoBook = when(this) {
     is JournalCommand.AddCategory -> book.addCategory(label,kind,parentId,id)
     is JournalCommand.RenameCategory -> book.renameCategory(id,label)
     is JournalCommand.ArchiveCategory -> book.archiveCategory(id)
+    is JournalCommand.RestoreCategory -> book.restoreCategory(id)
+    is JournalCommand.ReassignEntries -> book.reassignEntries(this)
     is JournalCommand.DeleteCategory -> book.deleteCategory(id)
     is JournalCommand.AddField -> book.addField(categoryId,label,required,type,options)
     is JournalCommand.RenameField -> book.renameField(id,label)

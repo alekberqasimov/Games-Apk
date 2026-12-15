@@ -63,6 +63,7 @@ internal interface StorageDao {
     @Query("DELETE FROM field_values WHERE entryId=:id") fun clearValues(id:String)
     @Query("DELETE FROM accounts WHERE id=:id") fun deleteAccount(id:String):Int
     @Query("UPDATE categories SET archived=1 WHERE id=:id") fun archiveCategory(id:String):Int
+    @Query("UPDATE categories SET archived=0 WHERE id=:id") fun restoreCategory(id:String):Int
     @Query("DELETE FROM categories WHERE id=:id") fun deleteCategory(id:String):Int
     @Query("DELETE FROM field_definitions WHERE id=:id") fun deleteField(id:String):Int
 }
