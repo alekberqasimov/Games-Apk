@@ -30,9 +30,8 @@ func purchase(index: int,career: CareerState) -> bool:
 	if index<0 or index>=UPGRADES.size() or owns(index):
 		return false
 	var price: int=UPGRADES[index]["price"]
-	if career.balance<price:
+	if not career.spend(price,String(UPGRADES[index]["name"])):
 		return false
-	career.balance-=price
 	if index==0:
 		engine=true
 	else:

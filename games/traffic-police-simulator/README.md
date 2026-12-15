@@ -37,3 +37,7 @@ Two additional dispatch cases: a two-car incident using existing same-lane traff
 
 ## v0.15.2 candidate — autonomous city patrols
 Two of the existing 48 traffic slots are dedicated police units with their own cyclic routes, ordinary signal rules, unique plates and blue minimap markers. They are not selectable for civilian enforcement and do not share the dispatched responder route. Three driver styles vary following gaps and acceleration within existing safe bounds. Civilian traffic chooses an available legal outgoing road to avoid active incidents; the existing lane-change, collision, pedestrian and junction guards remain active. Ambient units are intentionally not autonomous fine issuers. CI and device acceptance pending.
+
+
+## v0.16.0 candidate — Career & Economy
+Three rotating shift assignments reward correct decisions and completed calls with bounded optional bonuses. Existing salary, 15 ranks and fines separation preserved. Personal finances now include a rolling transaction journal of shift payments and purchased vehicle upgrades. Legacy saves retain balance, rank, and current shift pay terms; older wallet transactions are not fabricated. CI and actual phone upgrade acceptance pending.

@@ -9,7 +9,7 @@
 - 0.15.1 multi-vehicle dispatch scenes and temporary roadwork obstruction candidate; physical crash dynamics and ambient patrols remain open.
 - 0.15.2 ambient independent patrols, bounded driver profiles and incident detours candidate.
 - 0.15.3 pedestrian priority and integrated Living City regression (combined final stability batch), CI pending.
-- 0.16.0 career economy.
+- 0.16.0 career economy: quality assignments, optional bonuses and personal wallet history candidate; further career expansion after acceptance.
 - 0.17.0 realistic experience.
 - 0.18.0 map and districts.
 - 0.19.0 optimization and defect closure.
