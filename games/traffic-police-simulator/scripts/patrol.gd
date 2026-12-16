@@ -134,6 +134,9 @@ var traffic_button: Button
 var traffic_ns: Button
 var traffic_ew: Button
 var traffic_stop: Button
+var radio_pending: Array[int]=[]
+var radio_next_at:=0.0
+var crew_radio_jobs: Dictionary={}
 var crew_order_button: Button
 var crew_escort_button: Button
 var crew_recall_button: Button
@@ -2249,7 +2252,7 @@ func build_hud() -> void:
 	crew_recall_button=button_at("Отозвать экипаж",Rect2(0,0,200,48),func(): end_escort_duty(false))
 	terminal_style(crew_escort_button,"primary")
 	terminal_style(traffic_stop,"primary")
-	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
+	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),radio_request)
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
 	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
 	terminal_style(custody_action_button,"primary")
@@ -4452,6 +4455,75 @@ func build_incident_scene() -> void:
 	incident_scene.add_child(incident_label)
 	incident_scene.visible=false
 
+func radio_request() -> void:
+	if radio_pending.is_empty():
+		if not dispatch_available():
+			notice="Рация: ожидайте свободного вызова."
+			update_hud()
+			return
+		offer_dispatch()
+		return
+	if dispatch_available():
+		var kind:int=radio_pending[0]
+		if offer_dispatch(kind):
+			radio_pending.pop_front()
+	elif career.rank_index>=7:
+		assign_radio_call()
+	else:
+		notice="Вызов в очереди. Завершите личное задание."
+	update_hud()
+
+func assign_radio_call() -> void:
+	if career.rank_index<7 or radio_pending.is_empty() or not career.can_accept():
+		return
+	for id in ambient_patrol_ids:
+		var car: Dictionary=cars[id]
+		if id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
+			continue
+		for target in range(cars.size()):
+			if not incident_candidate(target):
+				continue
+			var victim: Dictionary=cars[target]
+			var goal:int=int(victim["edge"])
+			if goal==int(car["edge"]):
+				continue
+			crew_radio_jobs[id]={"target":target,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":radio_pending.pop_front()}
+			victim["state"]="incident"
+			victim["speed"]=0.0
+			car["patrol_goals"]=[goal]
+			car["patrol_goal_index"]=0
+			car["next_edge"]=-1
+			notice="Рация: экипаж направлен к происшествию."
+			return
+	notice="Рация: нет свободного экипажа или подходящего места."
+
+func update_radio_jobs() -> void:
+	for id in crew_radio_jobs.keys():
+		var job: Dictionary=crew_radio_jobs[id]
+		var car: Dictionary=cars[id]
+		var victim: Dictionary=cars[int(job["target"])]
+		var arrived:bool=(car["node"] as Node3D).position.distance_to((victim["node"] as Node3D).position)<18.0
+		var failed:bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
+		if arrived and not failed:
+			if not job.has("arrival"):
+				job["arrival"]=clock
+			if clock-float(job["arrival"])<5.0:
+				continue
+		elif not failed:
+			job.erase("arrival")
+			continue
+		victim["state"]="drive"
+		victim["speed"]=0.0
+		victim["recheck_after"]=clock+20.0
+		car["patrol_goals"]=job["goals"]
+		car["patrol_goal_index"]=0
+		if not car["turning"] and int(car.get("change_to",-1))<0:
+			car["next_edge"]=-1
+		crew_radio_jobs.erase(id)
+		if failed and radio_pending.size()<3 and career.can_accept():
+			radio_pending.append(int(job["kind"]))
+		notice="Рация: экипаж вернулся к патрулю." if failed else "Рация: экипаж оказал помощь на месте."
+	
 func dispatch_available() -> bool:
 	return not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
 
@@ -4677,6 +4749,11 @@ func finish_dispatch(outcome: String) -> void:
 	update_hud()
 
 func update_dispatch(dt: float) -> void:
+	update_radio_jobs()
+	if not test_mode and not preview_mode and career.can_accept() and clock>=radio_next_at:
+		radio_next_at=clock+25.0
+		if not dispatch_available() and radio_pending.size()<3:
+			radio_pending.append(2)
 	if dispatch.active():
 		incident_hazard.visible=fmod(clock,0.9)<0.45
 		var role:=dispatch.service_role()
@@ -4695,7 +4772,8 @@ func update_dispatch(dt: float) -> void:
 		offer_dispatch()
 
 func update_dispatch_hud() -> void:
-	dispatch_request_button.visible=dispatch_available()
+	dispatch_request_button.visible=career.can_accept() and not tablet_open and not history_open
+	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if not radio_pending.is_empty() else "Вызовы"
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
 	var screen:=overlay.size
@@ -4975,7 +5053,7 @@ func no_open_cases() -> bool:
 	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active() and not custody.active() and roads.manual_node<0
 
 func settle_career_if_ready() -> bool:
-	var row:=career.settle(no_open_cases())
+	var row:=career.settle(no_open_cases() and crew_radio_jobs.is_empty())
 	if row.is_empty():
 		return false
 	selected=-1
@@ -8042,7 +8120,7 @@ func begin_escort_duty() -> void:
 		return
 	for id in ambient_patrol_ids:
 		var car: Dictionary=cars[id]
-		if car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0 or transfers.jobs.has(int(car["id"])):
+		if crew_radio_jobs.has(id) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0 or transfers.jobs.has(int(car["id"])):
 			continue
 		if (car["node"] as Node3D).position.distance_to(STATION_POINT)<65.0:
 			continue
@@ -8115,7 +8193,7 @@ func assign_patrol_district() -> void:
 		return
 	for id in ambient_patrol_ids:
 		var car: Dictionary=cars[id]
-		if id==escort_unit_id or car["state"]!="drive" or transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
+		if id==escort_unit_id or crew_radio_jobs.has(id) or car["state"]!="drive" or transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
 		var goals: Array=[]
 		for edge_id in roads.outgoing[node]:
