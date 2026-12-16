@@ -14,3 +14,6 @@ Source candidate: local Godot 4.8 headless import, targeted regression, previous
 
 ## Next checkpoint
 Complete the Android Test CI gate, verify both exact downloadable artifacts and test v0.20.0 → v0.21.0 in-place on the owner's phone. Check 15+ minutes of driving with rain, lights, rear view, multitouch, siren, station transport and background/resume. Record FPS/hitches and any reproducible freezes. Do not expand the city or add NPCs until stability acceptance; then proceed to 0.22.0 expanded districts.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 49812502385 from 953fece1511653b41ffa8bf4e09b871d20921a1f. Artifacts: builds/v0.21.0. Physical Android acceptance remains open.
