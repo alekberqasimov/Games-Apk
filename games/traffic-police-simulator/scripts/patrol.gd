@@ -134,6 +134,10 @@ var traffic_button: Button
 var traffic_ns: Button
 var traffic_ew: Button
 var traffic_stop: Button
+var radio_panel: PanelContainer
+var radio_info: Label
+var radio_units: OptionButton
+var radio_selected_unit: int=-1
 var radio_pending: Array[int]=[]
 var radio_next_at:=0.0
 var crew_radio_jobs: Dictionary={}
@@ -2263,7 +2267,8 @@ func build_hud() -> void:
 	crew_recall_button=button_at("Отозвать экипаж",Rect2(0,0,200,48),func(): end_escort_duty(false))
 	terminal_style(crew_escort_button,"primary")
 	terminal_style(traffic_stop,"primary")
-	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),radio_request)
+	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),toggle_radio_panel)
+	build_radio_panel()
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
 	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
 	terminal_style(custody_action_button,"primary")
@@ -4466,6 +4471,70 @@ func build_incident_scene() -> void:
 	incident_scene.add_child(incident_label)
 	incident_scene.visible=false
 
+func build_radio_panel() -> void:
+	radio_panel=PanelContainer.new()
+	overlay.add_child(radio_panel)
+	radio_panel.z_index=50
+	var stack:=VBoxContainer.new()
+	stack.add_theme_constant_override("separation",6)
+	radio_panel.add_child(stack)
+	radio_info=Label.new()
+	stack.add_child(radio_info)
+	radio_units=OptionButton.new()
+	stack.add_child(radio_units)
+	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
+	radio_menu_button(stack,"Принять / запросить вызов",func(): radio_panel.hide(); radio_request())
+	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
+	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
+	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
+	radio_menu_button(stack,"Отозвать экипаж",recall_radio_unit)
+	radio_menu_button(stack,"Закрыть",toggle_radio_panel)
+	radio_panel.hide()
+
+func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -> void:
+	var b:=Button.new()
+	b.text=title
+	b.custom_minimum_size=Vector2(0,40)
+	b.pressed.connect(action)
+	parent.add_child(b)
+
+func toggle_radio_panel() -> void:
+	if radio_panel.visible:
+		radio_panel.hide()
+		return
+	if driving and absf(patrol_car.speed)>0.45:
+		notice="Остановитесь для управления экипажами."
+		update_hud()
+		return
+	clear_touches()
+	radio_panel.show()
+	refresh_radio_panel()
+
+func refresh_radio_panel() -> void:
+	radio_info.text="РАЦИЯ | Вызовы: %d | Назначены: %d"%[radio_pending.size(),crew_radio_jobs.size()]
+	radio_units.clear()
+	for id in ambient_patrol_ids:
+		var state: String="На вызове" if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
+		radio_units.add_item("ДПС-%02d · %s"%[radio_units.item_count+1,state],id)
+		if id==radio_selected_unit:
+			radio_units.select(radio_units.item_count-1)
+	if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
+		radio_units.select(0)
+		radio_selected_unit=radio_units.get_item_id(0)
+	radio_panel.size=Vector2(minf(440.0,overlay.size.x-32.0),0)
+	radio_panel.position=(overlay.size-radio_panel.size)*0.5
+
+func recall_radio_unit() -> void:
+	if career.rank_index<7:
+		return
+	if radio_selected_unit==escort_unit_id and escort_unit_id>=0:
+		end_escort_duty(false)
+	elif crew_radio_jobs.has(radio_selected_unit):
+		var job: Dictionary=crew_radio_jobs[radio_selected_unit]
+		job["started"]=clock-181.0
+		update_radio_jobs()
+	refresh_radio_panel()
+
 func radio_request() -> void:
 	if radio_pending.is_empty():
 		if not dispatch_available():
@@ -4486,8 +4555,11 @@ func radio_request() -> void:
 
 func assign_radio_call() -> void:
 	if career.rank_index<7 or radio_pending.is_empty() or not career.can_accept():
+		notice="Требуется звание лейтенанта и ожидающий вызов."
 		return
 	for id in ambient_patrol_ids:
+		if radio_selected_unit>=0 and id!=radio_selected_unit:
+			continue
 		var car: Dictionary=cars[id]
 		if id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
@@ -8229,11 +8301,11 @@ func refresh_traffic_control_hud() -> void:
 	traffic_ns.visible=field and controlling
 	traffic_ew.visible=field and controlling
 	traffic_stop.visible=field and controlling
-	crew_order_button.visible=not indoors and not tablet_open and not history_open and career.can_accept() and career.rank_index>=7
+	crew_order_button.visible=false
 	crew_order_button.disabled=clock-crew_order_at<30.0
-	crew_escort_button.visible=field and not controlling and career.can_accept() and no_open_cases() and career.rank_index>=9 and escort_unit_id<0
+	crew_escort_button.visible=false
 	crew_escort_button.disabled=officer.position.distance_to(STATION_POINT)<70.0
-	crew_recall_button.visible=not tablet_open and not history_open and escort_unit_id>=0
+	crew_recall_button.visible=false
 	if not controlling:
 		if escort_unit_id>=0 and not driving:
 			status.text="СОПРОВОЖДЕНИЕ · %d сек."%maxi(0,ceili(240.0-clock+escort_started))
