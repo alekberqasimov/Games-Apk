@@ -190,7 +190,7 @@ var population: PedestrianPopulation=PedestrianPopulation.new()
 var red_events := 0
 var yield_events := 0
 var lane_change_events := 0
-const AMBIENT_PATROL_COUNT := 2
+const AMBIENT_PATROL_COUNT := 8
 var ambient_patrol_ids: Array[int]=[]
 var incident_detours := 0
 var lane_change_checks := 0
@@ -690,7 +690,7 @@ func build_traffic() -> void:
 			break
 		var eid: int=edge["id"]
 		# Retain the original 24 cars and spread 24 more across the outer lanes.
-		if eid>=24 and posmod(eid-24,3)!=0:
+		if eid>=24 and posmod(eid-24,2)!=0:
 			continue
 		var id:=cars.size()
 		var color: Color=COLORS[id%COLORS.size()]
@@ -716,7 +716,7 @@ func is_ambient_patrol(c: Dictionary) -> bool:
 	return String(c.get("service_role",""))=="ambient_patrol"
 
 func configure_city_traffic() -> void:
-	# Replace two existing slots, preserving the 48-vehicle population and stable IDs.
+	# Convert reserved traffic slots to patrol units while retaining stable IDs.
 	if not ambient_patrol_ids.is_empty():
 		return
 	for i in range(mini(cars.size(),RoadNetwork.CIVILIAN_COUNT)):
@@ -7196,9 +7196,9 @@ func ambient_patrol_smoke() -> int:
 			try_replace_impounded(c)
 		assert(c["state"]=="drive" and (c["node"] as Node3D).visible)
 	configure_city_traffic()
-	assert(cars.size()==count and ambient_patrol_ids.size()==2)
+	assert(cars.size()==count and ambient_patrol_ids.size()==AMBIENT_PATROL_COUNT)
 	configure_city_traffic()
-	assert(ambient_patrol_ids.size()==2)
+	assert(ambient_patrol_ids.size()==AMBIENT_PATROL_COUNT)
 	assert(driver_acceleration({"driver_style":0})<driver_acceleration({"driver_style":2}))
 	assert(driver_following_gap({"speed":10.0,"driver_style":0})>driver_following_gap({"speed":10.0,"driver_style":2}))
 	for index in ambient_patrol_ids:
@@ -7218,7 +7218,7 @@ func ambient_patrol_smoke() -> int:
 	assert(roads.choices(current).has(ambient_next_edge(unit)))
 	assert(int(unit["patrol_visits"])==visits+1)
 	update_hud()
-	assert(overlay.ambient_patrol_positions.size()==2)
+	assert(overlay.ambient_patrol_positions.size()==AMBIENT_PATROL_COUNT)
 	# Test legal rerouting against a real incident occupying a possible exit.
 	var entry:=0
 	var options:=roads.choices(entry)
@@ -7331,7 +7331,7 @@ func living_city_closure_smoke() -> int:
 			if is_ambient_patrol(car):
 				assert(not car["red_light"])
 			checks+=3
-	assert(ambient_patrol_ids.size()==2 and route_transitions>previous_hops)
+	assert(ambient_patrol_ids.size()==AMBIENT_PATROL_COUNT and route_transitions>previous_hops)
 	print("LIVING_CITY_STABILITY_SMOKE_OK ticks=800 vehicles=",count," transitions=",route_transitions-previous_hops)
 	return checks+10
 
@@ -7724,8 +7724,8 @@ func build_outer_districts() -> void:
 			add_child(sign_node)
 
 func expanded_city_smoke() -> int:
-	assert(roads.nodes.size()==35 and roads.edges.size()==140 and cars.size()==48)
-	assert(population.people.size()==34)
+	assert(roads.nodes.size()==35 and roads.edges.size()==140 and cars.size()==RoadNetwork.CIVILIAN_COUNT)
+	assert(population.people.size()==70)
 	assert(RoadNetwork.district(Vector3.ZERO)=="Центр")
 	assert(RoadNetwork.district(Vector3(-240,0,0))=="Западный округ")
 	assert(RoadNetwork.district(Vector3(240,0,0))=="Восточный округ")
