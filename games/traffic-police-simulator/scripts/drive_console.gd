@@ -35,6 +35,7 @@ var mirror: SubViewport
 var rear: Camera3D
 var mirror_delay:=0.0
 var mirror_live:=false
+var paint_acc:=0.0
 var styles: Dictionary={}
 var panel_rect:=Rect2()
 var wheel_radius:=102.0
@@ -144,7 +145,7 @@ func activate(id: String) -> void:
 	g.update_hud()
 
 func update_mirror(dt: float) -> void:
-	if not g.driving or not g.first_person or g.tablet_open or g.history_open:
+	if not g.driving or not g.first_person or g.tablet_open or g.history_open or g.application_suspended:
 		mirror_live=false
 		mirror_delay=0.0
 		mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -153,7 +154,11 @@ func update_mirror(dt: float) -> void:
 	mirror_delay-=dt
 	if mirror_delay>0.0:
 		return
-	mirror_delay=1.0/float([8,12,16][g.quality])
+	var render_quality: int=g.effective_quality()
+	mirror_delay=1.0/float([6,10,14][render_quality])
+	var mirror_size: Vector2i=[Vector2i(224,62),Vector2i(288,79),Vector2i(320,88)][render_quality]
+	if mirror.size!=mirror_size:
+		mirror.size=mirror_size
 	rear.global_transform=car.global_transform*Transform3D(Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,-0.09),Vector3(0,1.63,1.94))
 	if DisplayServer.get_name()!="headless":
 		mirror.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -171,7 +176,11 @@ func tick(dt: float,throttle: float,braking: bool) -> void:
 	brake_depth=move_toward(brake_depth,1.0 if braking and (g.held.get("brake",false) or Input.is_physical_key_pressed(KEY_SPACE)) else 0.0,dt*11.0)
 	car.update_instruments(dt,rpm,g.overlay.rain_strength>0.0,g.climate.daylight()<0.45)
 	update_mirror(dt)
-	queue_redraw()
+	paint_acc+=dt
+	var interval:=1.0/float([30,30,60][g.effective_quality()])
+	if paint_acc>=interval:
+		paint_acc=fmod(paint_acc,interval)
+		queue_redraw()
 
 func sync() -> void:
 	if not g.driving:
@@ -202,7 +211,7 @@ func sync() -> void:
 	for c in hidden_info:
 		c.visible=false
 	for b in own:
-		b.visible=true
+		b.visible=settings if OPTIONS.has(String(b.name).trim_prefix("Driving_")) else true
 	for id in OPTIONS:
 		keys[id].visible=settings
 	g.auto_button.visible=true
@@ -213,9 +222,10 @@ func sync() -> void:
 	for b in keys.values()+context:
 		if not b.has_meta("original_px"):
 			b.set_meta("original_px",b.get_theme_font_size("font_size"))
-		b.clip_text=true
-		b.add_theme_font_size_override("font_size",10)
-		b.modulate=Color(1,1,1,0)
+		if not b.clip_text or b.modulate.a!=0.0:
+			b.clip_text=true
+			b.add_theme_font_size_override("font_size",10)
+			b.modulate=Color(1,1,1,0)
 	layout(g.overlay.size)
 	update_mirror(0.0)
 	queue_redraw()

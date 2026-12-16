@@ -73,10 +73,11 @@ func build(root: Node3D,roads,art) -> void:
 func junction_blocked(node_id: int) -> bool:
 	return active_nodes.has(node_id)
 
-func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
+func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D,vehicle_index=null) -> bool:
 	if pos.distance_squared_to(patrol.position)<10.0 and Vehicle.footprint_hits_point(patrol.position,patrol.rotation.y,pos):
 		return false
-	for c in cars:
+	var candidates: Array=cars if vehicle_index==null else vehicle_index.near(pos,cars)
+	for c in candidates:
 		if c["state"]=="impounded":
 			continue
 		var n:=c["node"] as Node3D
@@ -156,7 +157,7 @@ func priority_near_crossing(center: Vector3,units: Array[Node3D]) -> bool:
 			return true
 	return false
 
-func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,priority_units: Array[Node3D]=[],weather_factor: float=1.0) -> void:
+func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,priority_units: Array[Node3D]=[],weather_factor: float=1.0,vehicle_index=null) -> void:
 	for person in people:
 		var junction: int=person["junction"]
 		var body:=person["body"] as Node3D
@@ -189,7 +190,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 			started+=1
 		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*walking_speed(person,weather_factor))
 		var candidate:=a.lerp(b,progress/a.distance_to(b))
-		if not point_clear(candidate,cars,patrol):
+		if not point_clear(candidate,cars,patrol,vehicle_index):
 			for limb in person["legs"]:
 				(limb as Node3D).rotation.x=0.0
 			for limb in person["arms"]:

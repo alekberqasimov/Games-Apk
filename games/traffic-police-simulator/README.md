@@ -1,5 +1,5 @@
-# Traffic Police Simulator 0.20.0
-See STATUS.md for Android Test and device acceptance.
+# Traffic Police Simulator 0.21.0 candidate
+This Android stability update preserves the v0.20.0 driving console, all steering modes, traffic, pursuits, careers and custody. Android Test code 39, same package and test signing fixture. Settings show «Авто» before the effective graphics profile when sustained load reduces visual quality; selecting another graphics profile resets that session limit. Traffic and score never change with the fallback. See [stability QA](docs/STABILITY_021_QA.md) and STATUS.md for build and physical device acceptance.
 
 ## Earlier builds
 # Traffic Police Simulator — Godot 4.4.1
@@ -36,7 +36,7 @@ Manual “На полосу” action at near-zero speed searches the nearby dir
 
 
 ### Android installation and updates
-Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download verified APK directly from builds/vX.Y.Z; no ZIP publication. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
+Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download the verified APK and ZIP from the intended versioned build directory when both are published. Older versions may only have an APK. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
 
 
 ## v0.14.0 candidate — Police operations

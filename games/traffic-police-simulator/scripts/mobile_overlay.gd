@@ -29,6 +29,8 @@ var rain_strength := 0.0
 var rain_speed := 0.0
 var rain_phase := 0.0
 var rain_count := 48
+var rain_redraw_rate:=30.0
+var rain_redraw_acc:=0.0
 
 func map_point(world: Vector2) -> Vector2:
 	return map_rect.get_center()+world/380.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
@@ -36,7 +38,12 @@ func map_point(world: Vector2) -> Vector2:
 func _process(dt: float) -> void:
 	if rain_strength>0.0 and not indoors:
 		rain_phase=fposmod(rain_phase+dt*680.0,20000.0)
-		queue_redraw()
+		rain_redraw_acc+=dt
+		if rain_redraw_acc>=1.0/rain_redraw_rate:
+			rain_redraw_acc=fmod(rain_redraw_acc,1.0/rain_redraw_rate)
+			queue_redraw()
+	else:
+		rain_redraw_acc=0.0
 
 func _draw() -> void:
 	if rain_strength>0.0 and not indoors:

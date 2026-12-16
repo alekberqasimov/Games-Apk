@@ -1,3 +1,6 @@
+## 0.21.0 candidate · Android stability
+Code 39. Reuse the traffic grid for exact pedestrian footprint queries. In Android, lower effective visual quality only after sustained overload; retain preferred quality in the profile. Reduce redundant visual work in lower profiles, rear view, rain, hidden tablet and daytime lights. Pause/resume releases touches and prevents background simulation; existing manual, assisted driving, and custody behavior retain the same physics. Android workflow version metadata and artifact gates now match 0.21.0. Device acceptance remains open.
+
 ## 0.20.0
 Animated pedals, drive console, transmission, signals, rear view, adjustable controls and safe-area layout. Added touch regression suite. Android Test code 38.
 

@@ -22,5 +22,10 @@
 - Expanded map, personal economy, command and richer citizen events follow after stability acceptance.
 - 0.19.0 coordinated crossings, autopilot wait messages, rendering and traffic optimization. Local signed Android Test build verified.
 - 0.19.1 candidate for device feedback and frame pacing. Check long shifts and route delays in rain before expanding the city.
+- 0.20.0 driving console, signed local test delivery; physical device acceptance remained open.
+- 0.21.0 Android stability candidate: frame budget, render work, application lifecycle, prior-save compatibility and full-traffic regression. Physical device acceptance required before expansion.
+- 0.22.0 expanded city and districts, after the 0.21.0 gate.
+- 0.23.0 additional dispatch and citizen scenarios.
+- 0.24.0 police crew command.
+- 0.25.0 expanded fictional personal economy.
 - 1.0.0 validated release.
-- 0.20.0 driving console. Next step is Android device acceptance.

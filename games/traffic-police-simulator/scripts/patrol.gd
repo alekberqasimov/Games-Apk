@@ -12,6 +12,11 @@ var signals: Array[MeshInstance3D] = []
 var materials: Dictionary = {}
 var officer: Node3D
 var camera: Camera3D
+const FrameBudget = preload("res://scripts/frame_budget.gd")
+var frame_budget:=FrameBudget.new()
+var frame_stamp_usec:=0
+var application_suspended:=false
+var profile_saved_on_background:=false
 const DriveConsole = preload("res://scripts/drive_console.gd")
 var dash: DriveConsole
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
@@ -179,6 +184,7 @@ var last_street_flag := -1
 var sky_updates := 0
 var traffic_ticks := 0
 var modal_refresh_acc := 0.0
+var tablet_hidden_clean:=false
 var perf_samples := 0
 var perf_worst_usec := 0
 var perf_slow_ticks := 0
@@ -543,10 +549,12 @@ func build_street_lighting() -> void:
 
 func update_street_lighting(enabled: bool) -> void:
 	lamp_surface.emission_energy_multiplier=2.3 if enabled else 0.0
-	var nearest:=street_light_sites.duplicate()
-	var focus:=officer.position
-	nearest.sort_custom(func(a: Vector3,b: Vector3)->bool: return a.distance_squared_to(focus)<b.distance_squared_to(focus))
-	var count:=mini([4,6,8][quality],nearest.size()) if enabled and not indoors else 0
+	var count:=mini([4,6,8][effective_quality()],street_light_sites.size()) if enabled and not indoors else 0
+	var nearest: Array[Vector3]=[]
+	if count>0:
+		nearest.assign(street_light_sites)
+		var focus:=officer.position
+		nearest.sort_custom(func(a: Vector3,b: Vector3)->bool: return a.distance_squared_to(focus)<b.distance_squared_to(focus))
 	for i in range(street_lights.size()):
 		var light:=street_lights[i]
 		if i<count:
@@ -1011,7 +1019,9 @@ func advance_traffic(dt: float) -> void:
 		priority_units.append(emergency)
 	var traffic_factor:=climate.traffic_factor()
 	var flow_factor:=climate.flow_factor()
-	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(traffic_factor,0.85,1.0))
+	traffic_index.begin(cars)
+	# Cars do not move during the pedestrian pass; reuse the exact vehicle grid.
+	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(traffic_factor,0.85,1.0),traffic_index)
 	population.begin_vehicle_pass()
 	# Finish reserved crossings first, then process each lane front-to-back.
 	var ordered: Array[Dictionary]=[]
@@ -1022,7 +1032,6 @@ func advance_traffic(dt: float) -> void:
 		if a["edge"]==b["edge"]:
 			return float(a["s"])>float(b["s"])
 		return int(a["edge"])<int(b["edge"]))
-	traffic_index.begin(cars)
 	for car in ordered:
 		if car["state"]=="impounded":
 			try_replace_impounded(car)
@@ -1057,21 +1066,27 @@ func advance_traffic(dt: float) -> void:
 	if elapsed_usec>16667:
 		perf_slow_ticks+=1
 
+func effective_quality() -> int:
+	return mini(clampi(quality,0,2),frame_budget.limit)
+
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
-	sun_light.shadow_enabled=quality>0
-	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][quality]
-	camera.far=[100.0,140.0,180.0][quality]
-	Engine.max_fps=[30,45,60][quality]
+	var render_quality:=effective_quality()
+	sun_light.shadow_enabled=render_quality>0
+	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][render_quality]
+	camera.far=[100.0,140.0,180.0][render_quality]
+	Engine.max_fps=[30,45,60][render_quality]
 	# Scale only 3D rendering on actual Android; keep HUD at native resolution.
 	if OS.get_name()=="Android":
-		get_viewport().scaling_3d_scale=[0.75,0.85,1.0][quality]
+		get_viewport().scaling_3d_scale=[0.75,0.85,1.0][render_quality]
 	for c in cars:
 		if not c.has("service_role"):
-			art.set_civilian_range(c["node"],[28.0,40.0,55.0][quality])
+			art.set_civilian_range(c["node"],[28.0,40.0,55.0][render_quality])
 
 func cycle_quality() -> void:
 	quality=(quality+1)%3
+	frame_budget.reset()
+	frame_stamp_usec=0
 	apply_quality()
 	apply_climate()
 	if not test_mode:
@@ -1110,10 +1125,36 @@ func clear_touches() -> void:
 		overlay.queue_redraw()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		if what==NOTIFICATION_APPLICATION_PAUSED:
+			application_suspended=true
 		clear_touches()
-		if is_instance_valid(ui) and not test_mode and not preview_mode:
+		frame_stamp_usec=0
+		frame_budget.reset_window()
+		if is_instance_valid(dash):
+			dash.update_mirror(0.0)
+		if is_instance_valid(ui) and not test_mode and not preview_mode and not profile_saved_on_background:
 			save_profile()
+			profile_saved_on_background=true
+	elif what==NOTIFICATION_APPLICATION_FOCUS_IN or what==NOTIFICATION_APPLICATION_RESUMED:
+		if what==NOTIFICATION_APPLICATION_RESUMED:
+			application_suspended=false
+		profile_saved_on_background=false
+		frame_stamp_usec=0
+		frame_budget.reset_window()
+		clear_touches()
+		if is_instance_valid(overlay):
+			layout_hud()
+
+func _process(_dt: float) -> void:
+	if OS.get_name()!="Android" or test_mode or preview_mode or application_suspended or not is_instance_valid(dash):
+		return
+	var now:=Time.get_ticks_usec()
+	if frame_stamp_usec>0 and frame_budget.observe(float(now-frame_stamp_usec)/1000000.0,quality):
+		apply_quality()
+		apply_climate()
+		update_hud()
+	frame_stamp_usec=now
 
 func hit_button(pos: Vector2) -> Button:
 	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
@@ -1287,7 +1328,7 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 		arms[i].rotation.x=lerpf(arms[i].rotation.x,-signed_swing*0.8,clampf(dt*14.0,0.0,1.0))
 
 func _physics_process(dt: float) -> void:
-	if test_mode or preview_mode:
+	if test_mode or preview_mode or application_suspended:
 		return
 	update_career(dt)
 	update_climate(dt)
@@ -1487,7 +1528,7 @@ func update_realism(dt: float) -> void:
 			if distance<35.0:
 				ambient_audio_density+=(1.0-distance/35.0)*clampf(float(c["speed"])/7.0,0.0,1.0)
 	patrol_car.update_motion_audio(driving,not indoors and not test_mode and not preview_mode,climate.wetness,ambient_audio_density)
-	patrol_car.beacon_enabled=quality>0 and not indoors and (climate.daylight()<0.6 or climate.condition()!=WorldClimate.CLEAR)
+	patrol_car.beacon_enabled=effective_quality()>0 and not indoors and (climate.daylight()<0.6 or climate.condition()!=WorldClimate.CLEAR)
 	overlay.rain_speed=clampf(absf(patrol_car.speed)/maxf(1.0,patrol_car.max_forward),0.0,1.0) if driving else 0.0
 
 func update_vehicle_camera(dt: float) -> void:
@@ -2137,8 +2178,10 @@ func build_hud() -> void:
 	build_tablet()
 
 func place_control(c: Control, r: Rect2) -> void:
-	c.position=r.position
-	c.size=r.size
+	if c.position!=r.position:
+		c.position=r.position
+	if c.size!=r.size:
+		c.size=r.size
 
 func layout_hud() -> void:
 	if not is_instance_valid(overlay):
@@ -2300,7 +2343,7 @@ func update_hud() -> void:
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
 	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
 	sensitivity_button.text="Камера x%.1f"%sensitivity
-	quality_button.text=["Low · 30","Med · 45","High · 60"][quality]
+	quality_button.text=("Авто · " if effective_quality()<quality else "")+["Low · 30","Med · 45","High · 60"][effective_quality()]
 	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
 	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
 	overlay.player_yaw=yaw
@@ -3860,6 +3903,9 @@ func refresh_tablet() -> void:
 	if not is_instance_valid(tablet_panel):
 		return
 	var active:=tablet_open or history_open
+	if not active and tablet_hidden_clean:
+		return
+	tablet_hidden_clean=not active
 	tablet_panel.visible=active
 	tablet_accent.visible=active
 	tablet_side_panel.visible=tablet_open
@@ -7222,7 +7268,7 @@ func apply_climate() -> void:
 	if sky_sun_step!=sun_step:
 		sky_sun_step=sun_step
 		sun_light.rotation_degrees=Vector3(-maxf(15.0,50.0*day),-34.0+(float(sun_step)*0.25-8.0)*7.0,0.0)
-	sun_light.shadow_enabled=quality>0 and day>0.25
+	sun_light.shadow_enabled=effective_quality()>0 and day>0.25
 	world_env.fog_enabled=not indoors and condition!=WorldClimate.CLEAR
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
 	world_env.fog_density=0.038 if condition==WorldClimate.FOG else (0.009 if condition==WorldClimate.RAIN else 0.0)
@@ -7238,14 +7284,15 @@ func apply_climate() -> void:
 		patrol_car.head_beam.light_energy=3.8 if patrol_car.high_beam else (1.75 if condition==WorldClimate.FOG else 2.0)
 	if is_instance_valid(patrol_car.chassis):
 		set_model_lamps(patrol_car.chassis,climate.headlights() or patrol_car.high_beam)
-	patrol_car.beacon_enabled=quality>0 and not indoors and (day<0.6 or condition!=WorldClimate.CLEAR)
+	patrol_car.beacon_enabled=effective_quality()>0 and not indoors and (day<0.6 or condition!=WorldClimate.CLEAR)
 	for c in cars:
 		if c["state"]!="impounded":
 			var body:=c["node"] as Node3D
 			var shell:=body.get_meta("chassis",body) as Node3D
 			set_model_lamps(shell,lamps_needed and bool(c.get("lights",true)))
 	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
-	overlay.rain_count=[20,32,48][quality]
+	overlay.rain_count=[20,32,48][effective_quality()]
+	overlay.rain_redraw_rate=[24.0,30.0,45.0][effective_quality()]
 	overlay.queue_redraw()
 
 func cycle_weather() -> void:
