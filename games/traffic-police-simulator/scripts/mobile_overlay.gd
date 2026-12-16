@@ -33,7 +33,7 @@ var rain_redraw_rate:=30.0
 var rain_redraw_acc:=0.0
 
 func map_point(world: Vector2) -> Vector2:
-	return map_rect.get_center()+world/380.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
+	return map_rect.get_center()+world/Vector2(RoadNetwork.MAP_BOUND*2.0+20.0,RoadNetwork.Z_BOUND*2.0+20.0)*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
 
 func _process(dt: float) -> void:
 	if rain_strength>0.0 and not indoors:
@@ -78,8 +78,9 @@ func _draw() -> void:
 		var a:=map_point(Vector2(axis,-168.0))
 		var b:=map_point(Vector2(axis,168.0))
 		draw_line(a,b,Color("#86969c"),3.8,true)
-		a=map_point(Vector2(-168.0,axis))
-		b=map_point(Vector2(168.0,axis))
+	for axis in RoadNetwork.Z_AXES:
+		var a:=map_point(Vector2(-252.0,axis))
+		var b:=map_point(Vector2(252.0,axis))
 		draw_line(a,b,Color("#b0c7ce") if RoadNetwork.wide_axis(float(axis)) else Color("#86969c"),5.5 if RoadNetwork.wide_axis(float(axis)) else 3.8,true)
 	if route_points.size()>1:
 		for i in range(1,route_points.size()):

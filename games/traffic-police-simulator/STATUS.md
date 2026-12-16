@@ -1,22 +1,14 @@
-# Traffic Police Simulator 0.22.0 | Android driving stability candidate — batch 22-A
+# Traffic Police Simulator v0.22.0-B | Wider-city TEST candidate
 
-Base: traffic-police-v0.21.0 / 066c6adab1ab4ba65ef11e4cc24efbc4c8306fc1 (verified Android Test code 39).
-Candidate: Android Test code 40, unchanged package az.demo.trafficpolice.test and test signing fixture. Godot 4.4.1. No production release.
+Base: v0.22.0 22-A (Test code 40). Candidate: Android Test code 41, v0.22.0-b, same Test package/signing. No production release.
 
-## Owner feedback and priority
-2026-12-16: owner confirmed freezes or stutters specifically while driving v0.21.0. Cause has not been reproduced on physical hardware. Expansion was approved in principle but deferred under the stability gate; 22-A focuses on manual and assisted driving, does not change map geometry, collision rules, simulation or save format except for an optional graphics setting.
+## Implementation
+- Expand road graph from 5x5 (25) to 7x5 (35) junctions, and 96 to 140 directed lanes, while preserving the original 25 node IDs and first 96 lane IDs. Exactly 16 old parallel-lane IDs remain paired.
+- Expand west/east to x=-252/+252, keep north/south at z=-168/+168, and update collision/road footprint, scene ground, asphalt, sidewalks, markings, minimap and static district tiles.
+- Add West/East outer districts and procedural low-detail blocks. Keep 48 vehicles, 34 pedestrians, and existing scene spawn points, controls, career, profile schema and save package.
+- Keep the pedestrian population on existing 25 crossing nodes to avoid increasing actor count, while new junctions get static markings and traffic lights.
+- 180 street-light fixtures vs 120, with the same pool of only eight actual lights and bounded nearest-light updates.
+- All existing smoke tests, route equivalence checks (140*141=19740 pairs), native Android build, test signing, ZIP integrity and published Test APK remain mandatory. Physical 15-minute driving acceptance not yet verified.
 
-## Batch 22-A
-- Android starts at session-only Low / 30 FPS (preferred graphics preserved; selecting quality manually releases the cap). Lower requested 3D scale on Low: 0.65 rather than 0.75. Renderer/device support and physical benefit require acceptance.
-- Driving settings include a rear-view switch. Android defaults to off for existing and new profiles without a saved choice; users can re-enable it. When enabled, reduce mirror render size, distance and refresh frequency. Off, paused and non-cockpit states do not submit mirror frames.
-- Cache immutable lane adjacency and use a parent-based FIFO route search with the same path and tie ordering. Keep 25 intersections, 96 directed lanes, 48 cars and 34 pedestrians.
-- No change to control modes, pedals, siren, collision checks, traffic behavior, career/profile and custody functions.
-- Add exhaustive route equivalence plus rear-view settings, native driving and full-population 120-second headless soak. The existing QA remains mandatory.
-
-## Next checkpoint
-1. Run native import, all previous smoke/route/transport/profile tests, new driving stability smoke, and Android signing/export/integrity/publication gates. See docs/DRIVING_STABILITY_022_QA.md. Device acceptance is independent of headless CI.
-2. Owner: install Test APK over 0.21.0; keep existing progress. Test 15+ minutes driving on default Low, mirror off, then mirror on, optionally Medium/High; switch views, use siren and autopilot, report whether freezes recur and circumstances.
-3. Only after device stability acceptance proceed to 22-B: 7×5 grid (35 junctions, 140 directed lanes), two outer districts, consistent minimap and lights, bounded static sectors. Keep NPC caps at 48/34, compare performance and run full regression again. Do not release expanded city until proven safe on device.
-
-## Android CI build
-Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 49816719328 from 47a890133535b0873942e4ac30ddff76fae72cfb. Artifacts: builds/v0.22.0. Physical Android acceptance remains open.
+## Release gate
+This branch is test-only. Do not merge to the stable branch or label production-ready until CI passes and owner confirms real Android driving stability.

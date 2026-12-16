@@ -410,20 +410,28 @@ func build_world() -> void:
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 	sun_light=sun
-	art.cube(self,Vector3(0,-0.21,0),Vector3(376,0.4,376),art.grass_mat)
+	art.cube(self,Vector3(0,-0.21,0),Vector3(RoadNetwork.MAP_BOUND*2.0+16.0,0.4,RoadNetwork.Z_BOUND*2.0+16.0),art.grass_mat)
 	# Shared axes with physical bounds, graph and minimap.
 	for axis in RoadNetwork.AXES:
 		var wide:=RoadNetwork.wide_axis(float(axis))
+		var z_axis_active:=absf(float(axis))<=RoadNetwork.Z_BOUND
 		var half_width:=10.0 if wide else 7.0
-		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,360),art.road_mat)
-		art.cube(self,Vector3(0,0.02,axis),Vector3(360,0.06,half_width*2.0),art.road_mat)
+		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,RoadNetwork.Z_BOUND*2.0),art.road_mat)
+		if z_axis_active:
+			art.cube(self,Vector3(0,0.02,axis),Vector3(RoadNetwork.MAP_BOUND*2.0,0.06,half_width*2.0),art.road_mat)
 		for side in [-1,1]:
-			for seg in RoadNetwork.SEGMENTS:
+			for seg in RoadNetwork.Z_SEGMENTS:
 				art.cube(self,Vector3(axis+side*8.15,0.07,seg),Vector3(2.25,0.16,64),art.stone_mat)
-				art.cube(self,Vector3(seg,0.08,axis+side*(half_width+1.15)),Vector3(64,0.16,2.25),art.stone_mat)
-		for seg in RoadNetwork.SEGMENTS:
+			if z_axis_active:
+				for seg in RoadNetwork.SEGMENTS:
+					art.cube(self,Vector3(seg,0.08,axis+side*(half_width+1.15)),Vector3(64,0.16,2.25),art.stone_mat)
+		for seg in RoadNetwork.Z_SEGMENTS:
 			for k in range(-28,29,8):
 				art.road_mark(self,Vector3(axis,0.118,seg+k),Vector3(0.20,0.022,3.6),Color("#e5d7ad"))
+		if not z_axis_active:
+			continue
+		for seg in RoadNetwork.SEGMENTS:
+			for k in range(-28,29,8):
 				art.road_mark(self,Vector3(seg+k,0.118,axis),Vector3(3.6,0.022,0.20),Color("#e5d7ad"))
 				if wide:
 					for side in [-1,1]:
@@ -515,12 +523,14 @@ func build_street_lighting() -> void:
 	var pole_mat:=art.material(Color("#59656a"),0.8)
 	for axis_value in RoadNetwork.AXES:
 		var axis:=float(axis_value)
-		for segment_value in RoadNetwork.SEGMENTS:
+		for segment_value in RoadNetwork.Z_SEGMENTS:
 			var segment:=float(segment_value)
 			for k in range(3):
 				var along:=segment+float(k-1)*24.0
 				var side:=1.0 if posmod(roundi(segment/42.0)+k,2)==0 else -1.0
 				for direction in range(2):
+					if direction==1:
+						continue
 					var lamp_side:= -signf(axis) if absf(axis)>160.0 else side
 					var wide:=direction==1 and RoadNetwork.wide_axis(axis)
 					var pole_offset:=13.0 if wide else 10.1
@@ -537,6 +547,26 @@ func build_street_lighting() -> void:
 					art.cube(self,head,Vector3(1.25,0.17,0.44) if direction==0 else Vector3(0.44,0.17,1.25),pole_mat)
 					art.cube(self,head+Vector3(0,-0.14,0),Vector3(1.08,0.07,0.34) if direction==0 else Vector3(0.34,0.07,1.08),lamp_surface)
 					street_light_sites.append(head+Vector3(0,-0.35,0))
+	for axis_value in RoadNetwork.Z_AXES:
+		var axis:=float(axis_value)
+		for segment_value in RoadNetwork.SEGMENTS:
+			var segment:=float(segment_value)
+			for k in range(3):
+				var along:=segment+float(k-1)*24.0
+				var side:=1.0 if posmod(roundi(segment/42.0)+k,2)==0 else -1.0
+				var wide:=RoadNetwork.wide_axis(axis)
+				var pole_offset:=13.0 if wide else 10.1
+				var head_offset:=6.4 if wide else 3.9
+				var pole:=Vector3(along,0,axis+side*pole_offset)
+				var head:=Vector3(along,5.50,axis+side*head_offset)
+				if not RoadNetwork.roadside_clear(pole,0.15):
+					continue
+				art.cube(self,pole+Vector3(0,2.70,0),Vector3(0.17,5.4,0.17),pole_mat)
+				var mid:=Vector3(pole.x,5.37,pole.z).lerp(Vector3(head.x,5.37,head.z),0.5)
+				art.cube(self,mid,Vector3(0.15,0.15,pole_offset-head_offset+0.2),pole_mat)
+				art.cube(self,head,Vector3(0.44,0.17,1.25),pole_mat)
+				art.cube(self,head+Vector3(0,-0.14,0),Vector3(0.34,0.07,1.08),lamp_surface)
+				street_light_sites.append(head+Vector3(0,-0.35,0))
 	for i in range(8):
 		var light:=OmniLight3D.new()
 		light.name="StreetLightPool_%d"%i
@@ -3173,18 +3203,27 @@ func city_stabilization_smoke() -> int:
 	for site in vegetation_sites:
 		assert(RoadNetwork.roadside_clear(site["position"],float(site["radius"])))
 		checks+=1
-	assert(street_light_sites.size()==120 and street_lights.size()==8)
+	assert(street_light_sites.size()==180 and street_lights.size()==8)
 	for axis_value in RoadNetwork.AXES:
-		for segment_value in RoadNetwork.SEGMENTS:
-			for offset in [-39.0,0.0,39.0]:
+		for segment_value in RoadNetwork.Z_SEGMENTS:
+			for offset in [-24.0,0.0,24.0]:
 				var a:=float(axis_value)
 				var along:=float(segment_value)+float(offset)
-				for point in [Vector3(a,0,along),Vector3(along,0,a)]:
+				for point in [Vector3(a,0,along)]:
 					var nearest:=INF
 					for site in street_light_sites:
 						nearest=minf(nearest,site.distance_to(point))
 					assert(nearest<25.0)
 					checks+=1
+	for axis_value in RoadNetwork.Z_AXES:
+		for segment_value in RoadNetwork.SEGMENTS:
+			for offset in [-24.0,0.0,24.0]:
+				var point:=Vector3(float(segment_value)+float(offset),0,float(axis_value))
+				var nearest:=INF
+				for site in street_light_sites:
+					nearest=minf(nearest,site.distance_to(point))
+				assert(nearest<25.0)
+				checks+=1
 	var saved_climate:=climate.serialize()
 	var old_quality:=quality
 	var old_officer:=officer.position
@@ -7465,7 +7504,7 @@ func build_outer_districts() -> void:
 	var concrete:=art.material(Color("#c3c7c4"),0.86)
 	var lawn:=art.material(Color("#597c51"),0.92)
 	for cx in RoadNetwork.SEGMENTS:
-		for cz in RoadNetwork.SEGMENTS:
+		for cz in RoadNetwork.Z_SEGMENTS:
 			if absf(cx)<84.0 and absf(cz)<84.0:
 				continue
 			var center:=Vector3(cx,0,cz)
@@ -7511,14 +7550,18 @@ func build_outer_districts() -> void:
 			add_child(sign_node)
 
 func expanded_city_smoke() -> int:
-	assert(roads.nodes.size()==25 and roads.edges.size()==96 and cars.size()==48)
+	assert(roads.nodes.size()==35 and roads.edges.size()==140 and cars.size()==48)
 	assert(population.people.size()==34)
 	assert(RoadNetwork.district(Vector3.ZERO)=="Центр")
+	assert(RoadNetwork.district(Vector3(-240,0,0))=="Западный округ")
+	assert(RoadNetwork.district(Vector3(240,0,0))=="Восточный округ")
 	assert(RoadNetwork.district(Vector3(-150,0,0))=="Западный парк")
 	assert(RoadNetwork.district(Vector3(150,0,0))=="Деловой район")
 	assert(RoadNetwork.district(Vector3(0,0,-150))=="Северный жилой район")
 	assert(RoadNetwork.district(Vector3(0,0,150))=="Южная промзона")
 	assert(walkable(Vector3(5,0.16,150)) and not walkable(Vector3(126,0.16,126)))
+	assert(walkable(Vector3(252,0.16,0)) and walkable(Vector3(-252,0.16,0)))
+	assert(not walkable(Vector3(280,0.16,0)))
 	var probe:=PatrolVehicle.new()
 	add_child(probe)
 	var checks:=0

@@ -31,12 +31,12 @@ jobs:
     env:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.4.1
-      APK_NAME: Traffic_Police_Simulator_v0.22.0.apk
+      APK_NAME: Traffic_Police_Simulator_v0.22.0_B.apk
       BUILD_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'release' && 'release' || 'test' }}
       TEST_FIXTURE: .github/test-fixtures/traffic-police/public-test-only.jks
       TEST_FIXTURE_BLOB: af8bab9be9fa2a143a857e6abb4724ad5501647a
-      VERSION_CODE: '40'
-      VERSION_NAME: '0.22.0'
+      VERSION_CODE: '41'
+      VERSION_NAME: '0.22.0-b'
     steps:
       - uses: actions/checkout@v4
       - name: Require permanent signing configuration for official release
@@ -97,7 +97,7 @@ jobs:
           grep '^CITY_FLOW_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep '^DRIVING_HUD_SMOKE_OK layouts=144' "$RUNNER_TEMP/smoke.log"
           grep '^STABILITY_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
-          grep '^DRIVING_STABILITY_SMOKE_OK routes=9312 ticks=7200' "$RUNNER_TEMP/smoke.log"
+          grep '^DRIVING_STABILITY_SMOKE_OK routes=19880 ticks=7200' "$RUNNER_TEMP/smoke.log"
           export TRAFFIC_QA_PROFILE=isolated
           export XDG_DATA_HOME="$RUNNER_TEMP/traffic-profile-qa"
           timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/profile_compat_smoke.gd -- --traffic-qa --write-legacy 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"

@@ -1,5 +1,5 @@
 extends RefCounted
-# 5 x 5 connected junctions; preserved original core IDs and two outer four-lane avenues. Sampled
+# 7 x 5 connected junctions; original 25 node IDs and 96 edge IDs retained. Sampled
 # Bezier intersection connectors, measured by arc length.
 const SIGNAL_CYCLE:=30.0
 const NS_END:=11.0
@@ -7,13 +7,16 @@ const EW_START:=14.0
 const EW_END:=28.0
 const WALK_END:=15.0
 const GRID := 84.0
-const AXES := [-168.0,-84.0,0.0,84.0,168.0]
-const SEGMENTS := [-126.0,-42.0,42.0,126.0]
-const MAP_BOUND := 180.0
+const AXES := [-252.0,-168.0,-84.0,0.0,84.0,168.0,252.0]
+const Z_AXES := [-168.0,-84.0,0.0,84.0,168.0]
+const SEGMENTS := [-210.0,-126.0,-42.0,42.0,126.0,210.0]
+const Z_SEGMENTS := [-126.0,-42.0,42.0,126.0]
+const MAP_BOUND := 264.0
+const Z_BOUND := 180.0
 const OUTER_AXIS := 168.0
 const OUTER_LANE := 6.55
-const JUNCTION_COUNT := 25
-const EDGE_COUNT := 96
+const JUNCTION_COUNT := 35
+const EDGE_COUNT := 140
 const CIVILIAN_COUNT := 48
 const CUT := 10.5
 const LANE := 3.25
@@ -28,7 +31,7 @@ var owners: Dictionary={}
 var parallel_lanes: Dictionary={}
 
 static func road_distance(v: float) -> float:
-	return absf(v-clampf(roundf(v/GRID),-2.0,2.0)*GRID)
+	return absf(v-clampf(roundf(v/GRID),-3.0,3.0)*GRID)
 
 static func wide_axis(z: float) -> bool:
 	return absf(z)>126.0
@@ -37,14 +40,18 @@ static func horizontal_limit(z: float) -> float:
 	return 12.25 if wide_axis(z) else 9.25
 
 static func corridor(pos: Vector2,extra: float=0.0) -> bool:
-	return absf(pos.x)<=MAP_BOUND and absf(pos.y)<=MAP_BOUND and (road_distance(pos.x)<=9.25+extra or road_distance(pos.y)<=horizontal_limit(pos.y)+extra)
+	return absf(pos.x)<=MAP_BOUND and absf(pos.y)<=Z_BOUND and (road_distance(pos.x)<=9.25+extra or road_distance(pos.y)<=horizontal_limit(pos.y)+extra)
 
 # Entire object footprint, including the crown, must be outside both
 # intersecting road corridors. Do not rely on its distance to just one street.
 static func roadside_clear(pos: Vector3,radius: float) -> bool:
-	return absf(pos.x)+radius<=MAP_BOUND and absf(pos.z)+radius<=MAP_BOUND and not corridor(Vector2(pos.x,pos.z),radius)
+	return absf(pos.x)+radius<=MAP_BOUND and absf(pos.z)+radius<=Z_BOUND and not corridor(Vector2(pos.x,pos.z),radius)
 
 static func district(pos: Vector3) -> String:
+	if pos.x < -180.0:
+		return "Западный округ"
+	if pos.x > 180.0:
+		return "Восточный округ"
 	if absf(pos.x)<=84.0 and absf(pos.z)<=84.0:
 		return "Центр"
 	if absf(pos.x)>absf(pos.z):
@@ -94,9 +101,12 @@ func prepare() -> void:
 			if absi(x)<=1 and absi(z)<=1:
 				continue
 			nodes.append(Vector3(x*GRID,0,z*GRID))
+	for z in range(-2,3):
+		for x in [-3,3]:
+			nodes.append(Vector3(x*GRID,0,z*GRID))
 	for from_id in range(nodes.size()):
 		outgoing[from_id]=[]
-	for phase in range(2):
+	for phase in range(3):
 		for from_id in range(nodes.size()):
 			for d in range(4):
 				var target:=nodes[from_id]+direction_vector(d)*GRID
@@ -104,14 +114,15 @@ func prepare() -> void:
 				if to_id<0:
 					continue
 				var core:=from_id<9 and to_id<9
-				if core!=(phase==0):
+				var expansion:=from_id>=25 or to_id>=25
+				if (phase==0 and not core) or (phase==1 and (core or expansion)) or (phase==2 and not expansion):
 					continue
 				add_lane(from_id,to_id,d,0)
 	# Physically distinct second lanes in both directions on the north/south avenues.
 	var primary_count:=edges.size()
 	for i in range(primary_count):
 		var e: Dictionary=edges[i]
-		if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z):
+		if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z) and absf(nodes[int(e["from"])].x)<=168.0 and absf(nodes[int(e["to"])].x)<=168.0:
 			add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
 			var twin:=edges.size()-1
 			parallel_lanes[i]=twin

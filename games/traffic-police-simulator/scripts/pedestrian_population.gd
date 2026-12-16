@@ -25,7 +25,7 @@ var started := 0
 var palette: Array[Color]=[Color("#577c85"),Color("#9b6550"),Color("#59715a"),Color("#9d9277"),Color("#53617d"),Color("#a87b81")]
 
 func build(root: Node3D,roads,art) -> void:
-	for junction in range(roads.nodes.size()):
+	for junction in range(mini(roads.nodes.size(),25)):
 		var center: Vector3=roads.nodes[junction]
 		# Cross the vertical road on the interior side of the junction.
 		var side:=1.0 if center.z<RoadNetwork.OUTER_AXIS-1.0 else -1.0

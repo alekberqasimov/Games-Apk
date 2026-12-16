@@ -21,7 +21,7 @@ func probe() -> void:
 			groups+=1
 			count+=child.multimesh.instance_count
 			assert(child.multimesh.mesh!=null and child.material_override!=null)
-	assert(groups==100 and count==600 and game.traffic_signals.size()==80)
+	assert(groups==140 and count==840 and game.traffic_signals.size()==124)
 	assert(game.art.junction_instances==count and game.art.junction_batches==groups)
 	for signal_item in game.traffic_signals:
 		assert(is_instance_valid(signal_item["lens"]))
@@ -106,5 +106,5 @@ func probe() -> void:
 		if left!=right:
 			single_seen=true
 	assert(single_seen and walkers.completed==2 and not walkers.junction_blocked(0))
-	print("CITY_FLOW_SMOKE_OK static_parts=",count," groups=",groups," signals=80 footprint_checks=",probes.size()," two_walkers=true countdown=true live_index=true")
+	print("CITY_FLOW_SMOKE_OK static_parts=",count," groups=",groups," signals=124 footprint_checks=",probes.size()," two_walkers=true countdown=true live_index=true")
 	quit()
