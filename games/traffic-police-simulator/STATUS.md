@@ -17,3 +17,6 @@ Candidate: Android Test code 40, unchanged package az.demo.trafficpolice.test an
 1. Run native import, all previous smoke/route/transport/profile tests, new driving stability smoke, and Android signing/export/integrity/publication gates. See docs/DRIVING_STABILITY_022_QA.md. Device acceptance is independent of headless CI.
 2. Owner: install Test APK over 0.21.0; keep existing progress. Test 15+ minutes driving on default Low, mirror off, then mirror on, optionally Medium/High; switch views, use siren and autopilot, report whether freezes recur and circumstances.
 3. Only after device stability acceptance proceed to 22-B: 7×5 grid (35 junctions, 140 directed lanes), two outer districts, consistent minimap and lights, bounded static sectors. Keep NPC caps at 48/34, compare performance and run full regression again. Do not release expanded city until proven safe on device.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 49816719328 from 47a890133535b0873942e4ac30ddff76fae72cfb. Artifacts: builds/v0.22.0. Physical Android acceptance remains open.
