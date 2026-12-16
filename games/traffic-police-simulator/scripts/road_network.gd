@@ -29,6 +29,23 @@ var connectors: Dictionary={}
 var lane_choices: Array=[]
 var owners: Dictionary={}
 var parallel_lanes: Dictionary={}
+var manual_node := -1
+var manual_axis := -1
+var manual_ready := 0.0
+
+func set_manual(node: int,axis: int,clock: float) -> bool:
+	if node<0 or node>=nodes.size() or axis < -1 or axis>1:
+		return false
+	if manual_node!=node or manual_axis!=axis:
+		manual_node=node
+		manual_axis=axis
+		manual_ready=clock+2.0
+	return true
+
+func clear_manual() -> void:
+	manual_node=-1
+	manual_axis=-1
+	manual_ready=0.0
 
 static func road_distance(v: float) -> float:
 	return absf(v-clampf(roundf(v/GRID),-3.0,3.0)*GRID)
@@ -85,6 +102,7 @@ func add_lane(from_id: int,to_id: int,d: int,lane: int) -> void:
 	outgoing[from_id].append(id)
 
 func prepare() -> void:
+	clear_manual()
 	nodes.clear()
 	edges.clear()
 	outgoing.clear()
@@ -201,16 +219,22 @@ func signal_phase(node: int,clock: float) -> float:
 	return fmod(clock+shift,SIGNAL_CYCLE)
 
 func green(node: int,d: int,clock: float) -> bool:
+	if node==manual_node:
+		return manual_axis>=0 and clock>=manual_ready and d%2==manual_axis
 	var phase:=signal_phase(node,clock)
 	return (d%2==0 and phase<NS_END) or (d%2==1 and phase>=EW_START and phase<EW_END)
 
 func seconds_to_green(node: int,d: int,clock: float) -> float:
+	if node==manual_node:
+		return maxf(0.0,manual_ready-clock) if d%2==manual_axis else SIGNAL_CYCLE
 	if green(node,d,clock):
 		return 0.0
 	var start:=0.0 if d%2==0 else EW_START
 	return fposmod(start-signal_phase(node,clock),SIGNAL_CYCLE)
 
 func walk_start(node: int,clock: float) -> bool:
+	if node==manual_node:
+		return false
 	var phase:=signal_phase(node,clock)
 	return phase>=NS_END and phase<WALK_END
 

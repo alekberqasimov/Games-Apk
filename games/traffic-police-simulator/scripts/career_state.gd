@@ -25,7 +25,11 @@ const OBJECTIVES := [
 	{"name":"Универсальная смена","cases":2,"calls":1,"mistakes":1,"bonus":75},
 	{"name":"Дорожный контроль","cases":4,"calls":0,"mistakes":1,"bonus":80},
 	{"name":"Оперативное реагирование","cases":0,"calls":2,"mistakes":1,"bonus":105},
-	{"name":"Безопасное преследование","cases":1,"calls":0,"chases":1,"mistakes":1,"bonus":110}
+	{"name":"Безопасное преследование","cases":1,"calls":0,"chases":1,"mistakes":1,"bonus":110},
+	{"name":"Разгрузка перекрёстка","cases":0,"calls":0,"traffic":1,"mistakes":1,"bonus":100},
+	{"name":"Контроль движения и документов","cases":2,"calls":0,"traffic":1,"mistakes":1,"bonus":120},
+	{"name":"Служба реагирования","cases":1,"calls":1,"mistakes":0,"bonus":100},
+	{"name":"Перехват и помощь","cases":0,"calls":1,"chases":1,"mistakes":1,"bonus":130}
 ]
 const SPECIALTIES := [
 	{"name":"Общий патруль","rank":0,"rep":0,"allowance":0},
@@ -41,6 +45,10 @@ const AWARDS := [
 	{"id":"objectives5","name":"Отличник службы","stat":"objectives","target":5,"bonus":200},
 	{"id":"shifts10","name":"За выслугу смен","stat":"shifts","target":10,"bonus":250}
 ]
+const DUTY_ROTATIONS := [[0,1,2,6],[3,6,7],[4,8],[5,9]]
+var review_enabled := false
+var last_review_shift := 0
+var traffic_jobs := 0
 var specialty := 0
 var shift_specialty := 0
 var shift_allowance := 0
@@ -80,9 +88,33 @@ func next_rank_text() -> String:
 	if rank_index>=RANKS.size()-1:
 		return "Максимальное звание"
 	var row: Dictionary=RANKS[rank_index+1]
-	return "%s: %d XP, репутация %d/100"%[row["name"],row["xp"],row["rep"]]
+	return "%s: %d XP, реп. %d/100%s"%[row["name"],row["xp"],row["rep"]," · "+review_status() if review_enabled else ""]
+
+func review_status() -> String:
+	if rank_index>=RANKS.size()-1:
+		return "Максимум"
+	if active:
+		return "После смены"
+	if shifts_completed<=last_review_shift or statements.is_empty():
+		return "Нужна завершённая смена"
+	var row: Dictionary=RANKS[rank_index+1]
+	if xp<int(row["xp"]) or reputation<int(row["rep"]):
+		return "Нужны XP и репутация"
+	var last: Dictionary=statements.back()
+	if int(last.get("mistakes",99))>1 or int(last.get("cases",0))+int(last.get("calls",0))+int(last.get("chases",0))+int(last.get("traffic",0))<2:
+		return "Нужны 2 успешных задания, до 1 ошибки"
+	return "Аттестация доступна"
+
+func review_promotion() -> bool:
+	if not review_enabled or review_status()!="Аттестация доступна":
+		return false
+	rank_index+=1
+	last_review_shift=shifts_completed
+	return true
 
 func promote() -> void:
+	if review_enabled:
+		return
 	while rank_index<RANKS.size()-1:
 		var row: Dictionary=RANKS[rank_index+1]
 		if xp<int(row["xp"]) or reputation<int(row["rep"]):
@@ -118,6 +150,10 @@ func register_event(kind: String,value: int=0,rep_points: int=1) -> void:
 			service_stats["chases"]=int(service_stats["chases"])+1
 			xp+=12
 			reputation=mini(100,reputation+1)
+		"traffic_clear":
+			traffic_jobs+=1
+			xp+=20
+			reputation=mini(100,reputation+2)
 		"debt_collected","station_delivery":
 			reputation=mini(100,reputation+maxi(0,rep_points))
 		"case_wrong":
@@ -141,7 +177,7 @@ func objective_bonus() -> int:
 	if objective_kind<0 or objective_kind>=OBJECTIVES.size():
 		return 0
 	var task: Dictionary=OBJECTIVES[objective_kind]
-	if correct_cases>=int(task["cases"]) and calls_done>=int(task["calls"]) and chases_done>=int(task.get("chases",0)) and mistakes<=int(task["mistakes"]):
+	if correct_cases>=int(task["cases"]) and calls_done>=int(task["calls"]) and chases_done>=int(task.get("chases",0)) and traffic_jobs>=int(task.get("traffic",0)) and mistakes<=int(task["mistakes"]):
 		return int(task["bonus"])
 	return 0
 
@@ -156,6 +192,8 @@ func objective_text() -> String:
 		parts.append("Вызовы %d/%d"%[mini(calls_done,int(task["calls"])),task["calls"]])
 	if int(task.get("chases",0))>0:
 		parts.append("Погони %d/%d"%[mini(chases_done,int(task["chases"])),int(task["chases"])])
+	if int(task.get("traffic",0))>0:
+		parts.append("Регулировки %d/%d"%[traffic_jobs,int(task["traffic"])])
 	parts.append("Ошибки %d/%d"%[mistakes,task["mistakes"]])
 	parts.append("Премия +%d AZN%s"%[task["bonus"]," ✓" if objective_bonus()>0 else ""])
 	return " · ".join(parts)
@@ -195,7 +233,7 @@ func settlement_stats() -> Dictionary:
 	var next: Dictionary=service_stats.duplicate()
 	if active:
 		next["shifts"]=int(next["shifts"])+1
-		if mistakes==0 and correct_cases+calls_done+chases_done>=2:
+		if mistakes==0 and correct_cases+calls_done+chases_done+traffic_jobs>=2:
 			next["clean"]=int(next["clean"])+1
 		if objective_bonus()>0:
 			next["objectives"]=int(next["objectives"])+1
@@ -234,7 +272,7 @@ func settle(no_open_cases: bool) -> Dictionary:
 	var medals:=pending_awards()
 	var medal_bonus:=award_value(medals)
 	var amount:=shift_salary+quality+pending_rewards+objective+shift_allowance+medal_bonus
-	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":shift_allowance,"specialty":shift_specialty,"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes}
+	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":shift_allowance,"specialty":shift_specialty,"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes,"traffic":traffic_jobs}
 	service_stats=settlement_stats()
 	service_stats["income"]=int(service_stats["income"])+amount
 	earned_awards.append_array(medals)
@@ -257,6 +295,10 @@ func start_shift() -> bool:
 	shift_specialty=specialty
 	shift_allowance=int(SPECIALTIES[shift_specialty]["allowance"])
 	objective_kind=posmod(shift_number-1,3) if shift_specialty==0 else 2+shift_specialty
+	if review_enabled:
+		var rotation: Array=DUTY_ROTATIONS[shift_specialty]
+		objective_kind=int(rotation[posmod(shift_number-1,rotation.size())])
+	traffic_jobs=0
 	active=true
 	elapsed=0.0
 	shift_salary=int(RANKS[rank_index]["salary"])
@@ -268,9 +310,12 @@ func start_shift() -> bool:
 	return true
 
 func serialize() -> Dictionary:
-	return {"rank_schema":2,"economy_schema":2,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
+	return {"review_enabled":review_enabled,"last_review_shift":last_review_shift,"traffic_jobs":traffic_jobs,"rank_schema":2,"economy_schema":2,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
+	review_enabled=review_enabled or bool(data.get("review_enabled",false))
+	last_review_shift=maxi(0,int(data.get("last_review_shift",0)))
+	traffic_jobs=maxi(0,int(data.get("traffic_jobs",0)))
 	xp=maxi(0,int(data.get("xp",0)))
 	reputation=clampi(int(data.get("reputation",60)),0,100)
 	reputation_claims.clear()

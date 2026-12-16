@@ -129,6 +129,16 @@ var drive_mode_button: Button
 var auto_button: Button
 var auto_label: Label
 var career: CareerState=CareerState.new()
+var baton: Node3D
+var traffic_button: Button
+var traffic_ns: Button
+var traffic_ew: Button
+var traffic_stop: Button
+var crew_order_button: Button
+var traffic_started := 0.0
+var traffic_initial := 0
+var traffic_passed := 0
+var crew_order_at := -100.0
 var career_view := false
 var career_button: Button
 var history_career_tab: Button
@@ -327,6 +337,7 @@ func _ready() -> void:
 	build_incident_scene()
 	build_hud()
 	if not test_mode and not preview_mode and not route_qa:
+		career.review_enabled=true
 		load_profile()
 		sync_citizen_roles()
 		restore_custody_world()
@@ -641,6 +652,13 @@ func build_officer() -> void:
 	art.oval(officer,Vector3(0,1.78,-0.14),Vector3(0.29,0.035,0.19),belt)
 	art.cube(officer,Vector3(0,1.815,-0.169),Vector3(0.065,0.045,0.025),badge)
 
+	baton=Node3D.new()
+	arms[1].add_child(baton)
+	baton.position=Vector3(0,-0.52,-0.07)
+	baton.rotation.x=PI/2.0
+	for i in range(5):
+		art.cube(baton,Vector3(0,float(i)*0.075,0),Vector3(0.046,0.075,0.046),art.material(Color("#f4f5ec") if i%2==0 else Color("#303b42"),0.65))
+	baton.visible=false
 	camera=Camera3D.new()
 	camera.fov=65
 	camera.far=220.0
@@ -940,6 +958,8 @@ func may_run_red(c: Dictionary) -> bool:
 	return not c.has("service_role") and int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
 
 func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
+	if junction==roads.manual_node and green_now:
+		traffic_passed+=1
 	if not green_now:
 		c["red_light"]=true
 		c["red_junction"]=junction
@@ -948,7 +968,7 @@ func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
 func may_enter_junction(c: Dictionary,junction: int,direction: int) -> bool:
 	if not roads.junction_available(junction) or population.junction_blocked(junction) or float(c["yield_offset"])>=0.025:
 		return false
-	if not roads.green(junction,direction,clock) and not may_run_red(c):
+	if not roads.green(junction,direction,clock) and (junction==roads.manual_node or not may_run_red(c)):
 		return false
 	if not ((c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)):
 		return false
@@ -1046,6 +1066,8 @@ func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor:
 func advance_traffic(dt: float) -> void:
 	var started_usec:=Time.get_ticks_usec()
 	clock+=dt
+	if roads.manual_node>=0 and (driving or indoors or clock-traffic_started>=90.0 or officer.position.distance_to(roads.nodes[roads.manual_node])>24.0):
+		finish_traffic_control(false)
 	var priority_units: Array[Node3D]=[]
 	if patrol_car.siren_on:
 		priority_units.append(patrol_car)
@@ -1415,6 +1437,8 @@ func nearby_patrol_car() -> bool:
 	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
 
 func enter_exit_vehicle() -> void:
+	if roads.manual_node>=0:
+		finish_traffic_control(false)
 	if indoors:
 		return
 	if not driving and custody.active() and custody.stage()!="onboard":
@@ -2200,6 +2224,12 @@ func build_hud() -> void:
 	climate_label.add_theme_color_override("font_color",Color("#eff4ff"))
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
+	traffic_button=button_at("Жезл",Rect2(0,0,200,48),toggle_traffic_control)
+	traffic_ns=button_at("Север ↔ Юг",Rect2(0,0,200,48),func(): traffic_axis(0))
+	traffic_ew=button_at("Запад ↔ Восток",Rect2(0,0,200,48),func(): traffic_axis(1))
+	traffic_stop=button_at("Всем стоп",Rect2(0,0,200,48),func(): traffic_axis(-1))
+	crew_order_button=button_at("Экипаж в район",Rect2(0,0,200,48),assign_patrol_district)
+	terminal_style(traffic_stop,"primary")
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
 	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
@@ -2271,6 +2301,11 @@ func apply_layout(size: Vector2) -> void:
 	place_control(auto_label,Rect2(22,266,214,74))
 	place_control(steer_left_button,Rect2(22,h-167,96,82))
 	place_control(steer_right_button,Rect2(130,h-167,96,82))
+	place_control(traffic_button,Rect2(480,232,210,46))
+	place_control(traffic_ns,Rect2(480,286,210,46))
+	place_control(traffic_ew,Rect2(480,340,210,46))
+	place_control(traffic_stop,Rect2(480,394,210,46))
+	place_control(crew_order_button,Rect2(480,286,210,46))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(custody_action_button,Rect2(w-256,h-297,240,62))
@@ -2418,6 +2453,7 @@ func update_hud() -> void:
 		for job in transfers.jobs.values():
 			units.append(transfers.describe(job["row"]))
 		evidence.text+="\n"+"   |   ".join(units)
+	refresh_traffic_control_hud()
 	dash.sync()
 	overlay.queue_redraw()
 	refresh_tablet()
@@ -2538,6 +2574,7 @@ func smoke_test() -> void:
 	checks+=ambient_patrol_smoke()
 	checks+=living_city_closure_smoke()
 	checks+=driver_custody_reload_smoke()
+	checks+=career_traffic_batch_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -4909,7 +4946,7 @@ func police_operations_smoke() -> int:
 	return 13
 
 func no_open_cases() -> bool:
-	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active() and not custody.active()
+	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active() and not custody.active() and roads.manual_node<0
 
 func settle_career_if_ready() -> bool:
 	var row:=career.settle(no_open_cases())
@@ -4947,6 +4984,12 @@ func show_career() -> void:
 	update_hud()
 
 func start_career_shift() -> void:
+	if no_open_cases() and career.review_promotion():
+		notice="Аттестация пройдена: "+career.rank_name()
+		if not test_mode and not preview_mode:
+			save_profile()
+		refresh_tablet()
+		return
 	if not no_open_cases() or not career.start_shift():
 		return
 	if not test_mode and not preview_mode:
@@ -4997,6 +5040,7 @@ func refresh_career() -> void:
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
 	career_start_button.visible=not career.active
+	career_start_button.text="Аттестация" if career.review_enabled and career.review_status()=="Аттестация доступна" else "Начать смену"
 	career_start_button.disabled=not no_open_cases()
 
 func career_smoke() -> int:
@@ -6414,11 +6458,13 @@ func refresh_specialty_view() -> void:
 		var required: Dictionary=CareerState.RANKS[int(spec["rank"])]
 		var missing: String="Доступно" if career.specialty_available(i) else ("Нужно: %s, %d XP, реп. %d"%[required["name"],required["xp"],spec["rep"]])
 		lines.append("%s · %s · +%d AZN"%[spec["name"],missing,spec["allowance"]])
-	lines.append("Специализированные задания: проверки, вызовы или успешное преследование.")
+	lines.append("Задания меняются по сменам: проверки, вызовы, перехват, регулировка.")
+	lines.append("С лейтенанта: назначение района свободному экипажу.")
 	lines.append("При снижении репутации ниже порога следующая смена начинается в общем патруле.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Текущее: %s · Следующая смена: %s"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"]]
 	career_start_button.visible=not career.active
+	career_start_button.text="Аттестация" if career.review_enabled and career.review_status()=="Аттестация доступна" else "Начать смену"
 	career_start_button.disabled=not no_open_cases()
 
 func refresh_finance_view() -> void:
@@ -7881,3 +7927,145 @@ func performance_smoke() -> int:
 				checks+=1
 	print("PERFORMANCE_SMOKE_OK mesh_before=",brute_geometry," mesh_after=",optimized_geometry," spatial_candidates=",traffic_index.spatial_candidates," spatial_full=",traffic_index.full_scan_equivalent," lane_candidates=",traffic_index.lane_candidates," lane_full=",traffic_index.lane_full_equivalent," ticks=",perf_samples," worst_tick_us=",perf_worst_usec," ticks_over_16ms=",perf_slow_ticks," sky_updates=",sky_updates)
 	return checks+10
+
+
+func local_junction() -> int:
+	var best:=18.0
+	var found:=-1
+	for j in range(roads.nodes.size()):
+		var distance:=officer.position.distance_to(roads.nodes[j])
+		if distance<best:
+			best=distance
+			found=j
+	return found
+
+func queued_traffic(junction: int) -> int:
+	var total:=0
+	for car in cars:
+		if car["state"]!="drive" or car["turning"]:
+			continue
+		var edge: Dictionary=roads.edges[int(car["edge"])]
+		if int(edge["to"])==junction and float(edge["length"])-float(car["s"])<36.0 and float(car["speed"])<2.8:
+			total+=1
+	return total
+
+func toggle_traffic_control() -> void:
+	if roads.manual_node>=0:
+		finish_traffic_control(true)
+		update_hud()
+		return
+	var node:=local_junction()
+	if node<0 or driving or indoors or tablet_open or history_open or not no_open_cases() or not career.can_accept():
+		return
+	traffic_initial=queued_traffic(node)
+	traffic_passed=0
+	traffic_started=clock
+	roads.set_manual(node,-1,clock)
+	baton.visible=true
+	selected=-1
+	notice="Жезл: сначала стоп, затем освободите нужное направление."
+	update_hud()
+
+func traffic_axis(axis: int) -> void:
+	if roads.manual_node>=0:
+		roads.set_manual(roads.manual_node,axis,clock)
+		notice=["Разрешено: север / юг","Разрешено: запад / восток"][axis] if axis>=0 else "Всем стоп"
+		update_hud()
+
+func finish_traffic_control(evaluate: bool) -> void:
+	var node:=roads.manual_node
+	if node<0:
+		return
+	var cleared:=traffic_initial>=2 and traffic_passed>=3 and queued_traffic(node)<traffic_initial
+	roads.clear_manual()
+	baton.visible=false
+	if evaluate and cleared and career.claim_reputation(node,"traffic_junction",1)>0:
+		career.register_event("traffic_clear")
+		notice="Пробка уменьшилась. +20 XP, +2 репутации."
+		if not test_mode and not preview_mode:
+			save_profile()
+	else:
+		notice="Светофор работает автоматически. "+("Нет подтверждённой разгрузки или награда уже получена." if evaluate else "Регулировка закончена.")
+
+func assign_patrol_district() -> void:
+	if career.rank_index<7 or not career.can_accept() or not no_open_cases() or driving or indoors or clock-crew_order_at<30.0 or tablet_open or history_open:
+		return
+	var node:=local_junction()
+	if node<0:
+		return
+	for id in ambient_patrol_ids:
+		var car: Dictionary=cars[id]
+		if transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
+			continue
+		var goals: Array=[]
+		for edge_id in roads.outgoing[node]:
+			goals.append(int(edge_id))
+		if goals.size()<2:
+			continue
+		car["patrol_goals"]=goals
+		car["patrol_goal_index"]=0
+		car["next_edge"]=-1
+		crew_order_at=clock
+		notice="Экипаж направлен в район: "+RoadNetwork.district(roads.nodes[node])
+		update_hud()
+		return
+	notice="Нет свободного экипажа. Повторите позже."
+	update_hud()
+
+func refresh_traffic_control_hud() -> void:
+	var controlling:=roads.manual_node>=0
+	var field:=not driving and not indoors and not tablet_open and not history_open
+	traffic_button.visible=field and (controlling or (career.can_accept() and no_open_cases() and local_junction()>=0))
+	traffic_button.text="Завершить" if controlling else "Жезл"
+	traffic_ns.visible=field and controlling
+	traffic_ew.visible=field and controlling
+	traffic_stop.visible=field and controlling
+	crew_order_button.visible=field and not controlling and traffic_button.visible and career.rank_index>=7
+	crew_order_button.disabled=clock-crew_order_at<30.0
+	if not controlling:
+		return
+	target_button.visible=false
+	stop_button.visible=false
+	doc_button.visible=false
+	career_button.visible=false
+	garage_button.visible=false
+	history_button.visible=false
+	enter_button.visible=false
+	station_button.visible=false
+	citizen_button.visible=false
+	radar_button.visible=false
+	status.text="РЕГУЛИРОВЩИК · %d сек."%maxi(0,ceili(90.0-clock+traffic_started))
+	var phase:= "Всем стоп" if roads.manual_axis<0 or clock<roads.manual_ready else ("Север / юг" if roads.manual_axis==0 else "Запад / восток")
+	evidence.text="%s · Очередь %d → %d · Проехали %d\nДля премии: уменьшить очередь и пропустить 3 авто."%[phase,traffic_initial,queued_traffic(roads.manual_node),traffic_passed]
+	traffic_ns.disabled=roads.manual_axis==0
+	traffic_ew.disabled=roads.manual_axis==1
+	traffic_stop.disabled=roads.manual_axis<0
+
+func career_traffic_batch_smoke() -> int:
+	var probe:=CareerState.new()
+	probe.review_enabled=true
+	for i in range(10):
+		probe.register_event("case_correct",10)
+	assert(probe.rank_index==0)
+	probe.tick(CareerState.SHIFT_SECONDS)
+	assert(not probe.settle(true).is_empty())
+	assert(probe.review_promotion() and probe.rank_index==1)
+	assert(not probe.review_promotion())
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.review_enabled and restored.rank_index==1 and not restored.review_promotion())
+	assert(restored.start_shift())
+	restored.register_event("traffic_clear")
+	assert(restored.traffic_jobs==1)
+	var network:=RoadNetwork.new()
+	network.prepare()
+	assert(network.set_manual(4,0,10.0))
+	assert(not network.green(4,0,11.0) and not network.walk_start(4,20.0))
+	assert(network.green(4,0,12.0) and not network.green(4,1,12.0))
+	assert(network.set_manual(4,1,13.0))
+	assert(not network.green(4,1,14.0) and network.green(4,1,15.0))
+	assert(network.set_manual(4,-1,16.0) and not network.green(4,0,20.0))
+	network.clear_manual()
+	assert(network.manual_node==-1 and network.green(4,0,0.0)==(network.signal_phase(4,0.0)<RoadNetwork.NS_END))
+	print("CAREER_TRAFFIC_BATCH_SMOKE_OK")
+	return 12
