@@ -1689,8 +1689,16 @@ func target_candidates(radar_only: bool=false) -> Array[int]:
 		result.append(int(row["index"]))
 	return result
 
+func personal_dispatch_active() -> bool:
+	return dispatch.active() and dispatch.phase!="offered"
+
+func field_stop_allowed() -> bool:
+	return not indoors and not tablet_open and not history_open and career.can_accept() and stopped_car<0 and citizen_target<0 and not pursuit.active() and not personal_dispatch_active() and not custody.active() and roads.manual_node<0 and (not driving or absf(patrol_car.speed)<12.0)
+
 func cycle_target(radar_only: bool) -> void:
-	if indoors or tablet_open or history_open or stopped_car>=0 or pursuit.active() or dispatch.active() or custody.active() or not career.can_accept():
+	if not field_stop_allowed():
+		notice="Завершите текущую работу или снизьте скорость."
+		update_hud()
 		return
 	var candidates:=target_candidates(radar_only)
 	if candidates.is_empty():
@@ -1737,7 +1745,7 @@ func pick_target() -> void:
 		notice="Начните следующую смену в разделе «Карьера»."
 		update_hud()
 		return
-	if pursuit.active() or dispatch.active():
+	if pursuit.active() or personal_dispatch_active():
 		return
 	if stopped_car>=0:
 		notice="Сначала завершите текущую проверку."
@@ -1745,9 +1753,9 @@ func pick_target() -> void:
 	cycle_target(false)
 
 func request_stop() -> void:
-	if indoors or not career.can_accept() or custody.active():
-		return
-	if stopped_car>=0 or pursuit.active() or dispatch.active() or citizen_target>=0:
+	if not field_stop_allowed():
+		notice="Остановка недоступна: завершите текущую работу или снизьте скорость."
+		update_hud()
 		return
 	if selected<0:
 		selected=closest()
@@ -2452,7 +2460,7 @@ func update_hud() -> void:
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
 	citizen_button.disabled=person_index<0
 	citizen_button.text="Проверить гражданина" if person_index>=0 else "Гражданин: подойдите"
-	radar_button.visible=target_button.visible and not indoors and career.can_accept() and not pursuit.active() and not dispatch.active()
+	radar_button.visible=field_stop_allowed()
 	refresh_climate_hud()
 	district_label.visible=not indoors
 	district_label.text=RoadNetwork.district(officer.position)+(" · Час пик" if climate.rush_hour() else "")
@@ -4571,6 +4579,10 @@ func near_incident() -> bool:
 func dispatch_action() -> void:
 	if not dispatch.active():
 		return
+	if dispatch.phase=="offered" and (stopped_car>=0 or citizen_target>=0 or pursuit.active() or custody.active() or roads.manual_node>=0):
+		notice="Сначала завершите текущую проверку. Вызов пока ожидает."
+		update_hud()
+		return
 	if dispatch.act(near_incident()):
 		if dispatch.phase=="enroute" and dispatch.service_role() in ["ambulance","fire"]:
 			response_retry=0.0
@@ -4696,10 +4708,11 @@ func update_dispatch_hud() -> void:
 	var c:=cars[dispatch.target]
 	var n:=c["node"] as Node3D
 	overlay.incident_pos=Vector2(n.position.x,n.position.z)
-	target_button.visible=false
-	stop_button.visible=false
-	doc_button.visible=false
-	history_button.visible=false
+	if personal_dispatch_active():
+		target_button.visible=false
+		stop_button.visible=false
+		doc_button.visible=false
+		history_button.visible=false
 	var distance:=officer.position.distance_to(n.position)
 	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title() if dispatch.phase!="offered" else dispatch.priority_name(),dispatch.remaining]
 	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
@@ -8089,14 +8102,20 @@ func end_escort_duty(completed: bool) -> void:
 	update_hud()
 
 func assign_patrol_district() -> void:
-	if career.rank_index<7 or not career.can_accept() or not no_open_cases() or driving or indoors or clock-crew_order_at<30.0 or tablet_open or history_open:
+	if career.rank_index<7 or not career.can_accept() or indoors or clock-crew_order_at<30.0 or tablet_open or history_open:
 		return
-	var node:=local_junction()
+	var node:=-1
+	var distance:=INF
+	for j in range(roads.nodes.size()):
+		var d:=officer.position.distance_squared_to(roads.nodes[j])
+		if d<distance:
+			distance=d
+			node=j
 	if node<0:
 		return
 	for id in ambient_patrol_ids:
 		var car: Dictionary=cars[id]
-		if transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
+		if id==escort_unit_id or car["state"]!="drive" or transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
 		var goals: Array=[]
 		for edge_id in roads.outgoing[node]:
@@ -8121,11 +8140,11 @@ func refresh_traffic_control_hud() -> void:
 	traffic_ns.visible=field and controlling
 	traffic_ew.visible=field and controlling
 	traffic_stop.visible=field and controlling
-	crew_order_button.visible=field and not controlling and traffic_button.visible and career.rank_index>=7 and escort_unit_id<0
+	crew_order_button.visible=not indoors and not tablet_open and not history_open and career.can_accept() and career.rank_index>=7
 	crew_order_button.disabled=clock-crew_order_at<30.0
-	crew_escort_button.visible=field and not controlling and traffic_button.visible and career.rank_index>=9 and escort_unit_id<0
+	crew_escort_button.visible=field and not controlling and career.can_accept() and no_open_cases() and career.rank_index>=9 and escort_unit_id<0
 	crew_escort_button.disabled=officer.position.distance_to(STATION_POINT)<70.0
-	crew_recall_button.visible=field and not controlling and escort_unit_id>=0
+	crew_recall_button.visible=not tablet_open and not history_open and escort_unit_id>=0
 	if not controlling:
 		if escort_unit_id>=0 and not driving:
 			status.text="СОПРОВОЖДЕНИЕ · %d сек."%maxi(0,ceili(240.0-clock+escort_started))
