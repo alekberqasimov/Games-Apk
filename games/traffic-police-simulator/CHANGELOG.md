@@ -1,3 +1,6 @@
+## 0.22.0 candidate · 22-A driving stability
+Code 40. Owner feedback: stutter/freeze during driving. Android starts with session-only Low/30 target; prior preferred quality retained, manual quality selection resets cap. Optional rear view (Android default off), reduced mirror workload, same routing with cached lane choices and parent traversal, new route-equivalence and manual-drive soak checks. City expansion deferred pending physical acceptance. No NPC increase.
+
 ## 0.21.0 candidate · Android stability
 Code 39. Reuse the traffic grid for exact pedestrian footprint queries. In Android, lower effective visual quality only after sustained overload; retain preferred quality in the profile. Reduce redundant visual work in lower profiles, rear view, rain, hidden tablet and daytime lights. Pause/resume releases touches and prevents background simulation; existing manual, assisted driving, and custody behavior retain the same physics. Android workflow version metadata and artifact gates now match 0.21.0. Device acceptance remains open.
 

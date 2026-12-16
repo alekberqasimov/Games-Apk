@@ -1,19 +1,19 @@
-# Traffic Police Simulator 0.21.0 | Android stability candidate
+# Traffic Police Simulator 0.22.0 | Android driving stability candidate — batch 22-A
 
-Base: `traffic-police-v0.20.0` / `43ac36079bd23f78a0e74215e776cd18665953cc`.
-Android Test code 39, package `az.demo.trafficpolice.test`. Preserve the existing public test signing identity and profile. Production remains separate and unapproved. Godot Android export target 4.4.1.
+Base: traffic-police-v0.21.0 / 066c6adab1ab4ba65ef11e4cc24efbc4c8306fc1 (verified Android Test code 39).
+Candidate: Android Test code 40, unchanged package az.demo.trafficpolice.test and test signing fixture. Godot 4.4.1. No production release.
 
-## Batch 21-A: stable control and rendering
-- Exact spatial vehicle queries during the pedestrian pass; keep 48 cars, 34 pedestrians, all collisions, lane and junction guards.
-- Android session-only graphics budget: two sustained two-second overload windows can reduce effective graphics one level. It never changes simulation, input, rewards or saved quality. Manual graphics selection resets the budget. Normal app resume discards timing samples.
-- Lower visual redraw cadence for the driving console and rain at lower quality; smaller, less frequent rear-view rendering; no rain or mirror removal. Avoid redundant hidden-tablet work, layout and theme writes, and daylight lamp sorting.
-- Release touch ownership and suppress simulation/rear viewport during application pause, save once per background transition, resume with a clean timing window. This is not a guarantee against OS or GPU faults.
+## Owner feedback and priority
+2026-12-16: owner confirmed freezes or stutters specifically while driving v0.21.0. Cause has not been reproduced on physical hardware. Expansion was approved in principle but deferred under the stability gate; 22-A focuses on manual and assisted driving, does not change map geometry, collision rules, simulation or save format except for an optional graphics setting.
 
-## Gates
-Source candidate: local Godot 4.8 headless import, targeted regression, previous profile round-trip. See docs/STABILITY_021_QA.md. Android signing/export, exact artifact publication and physical device acceptance are separate gates. Use the dedicated branch and the version-aligned GitHub workflow, not main. The workflow must verify signature, package, code, CRC, compiled payload, byte-identical ZIP and published blob identity before delivery.
+## Batch 22-A
+- Android starts at session-only Low / 30 FPS (preferred graphics preserved; selecting quality manually releases the cap). Lower requested 3D scale on Low: 0.65 rather than 0.75. Renderer/device support and physical benefit require acceptance.
+- Driving settings include a rear-view switch. Android defaults to off for existing and new profiles without a saved choice; users can re-enable it. When enabled, reduce mirror render size, distance and refresh frequency. Off, paused and non-cockpit states do not submit mirror frames.
+- Cache immutable lane adjacency and use a parent-based FIFO route search with the same path and tie ordering. Keep 25 intersections, 96 directed lanes, 48 cars and 34 pedestrians.
+- No change to control modes, pedals, siren, collision checks, traffic behavior, career/profile and custody functions.
+- Add exhaustive route equivalence plus rear-view settings, native driving and full-population 120-second headless soak. The existing QA remains mandatory.
 
 ## Next checkpoint
-Complete the Android Test CI gate, verify both exact downloadable artifacts and test v0.20.0 → v0.21.0 in-place on the owner's phone. Check 15+ minutes of driving with rain, lights, rear view, multitouch, siren, station transport and background/resume. Record FPS/hitches and any reproducible freezes. Do not expand the city or add NPCs until stability acceptance; then proceed to 0.22.0 expanded districts.
-
-## Android CI build
-Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 49812502385 from 953fece1511653b41ffa8bf4e09b871d20921a1f. Artifacts: builds/v0.21.0. Physical Android acceptance remains open.
+1. Run native import, all previous smoke/route/transport/profile tests, new driving stability smoke, and Android signing/export/integrity/publication gates. See docs/DRIVING_STABILITY_022_QA.md. Device acceptance is independent of headless CI.
+2. Owner: install Test APK over 0.21.0; keep existing progress. Test 15+ minutes driving on default Low, mirror off, then mirror on, optionally Medium/High; switch views, use siren and autopilot, report whether freezes recur and circumstances.
+3. Only after device stability acceptance proceed to 22-B: 7×5 grid (35 junctions, 140 directed lanes), two outer districts, consistent minimap and lights, bounded static sectors. Keep NPC caps at 48/34, compare performance and run full regression again. Do not release expanded city until proven safe on device.

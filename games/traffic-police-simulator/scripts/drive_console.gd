@@ -13,7 +13,7 @@ const SIZES:=[0.86,1.0,1.10]
 const OPACITY:=[0.58,0.78,0.94]
 const INSET:=[0.0,22.0,44.0]
 const TOOLS:=["siren","flash","lamps","high","auto","view","center","recover","setup","exit"]
-const OPTIONS:=["scale","alpha","reach","fill","camera","quality","weather","close"]
+const OPTIONS:=["scale","alpha","reach","fill","camera","quality","weather","mirror","close"]
 const GEARS:=["P","R","N","D"]
 var g
 var car
@@ -35,6 +35,9 @@ var mirror: SubViewport
 var rear: Camera3D
 var mirror_delay:=0.0
 var mirror_live:=false
+# Secondary 3D rendering is opt-in on Android; saved per player.
+var mirror_enabled:=OS.get_name()!="Android"
+var mirror_refreshes:=0
 var paint_acc:=0.0
 var styles: Dictionary={}
 var panel_rect:=Rect2()
@@ -48,7 +51,7 @@ func setup(game) -> void:
 		"camera":g.sensitivity_button,"quality":g.quality_button,"weather":g.weather_button,
 		"mode":g.drive_mode_button,"left":g.steer_left_button,"right":g.steer_right_button,
 		"gas":g.gas_button,"brake":g.brake_button,"back":g.reverse_button}
-	for id in ["flash","high","setup","signal_l","signal_r","hazard","horn","park","scale","alpha","reach","fill","close"]+GEARS:
+	for id in ["flash","high","setup","signal_l","signal_r","hazard","horn","park","scale","alpha","reach","fill","mirror","close"]+GEARS:
 		var b: Button=g.button_at("",Rect2(1,1,48,48),activate.bind(id),"horn" if id=="horn" else "")
 		b.name="Driving_"+id
 		b.visible=false
@@ -78,12 +81,14 @@ func write_settings(cfg: ConfigFile) -> void:
 	cfg.set_value("controls","opacity",opacity_index)
 	cfg.set_value("controls","inset",inset_index)
 	cfg.set_value("vehicle","fuel",fuel)
+	cfg.set_value("graphics","rear_view",mirror_enabled)
 
 func read_settings(cfg: ConfigFile) -> void:
 	scale_index=clampi(int(cfg.get_value("controls","pedal_scale",1)),0,2)
 	opacity_index=clampi(int(cfg.get_value("controls","opacity",2)),0,2)
 	inset_index=clampi(int(cfg.get_value("controls","inset",0)),0,2)
 	fuel=clampf(float(cfg.get_value("vehicle","fuel",1.0)),0.0,1.0)
+	mirror_enabled=bool(cfg.get_value("graphics","rear_view",OS.get_name()!="Android"))
 
 func release_controls() -> void:
 	gas_depth=0.0
@@ -133,6 +138,12 @@ func activate(id: String) -> void:
 			else:
 				inset_index=(inset_index+1)%3
 			save=true
+		"mirror":
+			mirror_enabled=not mirror_enabled
+			mirror_delay=0.0
+			update_mirror(0.0)
+			g.notice="Зеркало включено." if mirror_enabled else "Зеркало отключено для плавности."
+			save=true
 		"fill":
 			if absf(car.speed)<=0.4:
 				fuel=1.0
@@ -145,18 +156,21 @@ func activate(id: String) -> void:
 	g.update_hud()
 
 func update_mirror(dt: float) -> void:
-	if not g.driving or not g.first_person or g.tablet_open or g.history_open or g.application_suspended:
+	if not mirror_enabled or not g.driving or not g.first_person or g.tablet_open or g.history_open or g.application_suspended:
 		mirror_live=false
 		mirror_delay=0.0
-		mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		if mirror.render_target_update_mode!=SubViewport.UPDATE_DISABLED:
+			mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		return
 	mirror_live=true
 	mirror_delay-=dt
 	if mirror_delay>0.0:
 		return
 	var render_quality: int=g.effective_quality()
-	mirror_delay=1.0/float([6,10,14][render_quality])
-	var mirror_size: Vector2i=[Vector2i(224,62),Vector2i(288,79),Vector2i(320,88)][render_quality]
+	mirror_delay=1.0/float([4,8,12][render_quality])
+	var mirror_size: Vector2i=[Vector2i(160,44),Vector2i(224,62),Vector2i(288,79)][render_quality]
+	rear.far=[30.0,40.0,55.0][render_quality]
+	mirror_refreshes+=1
 	if mirror.size!=mirror_size:
 		mirror.size=mirror_size
 	rear.global_transform=car.global_transform*Transform3D(Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,-0.09),Vector3(0,1.63,1.94))
@@ -248,7 +262,7 @@ func layout(screen: Vector2) -> void:
 		g.place_control(context[i],Rect2(w-390,92+i*53,213,47))
 	panel_rect=Rect2(w*0.5-240,205,424,252)
 	for i in range(OPTIONS.size()):
-		place(OPTIONS[i],panel_rect.position.x+12+(i%2)*203,217+floori(i/2.0)*58,197,52)
+		place(OPTIONS[i],panel_rect.position.x+12+(i%2)*203,217+floori(i/2.0)*47,197,42)
 	# All bottom controls share a fixed screen edge and move inwards together.
 	var u:=xpad+131.0*factor
 	wheel_radius=101.0*factor
@@ -416,10 +430,10 @@ func information() -> void:
 
 func preferences() -> void:
 	box(panel_rect,Color("#081522ff"),16,EDGE)
-	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),"Заправить  %d%%"%roundi(fuel*100),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Готово"]
+	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),"Заправить  %d%%"%roundi(fuel*100),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово"]
 	for i in range(OPTIONS.size()):
 		var r:=area(OPTIONS[i])
-		box(r,Color("#1d5367") if i==7 else Color("#182e40"),9,ICE if i==7 else EDGE)
+		box(r,Color("#1d5367") if OPTIONS[i]=="close" else Color("#182e40"),9,ICE if OPTIONS[i]=="close" else EDGE)
 		caption(r,texts[i],17)
 
 func pedal(id:String,depth:float,ink:Color,label:String) -> void:

@@ -30,21 +30,29 @@ static func lane_route(roads: RoadNetwork,from_edge: int,goal_edge: int,cycle: b
 		return empty
 	if from_edge==goal_edge and not cycle:
 		return empty
-	var queue: Array=[[from_edge]]
-	var seen: Dictionary={from_edge:true}
-	while not queue.is_empty():
-		var path: Array=queue.pop_front()
-		for n in roads.choices(int(path.back())):
-			var candidate: Array=path.duplicate()
-			candidate.append(n)
+	# Same FIFO breadth-first order and cycle semantics, without cloning a path
+	# for every adjacent lane. Only reconstruct the successful path.
+	var parents:=PackedInt32Array()
+	parents.resize(roads.edges.size())
+	parents.fill(-2)
+	parents[from_edge]=-1
+	var queue: Array[int]=[from_edge]
+	var head:=0
+	while head<queue.size():
+		var current:int=queue[head]
+		head+=1
+		for n in roads.choices(current):
 			if n==goal_edge:
-				var result: Array[int]=[]
-				for i in range(1,candidate.size()):
-					result.append(int(candidate[i]))
+				var result: Array[int]=[n]
+				var cursor:=current
+				while cursor!=from_edge:
+					result.append(cursor)
+					cursor=parents[cursor]
+				result.reverse()
 				return result
-			if not seen.has(n):
-				seen[n]=true
-				queue.append(candidate)
+			if parents[n]==-2:
+				parents[n]=current
+				queue.append(n)
 	return empty
 
 func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:

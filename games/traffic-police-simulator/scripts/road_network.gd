@@ -22,6 +22,8 @@ var nodes: Array[Vector3]=[]
 var edges: Array[Dictionary]=[]
 var outgoing: Dictionary={}
 var connectors: Dictionary={}
+# Immutable directed adjacency, built once; consumers must not mutate it.
+var lane_choices: Array=[]
 var owners: Dictionary={}
 var parallel_lanes: Dictionary={}
 
@@ -80,6 +82,7 @@ func prepare() -> void:
 	edges.clear()
 	outgoing.clear()
 	connectors.clear()
+	lane_choices.clear()
 	owners.clear()
 	parallel_lanes.clear()
 	# Preserve core node/edge indexes for saved assumptions and regression fixtures.
@@ -114,12 +117,15 @@ func prepare() -> void:
 			parallel_lanes[i]=twin
 			parallel_lanes[twin]=i
 	for e in edges:
+		var options: Array[int]=[]
 		for next_id in outgoing[e["to"]]:
 			var next: Dictionary=edges[int(next_id)]
 			if next["to"]==e["from"]:
 				continue
 			var key:=connector_key(int(e["id"]),int(next_id))
 			connectors[key]=make_connector(e,next)
+			options.append(int(next_id))
+		lane_choices.append(options)
 
 func parallel(edge_id: int) -> int:
 	return int(parallel_lanes.get(edge_id,-1))
@@ -152,12 +158,7 @@ func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
 	return {"points":pts,"arc":arc,"length":length}
 
 func choices(edge_id: int) -> Array[int]:
-	var edge:=edges[edge_id]
-	var result: Array[int]=[]
-	for id in outgoing[edge["to"]]:
-		if edges[int(id)]["to"]!=edge["from"]:
-			result.append(int(id))
-	return result
+	return lane_choices[edge_id]
 
 func route_next(edge_id: int, seed: int) -> int:
 	var options:=choices(edge_id)

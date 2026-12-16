@@ -332,6 +332,8 @@ func _ready() -> void:
 		restore_custody_world()
 		transfers.restore(self)
 	apply_fleet()
+	if OS.get_name()=="Android" and not route_qa and not test_mode and not preview_mode:
+		frame_budget.start_mobile()
 	apply_quality()
 	apply_climate()
 	layout_hud()
@@ -1078,7 +1080,7 @@ func apply_quality() -> void:
 	Engine.max_fps=[30,45,60][render_quality]
 	# Scale only 3D rendering on actual Android; keep HUD at native resolution.
 	if OS.get_name()=="Android":
-		get_viewport().scaling_3d_scale=[0.75,0.85,1.0][render_quality]
+		get_viewport().scaling_3d_scale=[0.65,0.85,1.0][render_quality]
 	for c in cars:
 		if not c.has("service_role"):
 			art.set_civilian_range(c["node"],[28.0,40.0,55.0][render_quality])

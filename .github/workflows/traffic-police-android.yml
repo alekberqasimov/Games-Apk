@@ -31,12 +31,12 @@ jobs:
     env:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.4.1
-      APK_NAME: Traffic_Police_Simulator_v0.21.0.apk
+      APK_NAME: Traffic_Police_Simulator_v0.22.0.apk
       BUILD_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'release' && 'release' || 'test' }}
       TEST_FIXTURE: .github/test-fixtures/traffic-police/public-test-only.jks
       TEST_FIXTURE_BLOB: af8bab9be9fa2a143a857e6abb4724ad5501647a
-      VERSION_CODE: '39'
-      VERSION_NAME: '0.21.0'
+      VERSION_CODE: '40'
+      VERSION_NAME: '0.22.0'
     steps:
       - uses: actions/checkout@v4
       - name: Require permanent signing configuration for official release
@@ -91,12 +91,13 @@ jobs:
           grep '^CUSTODY_TRAFFIC_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           timeout 240 "$GODOT" --headless --path "$GAME" --script res://tools/traffic_route_smoke.gd -- --traffic-qa --physics-60 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^CUSTODY_TRAFFIC_SMOKE_OK.*hz=60' "$RUNNER_TEMP/smoke.log"
-          for tool in city_flow_smoke driving_hud_smoke stability_smoke; do
+          for tool in city_flow_smoke driving_hud_smoke stability_smoke driving_stability_smoke; do
             timeout 120 "$GODOT" --headless --path "$GAME" --script "res://tools/$tool.gd" -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           done
           grep '^CITY_FLOW_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep '^DRIVING_HUD_SMOKE_OK layouts=144' "$RUNNER_TEMP/smoke.log"
           grep '^STABILITY_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
+          grep '^DRIVING_STABILITY_SMOKE_OK routes=9312 ticks=7200' "$RUNNER_TEMP/smoke.log"
           export TRAFFIC_QA_PROFILE=isolated
           export XDG_DATA_HOME="$RUNNER_TEMP/traffic-profile-qa"
           timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/profile_compat_smoke.gd -- --traffic-qa --write-legacy 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
@@ -293,12 +294,12 @@ jobs:
       - name: Upload verified Android package
         uses: actions/upload-artifact@v4
         with:
-          name: TrafficPolice-0.21.0-Android-${{ env.BUILD_CHANNEL }}
+          name: TrafficPolice-0.22.0-Android-${{ env.BUILD_CHANNEL }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v0.21.0' && env.BUILD_CHANNEL == 'test')
+        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v0.22.0' && env.BUILD_CHANNEL == 'test')
         shell: bash
         run: |
           set -euo pipefail
@@ -319,9 +320,9 @@ jobs:
           fi
           cp dist/smoke.log dist/certificate.sha256 "$TARGET/"
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v0.21.0" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v0.22.0" ]; then
             printf 'Godot 4.4.1 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
-            printf '\n## Android CI build\nGodot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v0.21.0. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" >> "$GAME/STATUS.md"
+            printf '\n## Android CI build\nGodot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v0.22.0. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
           fi
           git config user.name "github-actions[bot]"
@@ -330,7 +331,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          test "$branch" = "main" || { test "$branch" = "traffic-police-v0.21.0" && test "$BUILD_CHANNEL" = "test"; }
+          test "$branch" = "main" || { test "$branch" = "traffic-police-v0.22.0" && test "$BUILD_CHANNEL" = "test"; }
           # Rebase only the new publication commit onto concurrent non-game work.
           published=0
           for attempt in 1 2 3 4; do

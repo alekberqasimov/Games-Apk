@@ -9,6 +9,12 @@ var slow_frames:=0
 var slow_windows:=0
 var changes:=0
 
+# Start Android at the conservative graphics profile. User selection can still
+# reset the session cap, and the saved preference is never overwritten.
+func start_mobile() -> void:
+	limit=0
+	reset_window()
+
 func reset_window() -> void:
 	elapsed=0.0
 	frames=0
