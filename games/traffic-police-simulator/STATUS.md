@@ -12,3 +12,6 @@ Base: v0.22.0 22-A (Test code 40). Candidate: Android Test code 41, v0.22.0-b, s
 
 ## Release gate
 This branch is test-only. Do not merge to the stable branch or label production-ready until CI passes and owner confirms real Android driving stability.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 49902250172 from 1ae5b5e02ebc57eabdb255f2ee5bf163759b094c. Artifacts: builds/v0.23.5. Physical Android acceptance remains open.
