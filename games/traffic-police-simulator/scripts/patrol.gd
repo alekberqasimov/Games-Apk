@@ -291,6 +291,7 @@ var ambient_audio_acc := 0.0
 var ambient_audio_density := 0.0
 var sprint_enabled := false
 var quality := 1
+var ultra_low := false
 var sun_light: DirectionalLight3D
 var overlay: MobileOverlay
 var hud_panel: ColorRect
@@ -603,7 +604,7 @@ func build_street_lighting() -> void:
 
 func update_street_lighting(enabled: bool) -> void:
 	lamp_surface.emission_energy_multiplier=2.3 if enabled else 0.0
-	var count:=mini([4,6,8][effective_quality()],street_light_sites.size()) if enabled and not indoors else 0
+	var count:=mini(2 if ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0) else [4,6,8][effective_quality()],street_light_sites.size()) if enabled and not indoors else 0
 	var nearest: Array[Vector3]=[]
 	if count>0:
 		nearest.assign(street_light_sites)
@@ -1140,19 +1141,27 @@ func effective_quality() -> int:
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
 	var render_quality:=effective_quality()
+	var ultra:=ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0)
 	sun_light.shadow_enabled=render_quality>0
 	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][render_quality]
-	camera.far=[100.0,140.0,180.0][render_quality]
-	Engine.max_fps=[30,45,60][render_quality]
+	camera.far=75.0 if ultra else [100.0,140.0,180.0][render_quality]
+	Engine.max_fps=30 if ultra else [30,45,60][render_quality]
 	# Scale only 3D rendering on actual Android; keep HUD at native resolution.
 	if OS.get_name()=="Android":
-		get_viewport().scaling_3d_scale=[0.65,0.85,1.0][render_quality]
+		get_viewport().scaling_3d_scale=0.5 if ultra else [0.65,0.85,1.0][render_quality]
 	for c in cars:
 		if not c.has("service_role"):
-			art.set_civilian_range(c["node"],[28.0,40.0,55.0][render_quality])
+			art.set_civilian_range(c["node"],18.0 if ultra else [28.0,40.0,55.0][render_quality])
 
 func cycle_quality() -> void:
-	quality=(quality+1)%3
+	if ultra_low:
+		ultra_low=false
+		quality=0
+	elif quality==2:
+		ultra_low=true
+		quality=0
+	else:
+		quality+=1
 	frame_budget.reset()
 	frame_stamp_usec=0
 	apply_quality()
@@ -2437,7 +2446,7 @@ func update_hud() -> void:
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
 	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
 	sensitivity_button.text="Камера x%.1f"%sensitivity
-	quality_button.text=("Авто · " if effective_quality()<quality else "")+["Low · 30","Med · 45","High · 60"][effective_quality()]
+	quality_button.text="Ultra Low · 30" if ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0) else (("Авто · " if effective_quality()<quality else "")+["Low · 30","Med · 45","High · 60"][effective_quality()])
 	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
 	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
 	overlay.player_yaw=yaw
