@@ -32,9 +32,7 @@ func build(root: Node3D,roads,art) -> void:
 		var z:=center.z+side*(11.2 if RoadNetwork.wide_axis(center.z) else 7.3)
 		# Continuous marked zebra crossing across both travel directions.
 		art.crosswalk(root,center.x,z)
-		if junction>=25:
-			continue
-		for person in range(2 if junction<9 else 1):
+		for person in range(2):
 			var body:=Node3D.new()
 			body.name="Pedestrian_%02d"%people.size()
 			root.add_child(body)
@@ -70,7 +68,7 @@ func build(root: Node3D,roads,art) -> void:
 			var dir:=b-a
 			body.rotation.y=atan2(-dir.x,-dir.z)
 			bodies.append(body)
-			people.append({"id":people.size(),"citizen_id":1000+people.size(),"junction":junction,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
+			people.append({"id":people.size(),"citizen_id":1000+people.size(),"junction":junction,"track":person,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
 
 func junction_blocked(node_id: int) -> bool:
 	return active_nodes.has(node_id)
@@ -188,7 +186,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 				continue
 			person["crossing"]=true
 			person["progress"]=0.0
-			active_nodes[junction]=int(active_nodes.get(junction,0)) | (1<<int(person["id"]))
+			active_nodes[junction]=int(active_nodes.get(junction,0)) | (1<<int(person["track"]))
 			started+=1
 		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*walking_speed(person,weather_factor))
 		var candidate:=a.lerp(b,progress/a.distance_to(b))
@@ -215,7 +213,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 			person["progress"]=0.0
 			# Space out repeat crossings; alternating walkers can use the same zebra.
 			person["ready"]=clock+crossing_wait(person)
-			active_nodes[junction]=int(active_nodes[junction]) & ~(1<<int(person["id"]))
+			active_nodes[junction]=int(active_nodes[junction]) & ~(1<<int(person["track"]))
 			if int(active_nodes[junction])==0:
 				active_nodes.erase(junction)
 			completed+=1
@@ -236,7 +234,7 @@ func validate(roads) -> int:
 		checks+=2
 		if person["crossing"]:
 			var node_id: int=person["junction"]
-			assert((int(active_nodes.get(node_id,0)) & (1<<int(person["id"])))!=0)
+			assert((int(active_nodes.get(node_id,0)) & (1<<int(person["track"])))!=0)
 			assert(roads.junction_available(node_id))
 			checks+=2
 	return checks
