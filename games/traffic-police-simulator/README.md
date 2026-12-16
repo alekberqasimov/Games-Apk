@@ -1,5 +1,13 @@
 # Traffic Police Simulator — Godot 4.4.1
 
+## v0.18.4 · Traffic Police Test
+
+After checking a wanted citizen or completing the driver checks, choose «Задержать лично» or «Подкрепление · 5 с». For a personal delivery, escort the person to your stopped car and use «Посадить в авто». Drive manually or align with the lane at 9 km/h or slower and tap «Авто до участка». Get out near the blue marker and choose «Передать в участок». A correct delivery adds up to five reputation points. See [acceptance checks](docs/CUSTODY_QA.md).
+
+The signed test APK and its ZIP are published under `builds/v0.18.4/` after verification. Use the same test channel to retain the existing profile.
+
+## Previous versions
+
 v0.13.1 Performance candidate. Previous v0.11.0 verified artifact: https://github.com/alekberqasimov/Games-Apk/actions/runs/49281133352 . All prior patrol, garage, 15 career stages, climate, steering and siren autopilot priority retained; dispatch completion remains five seconds.
 
 Explore 25 connected intersections, 96 directed lanes and four outer districts. The two perimeter avenues have two physical lanes in each direction. The original city center and station remain in place. The map and district name reflect the wider world. Outer architecture uses lighter details; traffic is capped at 48 civilian vehicles and 34 pedestrians. Ordinary AI selects lanes at junctions, no unrestricted mid-block lane changes yet. Android device acceptance and CI pending.

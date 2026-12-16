@@ -194,7 +194,9 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 		return ""
 	var dt:=clampf(delta,0.001,0.05)
 	var body:=target["node"] as Node3D
-	if not chasing and vehicle.position.distance_to(body.position)<=7.6:
+	var waypoint:=target.has("stop_position")
+	var reached:=not turning and edge==int(target["edge"]) and vehicle.position.distance_to(target["stop_position"])<=1.6 if waypoint else vehicle.position.distance_to(body.position)<=7.6
+	if not chasing and reached:
 		stop(roads,vehicle,true)
 		return "arrived"
 	if aligning:
@@ -232,7 +234,7 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 			planned_cycle=cycle
 		next_edge=-1 if route.is_empty() else route[0]
 		if same_ahead:
-			stop_s=minf(stop_s,maxf(s,float(target["s"])-FOLLOW_GAP))
+			stop_s=minf(stop_s,maxf(s,float(target["s"])-(0.0 if waypoint else FOLLOW_GAP)))
 		for c in cars:
 			if not RoadNetwork.occupies(c,edge):
 				continue

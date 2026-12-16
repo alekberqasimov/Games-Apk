@@ -16,7 +16,7 @@
 - 0.18.1 mandatory stability gate: handling, citywide night light, vegetation and dispatch depth. Owner phone acceptance required before expansion.
 - 0.18.2 shared arrears and backup, requested by owner; mandatory stability acceptance remains open.
 - 0.18.3 fast patrol, reputation and simplified dispatch candidate; physical prisoner transport is the next integration stage.
-- 0.18.4 personal custody and station transport candidate; NPC physical transport and door animation remain open.
+- 0.18.4 personal custody, optional station autopilot, intake and journal. Device acceptance, physical NPC transport and door animation remain open.
 - Expanded map, personal economy, command and richer citizen events follow after stability acceptance.
 - 0.19.0 optimization and defect closure.
 - 1.0.0 validated release.

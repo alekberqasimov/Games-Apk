@@ -88,7 +88,7 @@ func move_clear(pos: Vector3,angle: float,obstacles: Array[Node3D],pedestrians: 
 			if not recover or depth>=overlap_depth(position,rotation.y,other)-0.00001:
 				return false
 	for person in pedestrians:
-		if is_instance_valid(person) and pos.distance_squared_to(person.position)<10.0 and footprint_hits_point(pos,angle,person.position):
+		if is_instance_valid(person) and person.visible and pos.distance_squared_to(person.position)<10.0 and footprint_hits_point(pos,angle,person.position):
 			return false
 	return true
 

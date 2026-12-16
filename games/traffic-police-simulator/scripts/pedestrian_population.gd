@@ -91,13 +91,6 @@ func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D) ->
 			return false
 	return true
 
-func visible_bodies() -> Array[Node3D]:
-	var result: Array[Node3D]=[]
-	for body in bodies:
-		if body.visible:
-			result.append(body)
-	return result
-
 func blocks_vehicle(pos: Vector3,angle: float) -> bool:
 	for body in bodies:
 		if not body.visible:

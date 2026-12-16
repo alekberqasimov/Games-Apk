@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.18.4 candidate — Arrest & Transport
-Optional personal custody with restraint/resistance, boarding, station intake, persisted pending case and detention journal. Existing five-second backup remains available. +5 reputation for correct station delivery; no duplicate completion. Code 33; CI pending.
+Optional personal custody with restraint/resistance, boarding, station intake, persisted pending case and detention journal. Existing five-second backup remains available. +5 reputation for correct station delivery; no duplicate completion. Code 33. Added an optional route to the station, walking animation and actual delivery points in the journal. Fixed the tablet button bounds, duplicate occupants on reload and stale hidden pedestrian collisions. The Android workflow checks both the APK and a single-file ZIP.
 
 ## 0.18.3 candidate — Fast Patrol & Reputation
 Five-second support and service waits, fast dispatch availability, close-range pursuit capture without siren on foot or by car, classification-specific reputation 2/4/7/12 with +15 for detention and +3 for debt recovery. Per-shift persisted deduplication, reputation changes in journal, code 32. Dispatch now has one context-specific action after inspection; ДТП is one family with actual scene participant count, no duplicate classification quiz. Physical transport remains open; CI pending.

@@ -118,7 +118,7 @@ func register_event(kind: String,value: int=0,rep_points: int=1) -> void:
 			service_stats["chases"]=int(service_stats["chases"])+1
 			xp+=12
 			reputation=mini(100,reputation+1)
-		"debt_collected":
+		"debt_collected","station_delivery":
 			reputation=mini(100,reputation+maxi(0,rep_points))
 		"case_wrong":
 			mistakes+=1
