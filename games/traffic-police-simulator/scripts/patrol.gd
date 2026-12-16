@@ -7032,7 +7032,13 @@ func ambient_patrol_smoke() -> int:
 	var first_index:=RoadNetwork.CIVILIAN_COUNT-AMBIENT_PATROL_COUNT
 	for index in range(first_index,RoadNetwork.CIVILIAN_COUNT):
 		var c: Dictionary=cars[index]
-		assert(c["state"]=="drive")
+		# Prior scenarios may leave this civilian slot under enforcement.
+		# Replenish it through the normal safe-lane admission before testing startup conversion.
+		if c["state"]!="drive":
+			impound_vehicle(c)
+			c["impound_until"]=clock
+			try_replace_impounded(c)
+		assert(c["state"]=="drive" and (c["node"] as Node3D).visible)
 	configure_city_traffic()
 	assert(cars.size()==count and ambient_patrol_ids.size()==2)
 	configure_city_traffic()
@@ -7503,6 +7509,8 @@ func priority_smoke() -> int:
 func build_outer_districts() -> void:
 	# Lower-detail architecture outside the original downtown; no extra random calls.
 	var steel:=art.material(Color("#566674"),0.75)
+	var east_trim:=art.material(Color("#7db7bb"),0.68)
+	var west_trim:=art.material(Color("#bd8852"),0.79)
 	var glass:=art.material(Color("#456b80"),0.28,0.10)
 	var concrete:=art.material(Color("#c3c7c4"),0.86)
 	var lawn:=art.material(Color("#597c51"),0.92)
@@ -7512,8 +7520,10 @@ func build_outer_districts() -> void:
 				continue
 			var center:=Vector3(cx,0,cz)
 			var district:=RoadNetwork.district(center)
-			var commercial:=district=="Деловой район"
-			var industrial:=district=="Южная промзона"
+			var eastern:=district=="Восточный округ"
+			var western:=district=="Западный округ"
+			var commercial:=district=="Деловой район" or eastern
+			var industrial:=district=="Южная промзона" or western
 			var park:=district=="Западный парк"
 			art.cube(self,center+Vector3(0,0.07,0),Vector3(57,0.16,57),lawn if park else art.stone_mat)
 			if park:
@@ -7535,6 +7545,11 @@ func build_outer_districts() -> void:
 					var wall: Material=steel if industrial else (glass if commercial else art.wall_mats[posmod(i+roundi(cx/42.0)+roundi(cz/42.0),art.wall_mats.size())])
 					art.cube(self,Vector3(x,height*0.5,cz),Vector3(15.0,height,length),wall)
 					art.cube(self,Vector3(x,height+0.22,cz),Vector3(15.7,0.44,length+0.7),concrete)
+					# Distinct district silhouettes and colour accents, entirely inside the block.
+					if eastern or western:
+						var trim: Material=east_trim if eastern else west_trim
+						art.cube(self,Vector3(x,height-0.75,cz-length*0.5-0.1),Vector3(14.8,0.65,0.2),trim)
+						art.cube(self,Vector3(x,height+0.65,cz),Vector3(5.5,0.85,4.8),trim)
 					if industrial:
 						for bay in [-4.0,4.0]:
 							art.cube(self,Vector3(x+bay,1.6,cz-length*0.5-0.08),Vector3(5.7,3.1,0.12),glass)
