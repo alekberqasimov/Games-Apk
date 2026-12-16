@@ -557,8 +557,9 @@ func build_street_lighting() -> void:
 				var wide:=RoadNetwork.wide_axis(axis)
 				var pole_offset:=13.0 if wide else 10.1
 				var head_offset:=6.4 if wide else 3.9
-				var pole:=Vector3(along,0,axis+side*pole_offset)
-				var head:=Vector3(along,5.50,axis+side*head_offset)
+				var lamp_side:= -signf(axis) if absf(axis)>160.0 else side
+				var pole:=Vector3(along,0,axis+lamp_side*pole_offset)
+				var head:=Vector3(along,5.50,axis+lamp_side*head_offset)
 				if not RoadNetwork.roadside_clear(pole,0.15):
 					continue
 				art.cube(self,pole+Vector3(0,2.70,0),Vector3(0.17,5.4,0.17),pole_mat)
@@ -657,6 +658,8 @@ func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ
 # Each car owns a directed edge or its reserved intersection connector.
 func build_traffic() -> void:
 	for edge in roads.edges:
+		if cars.size()>=RoadNetwork.CIVILIAN_COUNT:
+			break
 		var eid: int=edge["id"]
 		# Retain the original 24 cars and spread 24 more across the outer lanes.
 		if eid>=24 and posmod(eid-24,3)!=0:
@@ -3203,7 +3206,7 @@ func city_stabilization_smoke() -> int:
 	for site in vegetation_sites:
 		assert(RoadNetwork.roadside_clear(site["position"],float(site["radius"])))
 		checks+=1
-	assert(street_light_sites.size()==180 and street_lights.size()==8)
+	assert(street_light_sites.size()==174 and street_lights.size()==8)
 	for axis_value in RoadNetwork.AXES:
 		for segment_value in RoadNetwork.Z_SEGMENTS:
 			for offset in [-24.0,0.0,24.0]:
@@ -7582,7 +7585,7 @@ func expanded_city_smoke() -> int:
 				var sample:=roads.connector_pose(eid,out_id,length*float(k)/8.0)
 				assert(probe.road_clear(sample["position"],sample["yaw"]))
 				checks+=1
-	assert(second_lanes==16 and target_id>=0)
+	assert(second_lanes==24 and target_id>=0)
 	# End-to-end route from original city to a new physical lane.
 	var start_pose:=roads.edge_pose(12,16.0)
 	probe.position=start_pose["position"]

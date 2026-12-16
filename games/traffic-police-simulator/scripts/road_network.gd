@@ -106,27 +106,29 @@ func prepare() -> void:
 			nodes.append(Vector3(x*GRID,0,z*GRID))
 	for from_id in range(nodes.size()):
 		outgoing[from_id]=[]
-	for phase in range(3):
-		for from_id in range(nodes.size()):
-			for d in range(4):
-				var target:=nodes[from_id]+direction_vector(d)*GRID
-				var to_id:=nodes.find(target)
-				if to_id<0:
-					continue
-				var core:=from_id<9 and to_id<9
-				var expansion:=from_id>=25 or to_id>=25
-				if (phase==0 and not core) or (phase==1 and (core or expansion)) or (phase==2 and not expansion):
-					continue
-				add_lane(from_id,to_id,d,0)
-	# Physically distinct second lanes in both directions on the north/south avenues.
-	var primary_count:=edges.size()
-	for i in range(primary_count):
-		var e: Dictionary=edges[i]
-		if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z) and absf(nodes[int(e["from"])].x)<=168.0 and absf(nodes[int(e["to"])].x)<=168.0:
-			add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
-			var twin:=edges.size()-1
-			parallel_lanes[i]=twin
-			parallel_lanes[twin]=i
+	# Build old primary lanes and old twins first, then append expansion lanes.
+	for stage in range(2):
+		var first_edge:=edges.size()
+		for phase: int in (range(2) if stage==0 else range(2,3)):
+			for from_id in range(nodes.size()):
+				for d in range(4):
+					var target:=nodes[from_id]+direction_vector(d)*GRID
+					var to_id:=nodes.find(target)
+					if to_id<0:
+						continue
+					var core:=from_id<9 and to_id<9
+					var expansion:=from_id>=25 or to_id>=25
+					if (phase==0 and not core) or (phase==1 and (core or expansion)) or (phase==2 and not expansion):
+						continue
+					add_lane(from_id,to_id,d,0)
+		var primary_end:=edges.size()
+		for i in range(first_edge,primary_end):
+			var e: Dictionary=edges[i]
+			if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z):
+				add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
+				var twin:=edges.size()-1
+				parallel_lanes[i]=twin
+				parallel_lanes[twin]=i
 	for e in edges:
 		var options: Array[int]=[]
 		for next_id in outgoing[e["to"]]:
@@ -229,7 +231,7 @@ func validate() -> int:
 	for e in edges:
 		if int(e["lane"])==1:
 			extra_lanes+=1
-	assert(extra_lanes==16 and parallel_lanes.size()==32)
+	assert(extra_lanes==24 and parallel_lanes.size()==48)
 	for id in parallel_lanes:
 		assert(parallel(parallel(int(id)))==int(id))
 	var checks:=2

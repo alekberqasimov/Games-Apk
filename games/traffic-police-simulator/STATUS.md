@@ -3,11 +3,11 @@
 Base: v0.22.0 22-A (Test code 40). Candidate: Android Test code 41, v0.22.0-b, same Test package/signing. No production release.
 
 ## Implementation
-- Expand road graph from 5x5 (25) to 7x5 (35) junctions, and 96 to 140 directed lanes, while preserving the original 25 node IDs and first 96 lane IDs. Exactly 16 old parallel-lane IDs remain paired.
+- Expand road graph from 5x5 (25) to 7x5 (35) junctions, and 96 to 140 directed lanes, while preserving the original 25 node IDs and first 96 lane IDs. The 16 old second lanes retain their IDs and pairings; eight new second lanes extend the outer avenues (24 total).
 - Expand west/east to x=-252/+252, keep north/south at z=-168/+168, and update collision/road footprint, scene ground, asphalt, sidewalks, markings, minimap and static district tiles.
 - Add West/East outer districts and procedural low-detail blocks. Keep 48 vehicles, 34 pedestrians, and existing scene spawn points, controls, career, profile schema and save package.
 - Keep the pedestrian population on existing 25 crossing nodes to avoid increasing actor count, while new junctions get static markings and traffic lights.
-- 180 street-light fixtures vs 120, with the same pool of only eight actual lights and bounded nearest-light updates.
+- 174 street-light fixtures vs 120, with the same pool of only eight actual lights and bounded nearest-light updates.
 - All existing smoke tests, route equivalence checks (140*141=19740 pairs), native Android build, test signing, ZIP integrity and published Test APK remain mandatory. Physical 15-minute driving acceptance not yet verified.
 
 ## Release gate

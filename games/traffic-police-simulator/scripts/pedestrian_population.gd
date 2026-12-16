@@ -25,13 +25,15 @@ var started := 0
 var palette: Array[Color]=[Color("#577c85"),Color("#9b6550"),Color("#59715a"),Color("#9d9277"),Color("#53617d"),Color("#a87b81")]
 
 func build(root: Node3D,roads,art) -> void:
-	for junction in range(mini(roads.nodes.size(),25)):
+	for junction in range(roads.nodes.size()):
 		var center: Vector3=roads.nodes[junction]
 		# Cross the vertical road on the interior side of the junction.
 		var side:=1.0 if center.z<RoadNetwork.OUTER_AXIS-1.0 else -1.0
 		var z:=center.z+side*(11.2 if RoadNetwork.wide_axis(center.z) else 7.3)
 		# Continuous marked zebra crossing across both travel directions.
 		art.crosswalk(root,center.x,z)
+		if junction>=25:
+			continue
 		for person in range(2 if junction<9 else 1):
 			var body:=Node3D.new()
 			body.name="Pedestrian_%02d"%people.size()
@@ -222,7 +224,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 				(arms[i] as Node3D).rotation.x=0.0
 
 func validate(roads) -> int:
-	var expected: int=18+maxi(0,roads.nodes.size()-9)
+	var expected: int=18+maxi(0,mini(roads.nodes.size(),25)-9)
 	assert(people.size()==expected and bodies.size()==expected)
 	var checks:=1
 	for person in people:
