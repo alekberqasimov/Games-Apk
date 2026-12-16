@@ -7,7 +7,8 @@ const VEHICLES := [
 	{"name":"Перехватчик","style":2,"rank":6,"speed":27.0,"accel":4.8,"plate":"PATROL 03"},
 	{"name":"Дежурный кроссовер","style":1,"rank":4,"speed":24.0,"accel":4.7,"plate":"PATROL 04","paint":"#bccfdf"},
 	{"name":"Спецседан","style":0,"rank":8,"speed":28.0,"accel":5.1,"plate":"PATROL 05","paint":"#aabac8"},
-	{"name":"Командирский SUV","style":1,"rank":11,"speed":29.0,"accel":5.3,"plate":"PATROL 06","paint":"#d7d2c6"}
+	{"name":"Командирский SUV","style":1,"rank":11,"speed":29.0,"accel":5.3,"plate":"PATROL 06","paint":"#d7d2c6"},
+	{"name":"Мотопатруль ДПС","style":3,"rank":4,"speed":24.0,"accel":5.4,"plate":"MOTO 07","paint":"#e8f0f5"}
 ]
 const UPGRADES := [
 	{"name":"Двигатель +","price":180},

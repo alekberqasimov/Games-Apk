@@ -135,6 +135,13 @@ var traffic_ns: Button
 var traffic_ew: Button
 var traffic_stop: Button
 var crew_order_button: Button
+var crew_escort_button: Button
+var crew_recall_button: Button
+var escort_unit_id := -1
+var escort_previous_goals: Array=[]
+var escort_arrival_count := 0
+var escort_started := 0.0
+var escort_marker: Label3D
 var traffic_started := 0.0
 var traffic_initial := 0
 var traffic_passed := 0
@@ -1101,6 +1108,7 @@ func advance_traffic(dt: float) -> void:
 		traffic_index.relocate(car,old_cell,old_edge,old_change)
 	traffic_index.finish()
 	population.end_vehicle_pass()
+	update_escort_duty()
 	traffic_ticks+=1
 	for item in traffic_signals:
 		var green_now:=not population.junction_blocked(int(item["node"])) and roads.green(int(item["node"]),int(item["dir"]),clock)
@@ -2229,6 +2237,9 @@ func build_hud() -> void:
 	traffic_ew=button_at("Запад ↔ Восток",Rect2(0,0,200,48),func(): traffic_axis(1))
 	traffic_stop=button_at("Всем стоп",Rect2(0,0,200,48),func(): traffic_axis(-1))
 	crew_order_button=button_at("Экипаж в район",Rect2(0,0,200,48),assign_patrol_district)
+	crew_escort_button=button_at("Сопровождение",Rect2(0,0,200,48),begin_escort_duty)
+	crew_recall_button=button_at("Отозвать экипаж",Rect2(0,0,200,48),func(): end_escort_duty(false))
+	terminal_style(crew_escort_button,"primary")
 	terminal_style(traffic_stop,"primary")
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
@@ -2306,6 +2317,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(traffic_ew,Rect2(480,340,210,46))
 	place_control(traffic_stop,Rect2(480,394,210,46))
 	place_control(crew_order_button,Rect2(480,286,210,46))
+	place_control(crew_escort_button,Rect2(480,340,210,46))
+	place_control(crew_recall_button,Rect2(480,394,210,46))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(custody_action_button,Rect2(w-256,h-297,240,62))
@@ -3699,7 +3712,7 @@ func layout_tablet(size: Vector2) -> void:
 	for i in range(fleet_buttons.size()):
 		place_control(fleet_buttons[i],Rect2(x+18+float(i%3)*(fw+12),y+54+floori(float(i)/3.0)*58.0,fw,52))
 	for i in range(upgrade_buttons.size()):
-		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(tw+8),y+176,tw,48))
+		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(tw+8),y+284,tw,48))
 	for i in range(specialty_buttons.size()):
 		place_control(specialty_buttons[i],Rect2(x+18+float(i)*(tw+8),y+118,tw,50))
 	var cw:=(w-60.0)/3.0
@@ -3728,7 +3741,7 @@ func layout_tablet(size: Vector2) -> void:
 		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and garage_view:
-		place_control(tablet_result,Rect2(x+20,y+238,w-40,h-390))
+		place_control(tablet_result,Rect2(x+20,y+345,w-40,h-495))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and career_view:
 		var career_w:=(w-76.0)/6.0
@@ -5409,7 +5422,9 @@ func career_expansion_smoke() -> int:
 	assert(legacy.balance==435 and legacy.projected_pay()==130 and legacy.earned_awards.is_empty())
 	assert(legacy.service_stats["cases"]==0 and legacy.specialty==0 and legacy.shift_allowance==0)
 	var vehicles:=FleetState.new()
-	assert(FleetState.VEHICLES.size()==6 and FleetState.UPGRADES.size()==4)
+	assert(FleetState.VEHICLES.size()==7 and FleetState.UPGRADES.size()==4)
+	assert(not vehicles.choose(6,3) and vehicles.choose(6,4) and int(FleetState.VEHICLES[6]["style"])==3)
+	assert(vehicles.choose(5,11) and vehicles.speed()==29.0)
 	assert(not vehicles.choose(5,10) and vehicles.choose(5,11) and vehicles.speed()==29.0)
 	legacy.balance=300
 	assert(vehicles.purchase(2,legacy) and vehicles.purchase(3,legacy) and legacy.balance==0)
@@ -5798,6 +5813,10 @@ func restore_custody_world() -> void:
 
 func begin_personal_custody() -> void:
 	if driving or custody.active() or field_support.active():
+		return
+	if fleet.selected==6:
+		notice="На мотопатруле нельзя перевозить задержанного. Вызовите экипаж поддержки."
+		update_hud()
 		return
 	var source: String=""
 	var key: int=-1
@@ -7987,6 +8006,88 @@ func finish_traffic_control(evaluate: bool) -> void:
 	else:
 		notice="Светофор работает автоматически. "+("Нет подтверждённой разгрузки или награда уже получена." if evaluate else "Регулировка закончена.")
 
+func escort_station_edge() -> int:
+	var nearest:=-1
+	var distance:=INF
+	for edge in roads.edges:
+		var point: Vector3=edge["end"]
+		var d:=point.distance_squared_to(STATION_POINT)
+		if d<distance:
+			distance=d
+			nearest=int(edge["id"])
+	return nearest
+
+func begin_escort_duty() -> void:
+	if escort_unit_id>=0 or career.rank_index<9 or not career.can_accept() or not no_open_cases() or driving or indoors or tablet_open or history_open:
+		return
+	if officer.position.distance_to(STATION_POINT)<70.0:
+		notice="Сопровождение назначают вне участка. Отъедьте в другой район."
+		update_hud()
+		return
+	var goal:=escort_station_edge()
+	if goal<0:
+		return
+	for id in ambient_patrol_ids:
+		var car: Dictionary=cars[id]
+		if car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0 or transfers.jobs.has(int(car["id"])):
+			continue
+		if (car["node"] as Node3D).position.distance_to(STATION_POINT)<65.0:
+			continue
+		escort_unit_id=id
+		escort_previous_goals=(car["patrol_goals"] as Array).duplicate()
+		escort_arrival_count=int(car["patrol_visits"])
+		escort_started=clock
+		car["patrol_goals"]=[goal]
+		car["patrol_goal_index"]=0
+		car["next_edge"]=-1
+		escort_marker=Label3D.new()
+		escort_marker.text="КОЛОННА · СОПРОВОЖДЕНИЕ"
+		escort_marker.font_size=40
+		escort_marker.pixel_size=0.009
+		escort_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		escort_marker.position=Vector3(0,2.75,0)
+		escort_marker.modulate=Color("#f6d983")
+		(car["node"] as Node3D).add_child(escort_marker)
+		notice="Сопровождение: проведите экипаж к участку, соблюдая дистанцию."
+		update_hud()
+		return
+	notice="Свободного экипажа нет. Повторите назначение позже."
+	update_hud()
+
+func update_escort_duty() -> void:
+	if escort_unit_id<0:
+		return
+	var car: Dictionary=cars[escort_unit_id]
+	if not career.can_accept() or clock-escort_started>240.0 or car["state"]!="drive":
+		end_escort_duty(false)
+		return
+	var target:=car["node"] as Node3D
+	if int(car["patrol_visits"])>escort_arrival_count and target.position.distance_to(STATION_POINT)<42.0 and patrol_car.position.distance_to(STATION_POINT)<42.0 and clock-escort_started>=10.0:
+		end_escort_duty(true)
+
+func end_escort_duty(completed: bool) -> void:
+	if escort_unit_id<0:
+		return
+	var id:=escort_unit_id
+	var car: Dictionary=cars[id]
+	car["patrol_goals"]=escort_previous_goals.duplicate()
+	car["patrol_goal_index"]=0
+	if not car["turning"] and int(car.get("change_to",-1))<0:
+		car["next_edge"]=-1
+	escort_unit_id=-1
+	escort_previous_goals.clear()
+	if is_instance_valid(escort_marker):
+		escort_marker.queue_free()
+	escort_marker=null
+	if completed and career.claim_reputation(900+id,"escort_duty",1)>0:
+		career.register_event("dispatch_complete",75)
+		notice="Колонна доставлена. Премия 75 AZN, +25 XP."
+		if not test_mode and not preview_mode:
+			save_profile()
+	else:
+		notice="Сопровождение прекращено. Экипаж вернулся к обычному маршруту."
+	update_hud()
+
 func assign_patrol_district() -> void:
 	if career.rank_index<7 or not career.can_accept() or not no_open_cases() or driving or indoors or clock-crew_order_at<30.0 or tablet_open or history_open:
 		return
@@ -8020,9 +8121,15 @@ func refresh_traffic_control_hud() -> void:
 	traffic_ns.visible=field and controlling
 	traffic_ew.visible=field and controlling
 	traffic_stop.visible=field and controlling
-	crew_order_button.visible=field and not controlling and traffic_button.visible and career.rank_index>=7
+	crew_order_button.visible=field and not controlling and traffic_button.visible and career.rank_index>=7 and escort_unit_id<0
 	crew_order_button.disabled=clock-crew_order_at<30.0
+	crew_escort_button.visible=field and not controlling and traffic_button.visible and career.rank_index>=9 and escort_unit_id<0
+	crew_escort_button.disabled=officer.position.distance_to(STATION_POINT)<70.0
+	crew_recall_button.visible=field and not controlling and escort_unit_id>=0
 	if not controlling:
+		if escort_unit_id>=0 and not driving:
+			status.text="СОПРОВОЖДЕНИЕ · %d сек."%maxi(0,ceili(240.0-clock+escort_started))
+			evidence.text="Доставьте отмеченный экипаж к участку. Два автомобиля должны прибыть вместе."
 		return
 	target_button.visible=false
 	stop_button.visible=false
@@ -8067,5 +8174,7 @@ func career_traffic_batch_smoke() -> int:
 	assert(network.set_manual(4,-1,16.0) and not network.green(4,0,20.0))
 	network.clear_manual()
 	assert(network.manual_node==-1 and network.green(4,0,0.0)==(network.signal_phase(4,0.0)<RoadNetwork.NS_END))
+	assert(FleetState.VEHICLES.size()==7 and int(FleetState.VEHICLES[6]["style"])==3)
+	assert(is_instance_valid(crew_escort_button) and is_instance_valid(crew_recall_button))
 	print("CAREER_TRAFFIC_BATCH_SMOKE_OK")
 	return 12

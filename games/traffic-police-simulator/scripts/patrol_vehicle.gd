@@ -6,6 +6,10 @@ const MAX_REVERSE := 6.0
 const HALF_WIDTH := 1.10
 const HALF_LENGTH := 2.26
 const WHEELBASE := 2.68
+var bike_mode := false
+var hull_width := HALF_WIDTH
+var hull_length := HALF_LENGTH
+var wheelbase := WHEELBASE
 var max_forward := MAX_FORWARD
 var acceleration := 4.2
 var brake_power := 12.0
@@ -61,8 +65,8 @@ func axes(angle: float) -> Array[Vector2]:
 
 func road_clear(pos: Vector3, angle: float) -> bool:
 	var basis2:=axes(angle)
-	for x in [-HALF_WIDTH,HALF_WIDTH]:
-		for z in [-HALF_LENGTH,HALF_LENGTH]:
+	for x in [-hull_width,hull_width]:
+		for z in [-hull_length,hull_length]:
 			var point:=Vector2(pos.x,pos.z)+basis2[0]*float(x)+basis2[1]*float(z)
 			if not RoadNetwork.corridor(point):
 				return false
@@ -77,7 +81,7 @@ func overlap_depth(pos: Vector3, angle: float, other: Node3D) -> float:
 	var all_axes: Array[Vector2]=[own[0],own[1],theirs[0],theirs[1]]
 	var depth:=INF
 	for axis in all_axes:
-		var a:=absf(axis.dot(own[0]))*HALF_WIDTH+absf(axis.dot(own[1]))*HALF_LENGTH
+		var a:=absf(axis.dot(own[0]))*hull_width+absf(axis.dot(own[1]))*hull_length
 		var b:=absf(axis.dot(theirs[0]))*1.10+absf(axis.dot(theirs[1]))*2.25
 		var penetration:=a+b+0.08-absf(delta.dot(axis))
 		if penetration<=0.0:
@@ -115,7 +119,7 @@ static func footprint_hits_point(pos: Vector3,angle: float,point: Vector3) -> bo
 func steering_limit_at(velocity: float) -> float:
 	var magnitude:=absf(velocity)
 	var original:=lerpf(0.51,0.16,clampf(magnitude/maxf(1.0,max_forward),0.0,1.0))
-	var high_speed:=minf(original,atan(13.0*WHEELBASE/maxf(1.0,velocity*velocity)))
+	var high_speed:=minf(original,atan(13.0*wheelbase/maxf(1.0,velocity*velocity)))
 	var limit:=lerpf(original,high_speed,smoothstep(12.5,25.0,magnitude))
 	return limit*lerpf(0.76,1.0,clampf(traction,0.0,1.0))
 
@@ -151,7 +155,7 @@ func step(throttle: float, steer: float, brake: bool, dt: float, obstacles: Arra
 		if not brake and speed>corner_speed_at(steering) and absf(steering)>0.22:
 			speed=move_toward(speed,corner_speed_at(steering),3.5*traction*sub)
 		var limit:=steering_limit_at(speed)
-		var angle:=wrapf(rotation.y-speed/WHEELBASE*tan(steering*limit)*sub,-PI,PI)
+		var angle:=wrapf(rotation.y-speed/wheelbase*tan(steering*limit)*sub,-PI,PI)
 		var forward:=Vector3(-sin(angle),0,-cos(angle))
 		var pos:=position+forward*speed*sub
 		var recover:=throttle<-0.06 and speed<0.0 and not brake
@@ -196,13 +200,72 @@ func make_siren() -> AudioStreamWAV:
 	stream.loop_end=samples
 	return stream
 
+func make_motorcycle(art,paint: Color,plate: String) -> void:
+	# Original procedural two-wheel police vehicle; no external assets.
+	var body:=Node3D.new()
+	body.name="MotorcycleBody"
+	shell.add_child(body)
+	var white:=art.material(paint,0.4,0.18)
+	var dark:=art.material(Color("#172630"),0.8)
+	var rubber:=art.material(Color("#111a20"),0.94)
+	var steel:=art.material(Color("#a8bdc6"),0.35,0.48)
+	var blue_paint:=art.material(Color("#235c9b"),0.48,0.14)
+	art.oval(body,Vector3(0,0.82,0.0),Vector3(0.62,0.32,1.70),white)
+	art.oval(body,Vector3(0,1.07,0.26),Vector3(0.55,0.22,0.73),rubber)
+	art.cube(body,Vector3(0,0.87,-0.67),Vector3(0.54,0.36,0.66),blue_paint)
+	art.cube(body,Vector3(0,1.06,-0.67),Vector3(0.84,0.065,0.08),steel)
+	art.cube(body,Vector3(0,0.58,0.38),Vector3(0.28,0.16,1.26),steel)
+	for side in [-1,1]:
+		art.cube(body,Vector3(float(side)*0.23,0.56,0.39),Vector3(0.06,0.08,1.0),steel)
+		art.cube(body,Vector3(float(side)*0.30,0.82,0.68),Vector3(0.29,0.36,0.32),white)
+		art.cube(body,Vector3(float(side)*0.34,0.96,-0.84),Vector3(0.05,0.30,0.09),steel)
+	var rigs: Array[Node3D]=[]
+	for front in [true,false]:
+		var rig:=Node3D.new()
+		rig.position=Vector3(0,0.40,-1.03 if front else 1.03)
+		rig.set_meta("front",front)
+		body.add_child(rig)
+		var spin:=Node3D.new()
+		rig.add_child(spin)
+		rig.set_meta("spin",spin)
+		art.oval(spin,Vector3.ZERO,Vector3(0.20,0.78,0.78),rubber)
+		art.oval(spin,Vector3.ZERO,Vector3(0.23,0.43,0.43),steel)
+		for k in range(6):
+			var angle:=float(k)*TAU/6.0
+			art.cube(spin,Vector3(0,sin(angle)*0.25,cos(angle)*0.25),Vector3(0.24,0.06,0.06),dark)
+		rigs.append(rig)
+	# Stylized rider remains visible while the officer is driving.
+	art.oval(body,Vector3(0,1.50,0.28),Vector3(0.51,0.65,0.36),dark)
+	art.oval(body,Vector3(0,1.92,0.06),Vector3(0.39,0.39,0.39),white)
+	art.cube(body,Vector3(0,1.90,-0.16),Vector3(0.25,0.13,0.045),blue_paint)
+	for side in [-1,1]:
+		art.cube(body,Vector3(float(side)*0.23,1.43,-0.35),Vector3(0.14,0.12,0.69),dark)
+		art.cube(body,Vector3(float(side)*0.26,1.02,0.44),Vector3(0.15,0.70,0.13),dark)
+	var blue_lens:=art.cube(body,Vector3(-0.18,1.24,-0.72),Vector3(0.18,0.12,0.13),steel)
+	var red_lens:=art.cube(body,Vector3(0.18,1.24,-0.72),Vector3(0.18,0.12,0.13),steel)
+	var head:=art.cube(body,Vector3(0,0.88,-1.14),Vector3(0.26,0.23,0.09),steel)
+	head.name="MotorcycleHeadlamp"
+	shell.set_meta("doors",PatrolDoors.new())
+	shell.set_meta("chassis",body)
+	shell.set_meta("wheel_rigs",rigs)
+	shell.set_meta("blue_lens",blue_lens)
+	shell.set_meta("red_lens",red_lens)
+	shell.set_meta("vehicle_plate",plate)
+
 func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -> void:
 	if is_instance_valid(shell):
 		remove_child(shell)
 		shell.queue_free()
 	shell=Node3D.new()
 	add_child(shell)
-	art.make_vehicle(shell,paint,style,true,plate,true)
+	bike_mode=style==3
+	hull_width=0.55 if bike_mode else HALF_WIDTH
+	hull_length=1.26 if bike_mode else HALF_LENGTH
+	wheelbase=2.06 if bike_mode else WHEELBASE
+	if bike_mode:
+		make_motorcycle(art,paint,plate)
+	else:
+		art.make_vehicle(shell,paint,style,true,plate,true)
 	doors=shell.get_meta("doors") as PatrolDoors
 	chassis=shell.get_meta("chassis") as Node3D
 	wheel_rigs.assign(shell.get_meta("wheel_rigs",[]))
@@ -238,10 +301,10 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -
 		amber.emission_enabled=true
 		amber.emission=Color("#ff9c22")
 		blinkers.append(amber)
-		art.cube(chassis,Vector3(side*0.835,0.80+tall*0.5,2.07),Vector3(0.10,0.10,0.14),amber)
-		art.cube(chassis,Vector3(side*0.825,0.79+tall*0.5,-2.04),Vector3(0.10,0.095,0.14),amber)
-		art.cube(chassis,Vector3(side*0.64,0.91+tall*0.5,2.08),Vector3(0.27,0.065,0.085),brake_material)
-		art.cube(chassis,Vector3(side*0.37,0.81+tall*0.5,2.09),Vector3(0.13,0.065,0.08),reverse_material)
+		art.cube(chassis,Vector3(side*(0.24 if bike_mode else 0.835),0.80+tall*0.5,1.12 if bike_mode else 2.07),Vector3(0.09,0.10,0.10),amber)
+		art.cube(chassis,Vector3(side*(0.25 if bike_mode else 0.825),0.79+tall*0.5,-1.14 if bike_mode else -2.04),Vector3(0.09,0.095,0.10),amber)
+		art.cube(chassis,Vector3(side*(0.16 if bike_mode else 0.64),0.91+tall*0.5,1.14 if bike_mode else 2.08),Vector3(0.14 if bike_mode else 0.27,0.065,0.085),brake_material)
+		art.cube(chassis,Vector3(side*(0.16 if bike_mode else 0.37),0.81+tall*0.5,1.15 if bike_mode else 2.09),Vector3(0.12,0.065,0.08),reverse_material)
 	brake_material.emission_energy_multiplier=0.0
 	reverse_material.emission_energy_multiplier=0.0
 	update_lights(0.0)
@@ -444,7 +507,7 @@ func update_motion_fx(dt: float,autopilot: bool,driving: bool) -> void:
 	chassis.rotation.z=body_roll
 	var steer_angle: float=steering*steering_limit_at(speed)
 	if autopilot:
-		steer_angle=atan(-yaw_rate*WHEELBASE/maxf(1.0,magnitude))
+		steer_angle=atan(-yaw_rate*wheelbase/maxf(1.0,magnitude))
 	for mount in wheel_rigs:
 		mount.rotation.y=clampf(-steer_angle,-0.51,0.51) if bool(mount.get_meta("front",false)) and driving else 0.0
 		var spin:=mount.get_meta("spin") as Node3D
@@ -506,4 +569,4 @@ func update_lights(dt: float) -> void:
 
 func set_inside(inside: bool) -> void:
 	shell.visible=not inside
-	cockpit.visible=inside
+	cockpit.visible=inside and not bike_mode
