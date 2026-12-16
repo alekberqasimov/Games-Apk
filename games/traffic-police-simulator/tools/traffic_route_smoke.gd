@@ -8,6 +8,8 @@ func _initialize() -> void:
 	call_deferred("probe")
 
 func probe() -> void:
+	var hz:=60 if "--physics-60" in OS.get_cmdline_user_args() else 20
+	var dt:=1.0/float(hz)
 	var packed=load("res://main.tscn")
 	for starting_edge in [0,38,57,92]:
 		var game=packed.instantiate()
@@ -37,7 +39,7 @@ func probe() -> void:
 		assert(game.driving and game.auto_button.visible)
 		game.toggle_navigation()
 		assert(game.navigation.active)
-		game.apply_drive_controls(0.0,0.2,false,0.05)
+		game.apply_drive_controls(0.0,0.2,false,dt)
 		assert(not game.navigation.active)
 		car.speed=0.0
 		if starting_edge in [38,92]:
@@ -45,18 +47,18 @@ func probe() -> void:
 		game.toggle_navigation()
 		assert(game.navigation.active)
 		var t=0
-		while game.navigation.active and t<4000:
-			game.apply_drive_controls(0.0,0.0,false,0.05)
-			game.advance_traffic(0.05)
+		while game.navigation.active and t<200*hz:
+			game.apply_drive_controls(0.0,0.0,false,dt)
+			game.advance_traffic(dt)
 			assert(not game.population.blocks_vehicle(car.position,car.rotation.y))
 			for other in game.cars:
 				var node=other["node"]
 				if node.position.distance_squared_to(car.position)<36.0:
 					assert(not car.overlaps(car.position,car.rotation.y,node))
-			if t%10==0:
+			if t%maxi(1,roundi(hz*0.15))==0:
 				game.update_hud()
 			t+=1
-		print("TRAFFIC edge=",starting_edge," siren=",car.siren_on," cars=",game.cars.size()," people=",game.population.people.size()," seconds=",t*0.05," speed=",car.speed," distance=",car.position.distance_to(game.STATION_POINT)," state=",game.navigation.state," collisions=",game.collision_count)
+		print("TRAFFIC edge=",starting_edge," siren=",car.siren_on," cars=",game.cars.size()," people=",game.population.people.size()," seconds=",t*dt," speed=",car.speed," distance=",car.position.distance_to(game.STATION_POINT)," state=",game.navigation.state," collisions=",game.collision_count)
 		if game.navigation.active:
 			push_error("Station route timeout from lane %d"%starting_edge)
 			quit(4)
@@ -72,5 +74,5 @@ func probe() -> void:
 		assert(not game.custody.active() and game.custody.history.size()==1)
 		print("DELIVERED manual_override=true intake=true")
 		game.free()
-	print("CUSTODY_TRAFFIC_SMOKE_OK arrived=4/4 vehicles=48 pedestrians=34 siren=on/off manual_override=true")
+	print("CUSTODY_TRAFFIC_SMOKE_OK arrived=4/4 vehicles=48 pedestrians=34 siren=on/off manual_override=true hz=",hz)
 	quit()

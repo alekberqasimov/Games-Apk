@@ -18,6 +18,9 @@
 - 0.18.3 fast patrol, reputation and simplified dispatch candidate; physical prisoner transport is the next integration stage.
 - 0.18.4 personal custody, optional station autopilot, intake and journal. Device acceptance, physical NPC transport and door animation remain open.
 - 0.18.5 station route in traffic, fixes for queueing with the siren and rear clearance. Verify in-place update and real Android performance next.
+- 0.18.6 animated doors, two independent patrols for transport, a waiting list and live journal. Next check update compatibility and smoothness on Android, especially around blocked curbs.
 - Expanded map, personal economy, command and richer citizen events follow after stability acceptance.
-- 0.19.0 optimization and defect closure.
+- 0.19.0 coordinated crossings, autopilot wait messages, rendering and traffic optimization. Local signed Android Test build verified.
+- 0.19.1 candidate for device feedback and frame pacing. Check long shifts and route delays in rain before expanding the city.
 - 1.0.0 validated release.
+- 0.20.0 driving console. Next step is Android device acceptance.

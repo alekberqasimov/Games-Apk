@@ -1,4 +1,13 @@
+## 0.20.0
+Animated pedals, drive console, transmission, signals, rear view, adjustable controls and safe-area layout. Added touch regression suite. Android Test code 38.
+
 # Changelog
+
+## 0.19.0 · City traffic and performance
+Code 36. Two pedestrian tracks share a crossing window. The final walker releases the junction. Autopilot explains delays and displays a signal countdown. Fixed signal parts and road markings now use 100 local groups for 600 pieces. The traffic loop reuses checked transforms, updates changed spatial memberships and checks nearby walkers. New tests exercise both 20 and 60 simulation steps per second.
+
+## 0.18.6 · Patrol doors and crew transport
+Code 35. All three fleet bodies and both city patrols have animated doors. After a field handoff, a crew boards the passenger and drives to the station under normal traffic rules. A queue, yellow markers and live journal entries track overlapping cases. Active transfers resume after a reload. Completed and older handoffs stay closed. The Android workflow checks the three-case queue, all twelve player door hinges and the compiled vehicle and crew scripts.
 
 ## 0.18.5 · Traffic and station delivery
 Code 34. The vehicle behind the patrol now leaves space for turning. A lead car can clear the patrol lane through an available junction while the siren is running. Four traffic scenarios check the station route, manual takeover, collisions, end speed, junction release and intake. The intake countdown only appears on the action button. The entry action is hidden until boarding.

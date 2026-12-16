@@ -279,6 +279,27 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 			vehicle.speed=0.0
 	return ""
 
+func wait_message(roads: RoadNetwork,clock: float,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation) -> String:
+	if edge<0 or turning or aligning:
+		return "Жду свободный проезд"
+	var lane: Dictionary=roads.edges[edge]
+	var junction:=int(lane["to"])
+	if s<float(lane["length"])-0.05:
+		for car in cars:
+			if RoadNetwork.occupies(car,edge) and float(car["s"])>s and float(car["s"])-s<FOLLOW_GAP+0.5:
+				return "Впереди машина"
+		return "Жду свободный проезд"
+	if population.junction_blocked(junction):
+		return "Пропускаю пешеходов"
+	if not roads.junction_available(junction):
+		return "Перекрёсток занят"
+	var dir:=int(lane["dir"])
+	if not vehicle.siren_on and not roads.green(junction,dir,clock):
+		return "До зелёного %d с"%ceili(roads.seconds_to_green(junction,dir,clock))
+	if next_edge>=0 and first_on_edge(roads,next_edge,cars)<FOLLOW_GAP+1.0:
+		return "Затор за перекрёстком"
+	return "Жду свободный проезд"
+
 func route_points(roads: RoadNetwork,vehicle: PatrolVehicle) -> Array[Vector2]:
 	var result: Array[Vector2]=[]
 	if not active or edge<0:

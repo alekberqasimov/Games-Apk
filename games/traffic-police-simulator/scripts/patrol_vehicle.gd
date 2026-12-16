@@ -15,7 +15,19 @@ var speed := 0.0
 var steering := 0.0
 var steering_response := 5.0
 var siren_on := false
+var silent_beacons := false
+var high_beam := false
+var indicator := 0 # -1 left, +1 right, 2 hazard
+var blink_time := 0.0
+var blinkers: Array[StandardMaterial3D]=[]
+var blades: Array[Node3D]=[]
+var wiper_time := 0.0
+var horn: AudioStreamPlayer
+var needles: Array[Node3D]=[]
+var dial_ink: StandardMaterial3D
 var flash_phase := 0.0
+const PatrolDoors=preload("res://scripts/patrol_doors.gd")
+var doors: PatrolDoors
 var shell: Node3D
 var cockpit: Node3D
 var blue: MeshInstance3D
@@ -191,6 +203,7 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -
 	shell=Node3D.new()
 	add_child(shell)
 	art.make_vehicle(shell,paint,style,true,plate,true)
+	doors=shell.get_meta("doors") as PatrolDoors
 	chassis=shell.get_meta("chassis") as Node3D
 	wheel_rigs.assign(shell.get_meta("wheel_rigs",[]))
 	fx_ready=false
@@ -218,7 +231,15 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8")) -
 	reverse_material.emission_enabled=true
 	reverse_material.emission=Color("#fff5df")
 	var tall:=0.23 if style==1 else 0.0
+	blinkers.clear()
 	for side in [-1,1]:
+		var amber:=StandardMaterial3D.new()
+		amber.albedo_color=Color("#613719")
+		amber.emission_enabled=true
+		amber.emission=Color("#ff9c22")
+		blinkers.append(amber)
+		art.cube(chassis,Vector3(side*0.835,0.80+tall*0.5,2.07),Vector3(0.10,0.10,0.14),amber)
+		art.cube(chassis,Vector3(side*0.825,0.79+tall*0.5,-2.04),Vector3(0.10,0.095,0.14),amber)
 		art.cube(chassis,Vector3(side*0.64,0.91+tall*0.5,2.08),Vector3(0.27,0.065,0.085),brake_material)
 		art.cube(chassis,Vector3(side*0.37,0.81+tall*0.5,2.09),Vector3(0.13,0.065,0.08),reverse_material)
 	brake_material.emission_energy_multiplier=0.0
@@ -252,6 +273,7 @@ func setup_visuals(art) -> void:
 	rim.rotation.x=PI*0.5
 	art.cube(wheel,Vector3.ZERO,Vector3(0.29,0.055,0.055),trim)
 	art.cube(wheel,Vector3(0,-0.07,0),Vector3(0.055,0.16,0.055),trim)
+	build_instruments(art,dash)
 	siren_audio=AudioStreamPlayer3D.new()
 	siren_audio.stream=make_siren()
 	siren_audio.volume_db=-19.0
@@ -290,6 +312,73 @@ func setup_visuals(art) -> void:
 	set_siren(false,false)
 
 # Small original procedural PCM loops: no asset download, no per-car emitters.
+func build_instruments(art,trim: Material) -> void:
+	for x in [-0.13,0.55]:
+		var hinge:=Node3D.new()
+		cockpit.add_child(hinge)
+		hinge.position=Vector3(x,1.304,-1.075)
+		hinge.rotation.z=1.53
+		art.cube(hinge,Vector3(0,0.164,0),Vector3(0.011,0.33,0.016),trim)
+		art.cube(hinge,Vector3(0,0.405,0),Vector3(0.019,0.414,0.016),trim)
+		blades.append(hinge)
+	dial_ink=StandardMaterial3D.new()
+	dial_ink.albedo_color=Color("#b1e6ed")
+	dial_ink.emission_enabled=true
+	dial_ink.emission=Color("#5fccff")
+	var needle_ink:=StandardMaterial3D.new()
+	needle_ink.albedo_color=Color("#ff5638")
+	needle_ink.emission_enabled=true
+	needle_ink.emission=Color("#ff5430")
+	for x in [-0.593,-0.233]:
+		var center:=Vector3(x,1.32,-0.686)
+		art.cube(cockpit,center-Vector3(0,0,0.009),Vector3(0.139,0.13,0.014),trim)
+		for i in range(13):
+			var a:=lerpf(-2.24,2.24,float(i)/12.0)
+			var mark: MeshInstance3D=art.cube(cockpit,center+Vector3(sin(a),cos(a),0)*0.052,Vector3(0.0035,0.009,0.004),dial_ink)
+			mark.rotation.z=-a
+		var pivot:=Node3D.new()
+		cockpit.add_child(pivot)
+		pivot.position=center+Vector3(0,0,0.004)
+		art.cube(pivot,Vector3(0,0.021,0),Vector3(0.0045,0.048,0.004),needle_ink)
+		needles.append(pivot)
+	horn=AudioStreamPlayer.new()
+	add_child(horn)
+	var wave:=AudioStreamWAV.new()
+	var pcm:=PackedByteArray()
+	var samples:=11025
+	pcm.resize(samples*2)
+	for i in range(samples):
+		var t:=TAU*float(i)/22050.0
+		pcm.encode_s16(i*2,roundi(9200.0*(sin(410.0*t)+sin(510.0*t)+0.32*sin(820.0*t))))
+	wave.data=pcm
+	wave.mix_rate=22050
+	wave.format=AudioStreamWAV.FORMAT_16_BITS
+	wave.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	wave.loop_end=samples
+	horn.volume_db=-12
+	horn.stream=wave
+
+func sound_horn(enabled: bool) -> void:
+	if not is_instance_valid(horn):
+		return
+	if enabled and not horn.playing:
+		horn.play()
+	elif not enabled:
+		horn.stop()
+
+func update_instruments(dt: float,rpm: float,rain: bool,night: bool) -> void:
+	if not cockpit.visible:
+		return
+	dial_ink.emission_energy_multiplier=1.6 if night else 0.2
+	needles[0].rotation.z=2.24-4.48*clampf(rpm/8000.0,0.0,1.0)
+	needles[1].rotation.z=2.24-4.48*clampf(absf(speed)*3.6/120.0,0.0,1.0)
+	if rain or wiper_time>0.0:
+		wiper_time+=dt*5.2
+		if wiper_time>=TAU:
+			wiper_time=fmod(wiper_time,TAU) if rain else 0.0
+		for hinge in blades:
+			hinge.rotation.z=1.53-0.78*(1.0-cos(wiper_time))
+
 func make_motion_sound(kind: int) -> AudioStreamWAV:
 	var rate:=22050
 	var frames:=rate
@@ -402,12 +491,16 @@ func set_siren(enabled: bool, audible: bool=true) -> void:
 
 func update_lights(dt: float) -> void:
 	flash_phase=fmod(flash_phase+dt,0.8)
+	blink_time=fmod(blink_time+dt,0.86)
+	for i in range(blinkers.size()):
+		blinkers[i].emission_energy_multiplier=3.0 if blink_time<0.43 and (indicator==2 or indicator==i*2-1) else 0.0
+	var flash:=siren_on or silent_beacons
 	if is_instance_valid(blue_material):
 		var pulse:=3.5 if fposmod(flash_phase,0.2)<0.10 else 1.4
-		blue_material.emission_energy_multiplier=pulse if siren_on and flash_phase<0.4 else 0.0
-		red_material.emission_energy_multiplier=pulse if siren_on and flash_phase>=0.4 else 0.0
+		blue_material.emission_energy_multiplier=pulse if flash and flash_phase<0.4 else 0.0
+		red_material.emission_energy_multiplier=pulse if flash and flash_phase>=0.4 else 0.0
 	if is_instance_valid(beacon_light):
-		beacon_light.visible=siren_on and beacon_enabled
+		beacon_light.visible=flash and beacon_enabled
 		beacon_light.light_color=Color("#3779ff") if flash_phase<0.4 else Color("#ff3448")
 		beacon_light.light_energy=0.65 if fposmod(flash_phase,0.2)<0.10 else 0.22
 

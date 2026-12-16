@@ -9,6 +9,7 @@ var player_pos:=Vector2.ZERO
 var player_yaw:=0.0
 var car_positions: Array[Vector2]=[]
 var ambient_patrol_positions: Array[Vector2]=[]
+var transport_positions: Array[Vector2]=[]
 var pedestrian_positions: Array[Vector2]=[]
 var target_visible:=false
 var pursuit_active:=false
@@ -44,28 +45,16 @@ func _draw() -> void:
 			var x:=fposmod(float(i*137)-rain_phase*0.16,maxf(1.0,size.x))
 			var y:=fposmod(float(i*263)+rain_phase,maxf(1.0,size.y))
 			draw_line(Vector2(x,y),Vector2(x-6.0-rain_speed*9.0,y+24.0+float(i%4)*5.0+rain_speed*18.0),tint,1.25,true)
-	if not driving or drive_mode==0:
+	if not driving:
 		draw_circle(joy_center,joy_radius+7.0,Color("#0d22364d"))
 		draw_circle(joy_center,joy_radius,Color("#d9e9f249"),false,2.0,true)
 		draw_circle(joy_center,joy_radius*0.72,Color("#dae4e024"),false,1.0,true)
 		for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 			draw_line(joy_center+axis*(joy_radius-13.0),joy_center+axis*(joy_radius-4.0),Color("#e0ebf0a6"),3.0,true)
 		var knob:=joy_center+joy_vector*joy_radius*0.72
-		if driving:
-			draw_arc(joy_center,joy_radius-12.0,PI*0.15,PI*0.85,24,Color("#dce8f0bc"),3.0,true)
 		draw_circle(knob,27.0,Color("#18354ed9"))
 		draw_circle(knob,24.0,Color("#c6d8dfaf"))
 		draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
-	elif drive_mode==2:
-		draw_circle(joy_center,joy_radius+8.0,Color("#14232dd9"))
-		draw_circle(joy_center,joy_radius-4.0,Color("#c3d4dc"),false,12.0,true)
-		draw_circle(joy_center,joy_radius-12.0,Color("#5c7483"),false,2.0,true)
-		var angle:=joy_vector.x*1.5
-		for a in [0.0,TAU/3.0,2.0*TAU/3.0]:
-			var axis:=Vector2(0,-1).rotated(float(a)+angle)
-			draw_line(joy_center+axis*18.0,joy_center+axis*(joy_radius-13.0),Color("#93a7b2"),10.0,true)
-		draw_circle(joy_center,26.0,Color("#334b5a"))
-		draw_circle(joy_center,24.0,Color("#c9dce5"),false,2.0,true)
 	draw_rect(map_rect,Color("#172c35d9"))
 	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
 	if indoors:
@@ -97,6 +86,11 @@ func _draw() -> void:
 	for pos in ambient_patrol_positions:
 		draw_rect(Rect2(map_point(pos)-Vector2(2.6,2.6),Vector2(5.2,5.2)),Color("#72aeff"))
 		draw_rect(Rect2(map_point(pos)-Vector2(3.6,3.6),Vector2(7.2,7.2)),Color("#d5ebff"),false,1.0)
+	for pos in transport_positions:
+		var unit:=map_point(pos)
+		draw_circle(unit,5.5,Color("#12283a"))
+		draw_circle(unit,4.7,Color("#ffdb83"),false,1.7,true)
+		draw_rect(Rect2(unit-Vector2(2,2),Vector2(4,4)),Color("#ffdb83"))
 	for pos in pedestrian_positions:
 		draw_circle(map_point(pos),1.25,Color("#8fdca7"))
 	if response_visible:

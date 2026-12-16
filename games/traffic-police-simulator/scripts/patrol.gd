@@ -12,6 +12,8 @@ var signals: Array[MeshInstance3D] = []
 var materials: Dictionary = {}
 var officer: Node3D
 var camera: Camera3D
+const DriveConsole = preload("res://scripts/drive_console.gd")
+var dash: DriveConsole
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
 const CityArt = preload("res://scripts/city_art.gd")
 const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
@@ -24,6 +26,8 @@ const DebtLedger = preload("res://scripts/debt_ledger.gd")
 const FieldSupport = preload("res://scripts/field_support.gd")
 const CustodySession = preload("res://scripts/custody_session.gd")
 var custody:=CustodySession.new()
+const CrewTransport=preload("res://scripts/crew_transport.gd")
+var transfers:=CrewTransport.new()
 var custody_actor: Node3D
 var custody_cuffs: Node3D
 var custody_label: Label3D
@@ -320,6 +324,7 @@ func _ready() -> void:
 		load_profile()
 		sync_citizen_roles()
 		restore_custody_world()
+		transfers.restore(self)
 	apply_fleet()
 	apply_quality()
 	apply_climate()
@@ -417,6 +422,7 @@ func build_world() -> void:
 						art.road_mark(self,Vector3(seg+k,0.118,axis+side*4.9),Vector3(3.6,0.022,0.18),Color("#f0eee4"))
 						art.road_mark(self,Vector3(seg+k,0.118,axis+side*9.65),Vector3(7.5,0.022,0.17),Color("#e4e6e0"))
 	# One signal and stop line per approach, shared by its parallel lanes.
+	var mounts: Dictionary={}
 	for edge in roads.edges:
 		if int(edge["lane"])!=0:
 			continue
@@ -439,13 +445,13 @@ func build_world() -> void:
 		lamp.position=center-forward*cut+right*(11.4 if wide_approach else 8.4)
 		add_child(lamp)
 		lamp.rotation.y=roads.heading(d)
-		cylinder(lamp,Vector3(0,1.8,0),0.09,3.6,Color("#586168"))
-		box(lamp,Vector3(0,3.72,0),Vector3(0.53,1.10,0.36),Color("#253038"))
-		for level in [3.38,3.73,4.08]:
-			art.oval(lamp,Vector3(0,level,0.20),Vector3(0.28,0.28,0.10),art.material(Color("#232b2d"),0.35))
+		if not mounts.has(node_id):
+			mounts[node_id]=[]
+		mounts[node_id].append(lamp.transform)
 		var lens:=art.oval(lamp,Vector3(0,3.73,0.25),Vector3(0.26,0.26,0.085),art.material(Color.RED,0.25,0.0,0.65))
 		traffic_signals.append({"node":node_id,"dir":d,"lens":lens})
 
+	art.signal_hardware(self,mounts,mat(Color("#586168")),mat(Color("#253038")))
 	# Varied masonry blocks, inset facades, shop fronts and rooftop details.
 	for sx in [-1,1]:
 		for sz in [-1,1]:
@@ -600,10 +606,10 @@ func build_officer() -> void:
 	add_child(camera)
 	camera.make_current()
 
-func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ 10-AA-001") -> Node3D:
+func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ 10-AA-001", hinged: bool=false) -> Node3D:
 	var n:=Node3D.new()
 	add_child(n)
-	art.make_vehicle(n,color,style,police,plate)
+	art.make_vehicle(n,color,style,police,plate,hinged)
 	if not police:
 		art.optimize_civilian(n)
 	return n
@@ -655,7 +661,7 @@ func configure_city_traffic() -> void:
 			continue
 		var old:=c["node"] as Node3D
 		var plate: String="DPS %02d"%(i+1)
-		var unit:=car_model(Color("#e7ecf0"),true,1,plate)
+		var unit:=car_model(Color("#e7ecf0"),true,1,plate,true)
 		unit.position=old.position
 		unit.rotation=old.rotation
 		drive_obstacles.erase(old)
@@ -681,6 +687,8 @@ func configure_city_traffic() -> void:
 		ambient_patrol_ids.append(index)
 
 func ambient_next_edge(c: Dictionary) -> int:
+	if transfers.jobs.has(int(c["id"])):
+		return transfers.next_edge(roads,c)
 	var current:=int(c["edge"])
 	var goals: Array=c["patrol_goals"]
 	var index:=int(c["patrol_goal_index"])
@@ -747,8 +755,10 @@ func car_pose(c: Dictionary,s: float,override_offset: float=-1.0,change_progress
 	return pose
 
 func update_car(c: Dictionary) -> void:
+	apply_car_pose(c,car_pose(c,float(c["s"])))
+
+func apply_car_pose(c: Dictionary,pose: Dictionary) -> void:
 	var node:=c["node"] as Node3D
-	var pose:=car_pose(c,float(c["s"]))
 	var next_pos: Vector3=pose["position"]
 	var next_yaw: float=pose["yaw"]
 	if node.position!=next_pos:
@@ -788,7 +798,9 @@ func leader_limit(c: Dictionary) -> float:
 	return maxf(progress,end)
 
 func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0,change_progress: float=-1.0) -> bool:
-	var pose:=car_pose(c,s,override_offset,change_progress)
+	return car_pose_clear(c,car_pose(c,s,override_offset,change_progress))
+
+func car_pose_clear(c: Dictionary,pose: Dictionary) -> bool:
 	var pos: Vector3=pose["position"]
 	var angle: float=pose["yaw"]
 	if population.blocks_vehicle(pos,angle):
@@ -890,7 +902,16 @@ func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
 		c["red_junction"]=junction
 		red_events+=1
 
-func advance_car(c: Dictionary,dt: float) -> void:
+func may_enter_junction(c: Dictionary,junction: int,direction: int) -> bool:
+	if not roads.junction_available(junction) or population.junction_blocked(junction) or float(c["yield_offset"])>=0.025:
+		return false
+	if not roads.green(junction,direction,clock) and not may_run_red(c):
+		return false
+	if not ((c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)):
+		return false
+	return first_on_edge(int(c["next_edge"]))>=GAP+1.0
+
+func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor: float=-1.0) -> void:
 	if c["state"]=="impounded":
 		try_replace_impounded(c)
 		return
@@ -907,12 +928,11 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	var limit: float=c["desired"]
 	if c.get("fleeing",false):
 		limit=maxf(limit,19.0)
-	limit*=climate.traffic_factor()
+	limit*=traffic_factor if traffic_factor>=0.0 else climate.traffic_factor()
 	if not c.has("service_role") and not c.get("fleeing",false):
-		limit*=climate.flow_factor()
+		limit*=flow_factor if flow_factor>=0.0 else climate.flow_factor()
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
-	var can_enter:=false
 	var yielding:=update_yield(c,dt)
 	if yielding:
 		limit=minf(limit,1.2)
@@ -927,18 +947,24 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	else:
 		if int(c["next_edge"])<0:
 			c["next_edge"]=choose_traffic_edge(c)
-		var green_now:=roads.green(junction,int(edge["dir"]),clock)
-		var admitted: bool=(c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)
-		can_enter=admitted and roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
 	var stop_at:=end if c["turning"] else leader_limit(c)
+	if not c["turning"] and transfers.jobs.has(int(c["id"])):
+		stop_at=minf(stop_at,transfers.stop_limit(c))
 	# Slow down near the junction whether proceeding or waiting.
 	if not c["turning"] and end-s<12.0:
 		limit=minf(limit,8.0)
 	var target:=minf(limit,sqrt(maxf(0.0,2.0*5.0*(stop_at-s))))
 	c["speed"]=move_toward(float(c["speed"]),target,(6.5 if target<float(c["speed"]) else driver_acceleration(c))*dt)
 	var candidate:=minf(s+float(c["speed"])*dt,stop_at)
-	if candidate>s+0.00001 and pose_clear(c,candidate):
-		c["s"]=candidate
+	# Reuse the exact transform checked against the current traffic snapshot.
+	var accepted: Dictionary
+	if candidate>s+0.00001:
+		var proposed:=car_pose(c,candidate)
+		if car_pose_clear(c,proposed):
+			accepted=proposed
+			c["s"]=candidate
+		else:
+			c["speed"]=0.0
 	else:
 		c["speed"]=0.0
 	if float(c["s"])>=stop_at-0.001 and stop_at<end-0.005:
@@ -962,7 +988,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 				c["turning"]=false
 			else:
 				c["speed"]=0.0
-		elif can_enter and roads.junction_available(junction) and not population.junction_blocked(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
+		elif may_enter_junction(c,junction,int(edge["dir"])):
 			record_signal_entry(c,junction,roads.green(junction,int(edge["dir"]),clock))
 			c["yield_offset"]=0.0
 			roads.reserve(junction,int(c["id"]))
@@ -970,7 +996,9 @@ func advance_car(c: Dictionary,dt: float) -> void:
 			c["s"]=0.0
 		else:
 			c["speed"]=0.0
-	update_car(c)
+		update_car(c)
+	elif not accepted.is_empty():
+		apply_car_pose(c,accepted)
 
 func advance_traffic(dt: float) -> void:
 	var started_usec:=Time.get_ticks_usec()
@@ -981,7 +1009,10 @@ func advance_traffic(dt: float) -> void:
 	var emergency:=active_emergency_body()
 	if is_instance_valid(emergency):
 		priority_units.append(emergency)
-	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(climate.traffic_factor(),0.85,1.0))
+	var traffic_factor:=climate.traffic_factor()
+	var flow_factor:=climate.flow_factor()
+	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(traffic_factor,0.85,1.0))
+	population.begin_vehicle_pass()
 	# Finish reserved crossings first, then process each lane front-to-back.
 	var ordered: Array[Dictionary]=[]
 	ordered.assign(cars)
@@ -993,20 +1024,28 @@ func advance_traffic(dt: float) -> void:
 		return int(a["edge"])<int(b["edge"]))
 	traffic_index.begin(cars)
 	for car in ordered:
-		# Remove the old pose and membership before moving; insert the exact new pose.
-		traffic_index.erase(car)
-		advance_car(car,dt)
-		traffic_index.insert(car)
+		if car["state"]=="impounded":
+			try_replace_impounded(car)
+			traffic_index.insert(car)
+			continue
+		var old_cell:=traffic_index.cell((car["node"] as Node3D).position)
+		var old_edge: int=-1 if car["turning"] else int(car["edge"])
+		var old_change:=int(car.get("change_to",-1)) if old_edge>=0 else -1
+		advance_car(car,dt,traffic_factor,flow_factor)
+		traffic_index.relocate(car,old_cell,old_edge,old_change)
 	traffic_index.finish()
+	population.end_vehicle_pass()
 	traffic_ticks+=1
 	for item in traffic_signals:
-		var green_now:=roads.green(int(item["node"]),int(item["dir"]),clock)
+		var green_now:=not population.junction_blocked(int(item["node"])) and roads.green(int(item["node"]),int(item["dir"]),clock)
 		if item.has("green") and bool(item["green"])==green_now:
 			continue
 		item["green"]=green_now
 		var lens:=item["lens"] as MeshInstance3D
 		lens.material_override=art.material(Color("#6cdb96") if green_now else Color("#e45445"),0.25,0.0,0.75)
 		signal_updates+=1
+	patrol_car.doors.tick(dt,absf(patrol_car.speed)>0.55)
+	transfers.tick(self,dt)
 	update_response(dt)
 	update_field_support(dt)
 	update_custody(dt)
@@ -1064,6 +1103,8 @@ func clear_touches() -> void:
 	look_touches.clear()
 	action_touches.clear()
 	held.clear()
+	if is_instance_valid(dash):
+		dash.release_controls()
 	if is_instance_valid(overlay):
 		overlay.joy_vector=Vector2.ZERO
 		overlay.queue_redraw()
@@ -1087,7 +1128,7 @@ func has_touch(id: int) -> bool:
 func update_joystick(pos: Vector2) -> void:
 	if driving and drive_mode==2:
 		if wheel_linear:
-			wheel_angle=clampf((pos.x-wheel_origin.x)/JOY_RADIUS*1.5,-1.5,1.5)
+			wheel_angle=clampf((pos.x-wheel_origin.x)/overlay.joy_radius*1.5,-1.5,1.5)
 		elif pos.distance_to(joy_center)>16.0:
 			var current: float=(pos-joy_center).angle()
 			wheel_angle=clampf(wheel_angle+wrapf(current-wheel_last,-PI,PI),-1.5,1.5)
@@ -1096,11 +1137,25 @@ func update_joystick(pos: Vector2) -> void:
 		overlay.joy_vector=joy_vector
 		overlay.queue_redraw()
 		return
-	var raw: Vector2=((pos-joy_center)/JOY_RADIUS).limit_length(1.0)
+	var raw: Vector2=((pos-joy_center)/overlay.joy_radius).limit_length(1.0)
 	var amount:=raw.length()
 	joy_vector=Vector2.ZERO if amount<0.10 else raw.normalized()*((amount-0.10)/0.90)
 	overlay.joy_vector=joy_vector
 	overlay.queue_redraw()
+
+func take_wheel() -> void:
+	if driving and navigation.active:
+		cancel_navigation(false)
+		notice="Ручное управление."
+
+func set_hold(key: String, pressed: bool) -> void:
+	held[key]=pressed
+	if key=="horn":
+		patrol_car.sound_horn(pressed and driving and not test_mode and not preview_mode)
+	elif pressed:
+		take_wheel()
+	if is_instance_valid(dash):
+		dash.queue_redraw()
 
 func touch_begin(id: int, pos: Vector2) -> void:
 	if has_touch(id):
@@ -1109,12 +1164,13 @@ func touch_begin(id: int, pos: Vector2) -> void:
 	if b!=null:
 		action_touches[id]=b
 		if not b.disabled and b.has_meta("hold_key"):
-			held[String(b.get_meta("hold_key"))]=true
+			set_hold(String(b.get_meta("hold_key")),true)
 		return
 	if tablet_open or history_open:
 		return
-	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
+	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=overlay.joy_radius+(17.0 if driving else 35.0) and joy_id==NO_TOUCH:
 		joy_id=id
+		take_wheel()
 		if driving and drive_mode==2:
 			wheel_angle=0.0
 			wheel_origin=pos
@@ -1135,6 +1191,10 @@ func pinch_span() -> float:
 func touch_move(id: int, pos: Vector2) -> void:
 	if id==joy_id:
 		update_joystick(pos)
+	elif action_touches.has(id):
+		var key_button: Button=action_touches[id]
+		if key_button.has_meta("hold_key") and not key_button.get_global_rect().grow(20.0).has_point(pos):
+			touch_end(id,pos,true)
 	elif look_touches.has(id):
 		var old: Vector2=look_touches[id]
 		var old_span:=pinch_span()
@@ -1159,7 +1219,7 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 		var b: Button=action_touches[id]
 		action_touches.erase(id)
 		if is_instance_valid(b) and b.has_meta("hold_key"):
-			held[String(b.get_meta("hold_key"))]=false
+			set_hold(String(b.get_meta("hold_key")),action_touches.values().has(b))
 			return
 		if not cancelled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
 			b.pressed.emit()
@@ -1171,20 +1231,20 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
-			touch_begin(event.index,event.position)
+			touch_begin(event.index,(ui.transform.affine_inverse()*event.position))
 		else:
-			touch_end(event.index,event.position,event.canceled)
+			touch_end(event.index,(ui.transform.affine_inverse()*event.position),event.canceled)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		touch_move(event.index,event.position)
+		touch_move(event.index,(ui.transform.affine_inverse()*event.position))
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT:
-			if event.pressed and hit_button(event.position)==null:
-				touch_begin(MOUSE_TOUCH,event.position)
+			if event.pressed and hit_button((ui.transform.affine_inverse()*event.position))==null:
+				touch_begin(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 				get_viewport().set_input_as_handled()
 			elif not event.pressed and has_touch(MOUSE_TOUCH):
-				touch_end(MOUSE_TOUCH,event.position)
+				touch_end(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 				get_viewport().set_input_as_handled()
 		elif event.pressed and not first_person:
 			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
@@ -1192,7 +1252,7 @@ func _input(event: InputEvent) -> void:
 			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
 				camera_distance=clampf(camera_distance+0.7,3.0,12.0)
 	elif event is InputEventMouseMotion and has_touch(MOUSE_TOUCH):
-		touch_move(MOUSE_TOUCH,event.position)
+		touch_move(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 		get_viewport().set_input_as_handled()
 
 func walkable(pos: Vector3) -> bool:
@@ -1240,21 +1300,12 @@ func _physics_process(dt: float) -> void:
 		patrol_car.update_motion_audio(false,false,climate.wetness,0.0)
 		patrol_car.update_lights(dt)
 		modal_refresh_acc+=dt
-		if (career_view or field_support.active()) and modal_refresh_acc>=0.25:
+		if (career_view or custody_history_view or field_support.active()) and modal_refresh_acc>=0.25:
 			modal_refresh_acc=0.0
 			refresh_tablet()
 		return
 	if driving:
-		var throttle: float=-input.y
-		var steer:=input.x
-		if drive_mode==1:
-			steer=clampf(steer+float(int(bool(held.get("steer_right",false))))-float(int(bool(held.get("steer_left",false)))),-1.0,1.0)
-		if held.get("gas",false):
-			throttle=1.0
-		if held.get("reverse",false):
-			throttle=-1.0
-		var braking: bool=bool(held.get("brake",false)) or Input.is_physical_key_pressed(KEY_SPACE)
-		apply_drive_controls(throttle,steer,braking,dt)
+		step_driver_input(input,dt)
 	else:
 		move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
@@ -1265,6 +1316,24 @@ func _physics_process(dt: float) -> void:
 	if clock_acc>=0.15:
 		clock_acc=0.0
 		update_hud()
+
+func step_driver_input(input: Vector2,dt: float) -> void:
+	var throttle: float=-input.y
+	var steer:=input.x
+	if drive_mode==1:
+		steer=clampf(steer+float(int(bool(held.get("steer_right",false))))-float(int(bool(held.get("steer_left",false)))),-1.0,1.0)
+	if held.get("gas",false):
+		throttle=1.0
+	if held.get("reverse",false):
+		throttle=-1.0
+	var braking: bool=bool(held.get("brake",false)) or Input.is_physical_key_pressed(KEY_SPACE)
+	if dash.gear=="R":
+		throttle=-absf(throttle)
+	elif dash.gear=="P" or dash.gear=="N":
+		throttle=0.0
+	braking=braking or dash.parked or dash.gear=="P"
+	apply_drive_controls(throttle,steer,braking,dt)
+	dash.tick(dt,throttle,braking)
 
 func nearby_patrol_car() -> bool:
 	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
@@ -1287,6 +1356,7 @@ func enter_exit_vehicle() -> void:
 			notice="Нет места для выхода. Припаркуйтесь."
 			return
 		cancel_navigation(true)
+		patrol_car.doors.play(0 if patrol_car.to_local(exit_pos).x<0.0 else 1)
 		driving=false
 		patrol_car.speed=0.0
 		patrol_car.set_siren(false)
@@ -1300,12 +1370,13 @@ func enter_exit_vehicle() -> void:
 		if not nearby_patrol_car():
 			notice="Подойдите ближе к служебной машине."
 			return
+		patrol_car.doors.play(0 if patrol_car.to_local(officer.position).x<0.0 else 1)
 		driving=true
 		patrol_car.speed=0.0
 		officer.position=patrol_car.position
 		yaw=patrol_car.rotation.y
 		camera_distance=8.0
-		notice="Газ и задний ход справа. Руль слева. Тормоз перед выходом."
+		notice="Слева переключайте управление. Справа газ и тормоз. Для выхода остановитесь."
 	first_person=false
 	pitch=0.33
 	layout_hud()
@@ -1852,7 +1923,7 @@ func resolve_case(action: String) -> void:
 				notice+=" Сопроводите задержанного."
 			else:
 				protocols.back()["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
-				custody.handoff("driver",PoliceRecords.citizen_profile(driver_key(c)),career.shift_number,correct)
+				transfers.enqueue(self,custody.handoff("driver",PoliceRecords.citizen_profile(driver_key(c)),career.shift_number,correct),officer.position)
 				next_dispatch_at=clock+5.0
 				notice+=" Экипаж принял задержанного."
 		impound_vehicle(c)
@@ -1902,6 +1973,7 @@ func save_profile() -> void:
 	cfg.set_value("career","protocols",protocols)
 	cfg.set_value("controls","sensitivity",sensitivity)
 	cfg.set_value("controls","drive_mode",drive_mode)
+	dash.write_settings(cfg)
 	cfg.set_value("graphics","quality",quality)
 	cfg.save("user://patrol_profile.cfg")
 
@@ -1956,6 +2028,7 @@ func load_profile() -> void:
 				protocols.pop_front()
 		sensitivity=clampf(float(cfg.get_value("controls","sensitivity",1.0)),0.7,1.4)
 		drive_mode=clampi(int(cfg.get_value("controls","drive_mode",0)),0,2)
+		dash.read_settings(cfg)
 		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
@@ -1988,8 +2061,8 @@ func button_at(text_value: String, rect: Rect2, action: Callable, key: String=""
 	b.add_theme_stylebox_override("pressed",active)
 	if key!="":
 		b.set_meta("hold_key",key)
-		b.button_down.connect(func(): held[key]=true)
-		b.button_up.connect(func(): held[key]=false)
+		b.button_down.connect(func(): set_hold(key,true))
+		b.button_up.connect(func(): set_hold(key,false))
 	else:
 		b.pressed.connect(action)
 	ui.add_child(b)
@@ -2059,6 +2132,8 @@ func build_hud() -> void:
 	for i in range(DispatchMission.CATALOG.size()):
 		var choice:=i
 		dispatch_report_buttons.append(button_at(String(DispatchMission.CATALOG[i]["name"]),Rect2(0,0,240,62),func(): report_dispatch(choice)))
+	dash=DriveConsole.new()
+	dash.setup(self)
 	build_tablet()
 
 func place_control(c: Control, r: Rect2) -> void:
@@ -2068,7 +2143,21 @@ func place_control(c: Control, r: Rect2) -> void:
 func layout_hud() -> void:
 	if not is_instance_valid(overlay):
 		return
-	apply_layout(get_viewport().get_visible_rect().size)
+	var bounds:=get_viewport().get_visible_rect()
+	if OS.get_name()=="Android":
+		var physical:=Rect2(DisplayServer.get_display_safe_area())
+		var screen_to_ui:=get_viewport().get_screen_transform().affine_inverse()
+		var usable:=bounds.intersection(screen_to_ui*physical)
+		if usable.has_area():
+			bounds=usable
+	fit_interface(bounds)
+
+func fit_interface(bounds:Rect2) -> void:
+	var zoom:=minf(bounds.size.x/1280.0,bounds.size.y/720.0)
+	if zoom<=0:
+		return
+	ui.transform=Transform2D(0.0,Vector2.ONE*zoom,0.0,bounds.position)
+	apply_layout(bounds.size/zoom)
 	clear_touches()
 
 func apply_layout(size: Vector2) -> void:
@@ -2125,6 +2214,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(brake_button,Rect2(w-256,h-169,116,75))
 	place_control(reverse_button,Rect2(w-135,h-87,119,65))
 	layout_tablet(size)
+	if driving:
+		dash.layout(size)
 	overlay.queue_redraw()
 
 func update_hud() -> void:
@@ -2215,11 +2306,14 @@ func update_hud() -> void:
 	overlay.player_yaw=yaw
 	overlay.car_positions.clear()
 	overlay.ambient_patrol_positions.clear()
+	overlay.transport_positions.clear()
 	for car in cars:
 		if car["state"]=="impounded":
 			continue
 		var n:=car["node"] as Node3D
-		if is_ambient_patrol(car):
+		if transfers.jobs.has(int(car["id"])):
+			overlay.transport_positions.append(Vector2(n.position.x,n.position.z))
+		elif is_ambient_patrol(car):
 			overlay.ambient_patrol_positions.append(Vector2(n.position.x,n.position.z))
 		else:
 			overlay.car_positions.append(Vector2(n.position.x,n.position.z))
@@ -2241,6 +2335,12 @@ func update_hud() -> void:
 		var n:=cars[idx]["node"] as Node3D
 		overlay.target_pos=Vector2(n.position.x,n.position.z)
 	refresh_custody_hud()
+	if idx<0 and not indoors and not driving and no_open_cases() and not transfers.jobs.is_empty():
+		var units: Array[String]=[]
+		for job in transfers.jobs.values():
+			units.append(transfers.describe(job["row"]))
+		evidence.text+="\n"+"   |   ".join(units)
+	dash.sync()
 	overlay.queue_redraw()
 	refresh_tablet()
 
@@ -2944,6 +3044,47 @@ func capture_visuals() -> void:
 		get_tree().quit(41)
 		return
 	close_tablet()
+	# Scripted camera and parked starting pose for the preview only.
+	ui.visible=false
+	officer.visible=false
+	patrol_car.set_inside(false)
+	patrol_car.position=Vector3(3.25,0.08,-35.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.doors.tick(3.0)
+	patrol_car.doors.play(1)
+	patrol_car.doors.play(3)
+	patrol_car.doors.tick(0.5)
+	camera.fov=49.0
+	camera.position=patrol_car.position+Vector3(5.2,2.5,3.15)
+	camera.look_at(patrol_car.position+Vector3(0,0.96,0))
+	if not await capture_custody_frame(out,"36_patrol_doors.png"):
+		get_tree().quit(42)
+		return
+	patrol_car.doors.tick(2.0)
+	var pickup:=Vector3(7.75,0.16,-51.0)
+	var stop:=transfers.pickup_stop(self,pickup)
+	var preview_unit: Dictionary=cars[ambient_patrol_ids[0]]
+	preview_unit.merge({"edge":stop["edge"],"s":stop["s"],"turning":false,"next_edge":-1,"change_to":-1,"speed":0.0,"yield_offset":0.0,"state":"drive"},true)
+	update_car(preview_unit)
+	transfers.enqueue(self,custody.handoff("citizen",PoliceRecords.citizen_profile(19),career.shift_number,true),pickup)
+	transfers.tick(self,0.05)
+	transfers.tick(self,1.1)
+	var unit_position: Vector3=stop["stop_position"]
+	camera.fov=52.0
+	camera.position=unit_position+Vector3(5.8,2.75,3.9)
+	camera.look_at(unit_position+Vector3(0.95,1.20,0))
+	if custody.history.back().get("transfer","")!="boarding" or not await capture_custody_frame(out,"37_crew_boarding.png"):
+		get_tree().quit(43)
+		return
+	transfers.tick(self,1.65)
+	ui.visible=true
+	officer.visible=true
+	update_hud()
+	show_history()
+	show_custody_history()
+	if not await capture_custody_frame(out,"38_transfer_log.png"):
+		get_tree().quit(44)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -3732,7 +3873,7 @@ func refresh_tablet() -> void:
 		b.visible=false
 	if not active:
 		return
-	layout_tablet(get_viewport().get_visible_rect().size)
+	layout_tablet(overlay.size)
 	tablet_close.visible=true
 	if citizen_target>=0:
 		refresh_citizen_contact()
@@ -4405,7 +4546,7 @@ func update_dispatch_hud() -> void:
 	dispatch_request_button.visible=dispatch_available()
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
-	var screen:=get_viewport().get_visible_rect().size
+	var screen:=overlay.size
 	place_control(dispatch_cancel_button,Rect2(screen.x-401,screen.y-297,133,58))
 	for b in dispatch_report_buttons:
 		b.visible=false
@@ -4846,6 +4987,12 @@ func toggle_navigation() -> void:
 		update_hud()
 		return
 	if not driving or navigation_goal().is_empty():
+		notice="Примите вызов или выберите цель для автопилота."
+		update_hud()
+		return
+	if dash.parked or dash.gear!="D":
+		notice="Для автопилота выберите D и снимите ручник."
+		update_hud()
 		return
 	if not navigation.start(roads,patrol_car):
 		notice="Сбавьте скорость до 9 км/ч и направьте машину вдоль полосы."
@@ -4890,7 +5037,10 @@ func refresh_driving_assist() -> void:
 	auto_button.text="Авто: ВКЛ" if navigation.active else ("Авто до участка" if custody.stage()=="onboard" else "Автопилот")
 	auto_label.visible=auto_button.visible
 	if navigation.active:
-		auto_label.text={"align":"Выравнивание по полосе","wait":"Ожидание безопасного проезда","drive":"По маршруту","turn":"Проезд перекрёстка"}.get(navigation.state,"Автопилот")
+		if navigation.state=="wait":
+			auto_label.text=navigation.wait_message(roads,clock,patrol_car,cars,population)
+		else:
+			auto_label.text={"align":"Выравнивание по полосе","drive":"По маршруту","turn":"Проезд перекрёстка"}.get(navigation.state,"Автопилот")
 	else:
 		auto_label.text="До цели автоматически. Для включения сбавьте скорость."
 	overlay.drive_mode=drive_mode
@@ -5305,7 +5455,7 @@ func finish_citizen(action: String) -> void:
 			notice="Задержание оформлено. Сопроводите гражданина."
 		else:
 			row["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
-			custody.handoff("citizen",PoliceRecords.citizen_profile(int(row["key"])),career.shift_number,bool(row["correct"]))
+			transfers.enqueue(self,custody.handoff("citizen",PoliceRecords.citizen_profile(int(row["key"])),career.shift_number,bool(row["correct"])),officer.position)
 			next_dispatch_at=clock+5.0
 			notice="Гражданин передан прибывшему экипажу."
 	close_tablet()
@@ -5474,6 +5624,7 @@ func build_custody_actor() -> void:
 	for side in [-1,1]:
 		var leg:=Node3D.new()
 		leg.position=Vector3(float(side)*0.11,0.85,0)
+		leg.name="Leg%d"%custody_legs.size()
 		custody_actor.add_child(leg)
 		custody_legs.append(leg)
 		art.taper(leg,Vector3(0,-0.37,0),0.105,0.07,0.75,pants)
@@ -5482,6 +5633,7 @@ func build_custody_actor() -> void:
 		art.taper(custody_actor,Vector3(float(side)*0.17,0.93,0.15),0.068,0.05,0.25,clothing).rotation=Vector3(-0.45,0,-float(side)*0.60)
 		art.oval(custody_actor,Vector3(float(side)*0.10,0.81,0.20),Vector3(0.115,0.14,0.12),skin)
 	custody_cuffs=Node3D.new()
+	custody_cuffs.name="Cuffs"
 	custody_actor.add_child(custody_cuffs)
 	var metal:=art.material(Color("#c0c9d1"),0.32,0.8)
 	for side in [-1,1]:
@@ -5555,12 +5707,14 @@ func custody_action() -> void:
 				notice="Подойдите к задержанному."
 		"escort":
 			if custody.board(not driving and nearby_patrol_car() and custody_actor.position.distance_to(patrol_car.position)<=7.0,absf(patrol_car.speed)<0.45):
+				patrol_car.doors.play(3 if patrol_car.to_local(custody_actor.position).x>=0 else 2,1.4)
 				notice="Задержанный в машине. Садитесь и следуйте к синей метке участка."
 			else:
 				notice="Подведите задержанного к остановленной служебной машине."
 		"onboard":
 			var near:=officer.position.distance_to(STATION_POINT)<=8.0 and patrol_car.position.distance_to(STATION_POINT)<=17.0
 			if custody.intake(near,not driving,absf(patrol_car.speed)<0.45):
+				patrol_car.doors.play(3,1.4)
 				notice="Передача дежурному. Дождитесь завершения оформления."
 			else:
 				notice="Припаркуйтесь у синей метки, выйдите и подойдите к участку."
@@ -5673,7 +5827,7 @@ func refresh_custody_history() -> void:
 	var lines: Array[String]=[]
 	for i in range(custody.history.size()-1,maxi(-1,custody.history.size()-8),-1):
 		var row: Dictionary=custody.history[i]
-		var method:="Доставлен лично · реп. +%d"%int(row.get("delivery_rep",0)) if row["mode"]=="personal" else "Передан экипажу"
+		var method:="Доставлен лично · реп. +%d"%int(row.get("delivery_rep",0)) if row["mode"]=="personal" else transfers.describe(row)
 		lines.append("№%d · Смена %d · %s · %s · %s"%[row["id"],row["shift"],row["number"],method,"Верно" if row["correct"] else "С ошибками"])
 	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Завершённых задержаний пока нет."
 	tablet_sum.text="Показано %d из %d записей"%[lines.size(),custody.history.size()]
@@ -7078,15 +7232,18 @@ func apply_climate() -> void:
 	var lamps_needed:=climate.lights_needed()
 	update_street_lighting(lamps_needed)
 	if is_instance_valid(patrol_car.head_beam):
-		patrol_car.head_beam.visible=climate.headlights() and not indoors
-		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
-		patrol_car.head_beam.light_energy=1.75 if condition==WorldClimate.FOG else 2.0
+		patrol_car.head_beam.visible=(climate.headlights() or patrol_car.high_beam) and not indoors
+		patrol_car.head_beam.spot_range=64.0 if patrol_car.high_beam else (22.0 if condition==WorldClimate.FOG else 36.0)
+		patrol_car.head_beam.rotation_degrees.x=-3.0 if patrol_car.high_beam else -7.0
+		patrol_car.head_beam.light_energy=3.8 if patrol_car.high_beam else (1.75 if condition==WorldClimate.FOG else 2.0)
 	if is_instance_valid(patrol_car.chassis):
-		set_model_lamps(patrol_car.chassis,climate.headlights())
+		set_model_lamps(patrol_car.chassis,climate.headlights() or patrol_car.high_beam)
 	patrol_car.beacon_enabled=quality>0 and not indoors and (day<0.6 or condition!=WorldClimate.CLEAR)
 	for c in cars:
 		if c["state"]!="impounded":
-			set_model_lamps(c["node"],lamps_needed and bool(c.get("lights",true)))
+			var body:=c["node"] as Node3D
+			var shell:=body.get_meta("chassis",body) as Node3D
+			set_model_lamps(shell,lamps_needed and bool(c.get("lights",true)))
 	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
 	overlay.rain_count=[20,32,48][quality]
 	overlay.queue_redraw()
@@ -7101,6 +7258,7 @@ func cycle_weather() -> void:
 func cycle_headlamps() -> void:
 	if not driving:
 		return
+	patrol_car.high_beam=false
 	climate.lamp_mode=posmod(climate.lamp_mode+1,3)
 	apply_climate()
 	if not test_mode and not preview_mode:

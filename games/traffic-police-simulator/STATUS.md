@@ -1,9 +1,7 @@
-# Traffic Police Simulator 0.18.5
+# Traffic Police Simulator 0.20.0
 
-Android Test, version code 34, package `az.demo.trafficpolice.test`. This revision keeps the existing test certificate, profile and both detention choices.
+Android Test version code 38, az.demo.trafficpolice.test. Preserve the test signing identity and user profile. Godot 4.4.1. Includes the local 0.18.6 and 0.19.0 traffic and custody updates.
 
-The previous build, [0.18.4](builds/v0.18.4/), passed the original headless, preview, APK and ZIP checks. Four additional full-traffic trips exposed three long waits. When the siren was on, the patrol could hold the driver directly ahead at a green light. A driver behind the patrol could also block the first turn by stopping against its rear. The navigation changes preserve a following gap and let the leading car finish its normal turn.
+Driving HUD uses animated accelerator and brake pedals with three steering modes. Safe-area scaling and inverse input transformation apply to the entire canvas. Landscape only. Open the top settings control to change size, opacity or side inset.
 
-The new automated gate runs four journeys with 48 vehicles, 34 pedestrians and manual takeover, including two siren runs. The publication record is in [builds/v0.18.5](builds/v0.18.5/). Check smoke.log, signature.txt, manifest.txt and SHA256SUMS.txt there. See [device checks](docs/CUSTODY_QA.md).
-
-Android device acceptance is still open. The game resumes a trip beside the officer on restart, with the previous detention credit preserved. Vehicle doors are static and an assisting crew accepts custody without driving a separate prisoner transport vehicle.
+QA: tools/driving_hud_smoke.gd checks 144 combinations with simulated insets, simultaneous throttle and steering, brake, release and control bounds. Run via godot --headless --script res://tools/driving_hud_smoke.gd --quit-after 3 -- --traffic-qa. Verify cutouts, font rendering, touch reach, saved profile and frame rate on physical hardware before production. Test build only.

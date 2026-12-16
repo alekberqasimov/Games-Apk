@@ -1,6 +1,11 @@
 extends RefCounted
 # 5 x 5 connected junctions; preserved original core IDs and two outer four-lane avenues. Sampled
 # Bezier intersection connectors, measured by arc length.
+const SIGNAL_CYCLE:=30.0
+const NS_END:=11.0
+const EW_START:=14.0
+const EW_END:=28.0
+const WALK_END:=15.0
 const GRID := 84.0
 const AXES := [-168.0,-84.0,0.0,84.0,168.0]
 const SEGMENTS := [-126.0,-42.0,42.0,126.0]
@@ -176,11 +181,24 @@ func connector_pose(incoming: int,outgoing_id: int,s: float) -> Dictionary:
 	var tangent: Vector3=(pts[i]-pts[i-1]).normalized()
 	return {"position":pts[i-1].lerp(pts[i],t),"yaw":atan2(-tangent.x,-tangent.z)}
 
-func green(node: int,d: int,clock: float) -> bool:
+func signal_phase(node: int,clock: float) -> float:
 	# Stagger phases across the network. One junction owner at a time.
 	var shift:=float(node%3)*3.0+float(node/3)*1.1 if node<9 else float(node%5)*3.0+float(node/5)*1.1
-	var phase:=fmod(clock+shift,30.0)
-	return (d%2==0 and phase<12.0) or (d%2==1 and phase>=15.0 and phase<27.0)
+	return fmod(clock+shift,SIGNAL_CYCLE)
+
+func green(node: int,d: int,clock: float) -> bool:
+	var phase:=signal_phase(node,clock)
+	return (d%2==0 and phase<NS_END) or (d%2==1 and phase>=EW_START and phase<EW_END)
+
+func seconds_to_green(node: int,d: int,clock: float) -> float:
+	if green(node,d,clock):
+		return 0.0
+	var start:=0.0 if d%2==0 else EW_START
+	return fposmod(start-signal_phase(node,clock),SIGNAL_CYCLE)
+
+func walk_start(node: int,clock: float) -> bool:
+	var phase:=signal_phase(node,clock)
+	return phase>=NS_END and phase<WALK_END
 
 func junction_available(node: int) -> bool:
 	return not owners.has(node)

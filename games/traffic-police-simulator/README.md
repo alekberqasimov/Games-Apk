@@ -1,10 +1,18 @@
+# Traffic Police Simulator 0.20.0
+See STATUS.md for Android Test and device acceptance.
+
+## Earlier builds
 # Traffic Police Simulator — Godot 4.4.1
 
-## v0.18.5 · Traffic Police Test
+## v0.19.0 · Traffic Police Test
+
+Autopilot now explains a stop and shows a countdown while waiting for the next green light. Two walkers can cross together on separate parts of the zebra. Traffic must wait until both reach the sidewalk. The signal poles, housings, sockets and crosswalk markings share static geometry per intersection. See [traffic tests](docs/CITY_FLOW_QA.md).
 
 After checking a wanted citizen or completing the driver checks, choose «Задержать лично» or «Подкрепление · 5 с». For a personal delivery, escort the person to your stopped car and use «Посадить в авто». Drive manually or align with the lane at 9 km/h or slower and tap «Авто до участка». Get out near the blue marker and choose «Передать в участок». A correct delivery adds up to five reputation points. See [acceptance checks](docs/CUSTODY_QA.md).
 
-The signed test APK and its ZIP are published under `builds/v0.18.5/` after verification. Use the same test channel to retain the existing profile.
+Confirm the backup handoff after five seconds and continue the shift. Look for a yellow ring on the map and open «Журнал» → «Задержания» to follow the assigned unit. Two patrols can work at once. A third case waits for the next free car. Doors animate on entry, exit, boarding and intake.
+
+Android Test uses package `az.demo.trafficpolice.test` and version code 36. Use the same test channel to retain the existing profile.
 
 ## Previous versions
 
@@ -78,4 +86,4 @@ Dispatch: one scene-specific confirmation, no unrelated incident choices. ДТП
 
 
 ## v0.18.4 Arrest & Transport
-Choose personal detention or existing backup after evidence. Restrain, escort, load near a stopped patrol car, drive to station and process for five seconds. Pending custody and the new journal survive reload; the scene is reconstructed safely at the officer after restart. Representative actor and cuff indicator, no physical animated vehicle door.
+Choose personal detention or existing backup after evidence. Restrain, escort, load near a stopped patrol car, drive to station and process for five seconds. Pending custody and the new journal survive reload; the scene is reconstructed safely at the officer after restart. This version introduced a representative actor and a cuff indicator.
