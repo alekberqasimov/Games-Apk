@@ -298,6 +298,7 @@ var test_mode := false
 func _ready() -> void:
 	rng.seed = 813004
 	test_mode = "--smoke" in OS.get_cmdline_user_args()
+	var route_qa: bool="--traffic-qa" in OS.get_cmdline_user_args()
 	preview_mode = "--visual-preview" in OS.get_cmdline_user_args()
 	art.prepare()
 	roads.prepare()
@@ -315,7 +316,7 @@ func _ready() -> void:
 	population.varied_behavior=not test_mode
 	build_incident_scene()
 	build_hud()
-	if not test_mode and not preview_mode:
+	if not test_mode and not preview_mode and not route_qa:
 		load_profile()
 		sync_citizen_roles()
 		restore_custody_world()
@@ -326,7 +327,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(layout_hud)
 	update_camera(1.0)
 	update_hud()
-	if test_mode:
+	if route_qa:
+		test_mode=true
+		set_physics_process(false)
+	elif test_mode:
 		call_deferred("smoke_test")
 	elif preview_mode:
 		call_deferred("capture_visuals")
@@ -768,6 +772,12 @@ func leader_limit(c: Dictionary) -> float:
 	var to_id:=int(c.get("change_to",-1))
 	var end: float=roads.edges[id]["length"]
 	var gap:=driver_following_gap(c)
+	# An assisted patrol car is not in the civilian lane index. Reserve normal
+	# following space for the rear of the car as it starts turning, too.
+	if navigation.active and (navigation.edge==id or navigation.edge==to_id):
+		var patrol_s:=float(roads.edges[navigation.edge]["length"]) if navigation.turning else navigation.s
+		if patrol_s>progress:
+			end=minf(end,patrol_s-gap)
 	for other in traffic_index.on_lane(id,cars):
 		if other["id"]!=c["id"] and float(other["s"])>progress and RoadNetwork.occupies(other,id):
 			end=minf(end,float(other["s"])-gap)
@@ -847,6 +857,15 @@ func patrol_priority_at(junction: int) -> bool:
 	var unit:=active_emergency_body()
 	return is_instance_valid(unit) and body_priority_at(unit,junction)
 
+func waiting_behind_leader(c: Dictionary) -> bool:
+	# The first car at the stop line must be able to leave on green. A siren
+	# cannot reserve its own approach while the patrol is queued behind it.
+	if not patrol_car.siren_on or not navigation.active or navigation.turning:
+		return false
+	if int(c["edge"])!=navigation.edge or float(c["s"])<=navigation.s:
+		return false
+	return not is_instance_valid(active_emergency_body())
+
 func oncoming_body(c: Dictionary,unit: Node3D) -> bool:
 	var node:=c["node"] as Node3D
 	var delta:=unit.position-node.position
@@ -909,7 +928,8 @@ func advance_car(c: Dictionary,dt: float) -> void:
 		if int(c["next_edge"])<0:
 			c["next_edge"]=choose_traffic_edge(c)
 		var green_now:=roads.green(junction,int(edge["dir"]),clock)
-		can_enter=((c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction)) and roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
+		var admitted: bool=(c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)
+		can_enter=admitted and roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
 	var stop_at:=end if c["turning"] else leader_limit(c)
 	# Slow down near the junction whether proceeding or waiting.
 	if not c["turning"] and end-s<12.0:
@@ -5468,8 +5488,8 @@ func build_custody_actor() -> void:
 		art.oval(custody_cuffs,Vector3(float(side)*0.105,0.85,0.19),Vector3(0.13,0.075,0.13),metal)
 	art.cube(custody_cuffs,Vector3(0,0.85,0.19),Vector3(0.13,0.03,0.03),metal)
 	custody_label=Label3D.new()
-	custody_label.font_size=34
-	custody_label.pixel_size=0.008
+	custody_label.font_size=27
+	custody_label.pixel_size=0.007
 	custody_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	custody_label.modulate=Color("#f2d4ab")
 	add_child(custody_label)
@@ -5541,7 +5561,7 @@ func custody_action() -> void:
 		"onboard":
 			var near:=officer.position.distance_to(STATION_POINT)<=8.0 and patrol_car.position.distance_to(STATION_POINT)<=17.0
 			if custody.intake(near,not driving,absf(patrol_car.speed)<0.45):
-				notice="Оформление в участке: 5 секунд."
+				notice="Передача дежурному. Дождитесь завершения оформления."
 			else:
 				notice="Припаркуйтесь у синей метки, выйдите и подойдите к участку."
 	update_custody(0.0)
@@ -5560,7 +5580,7 @@ func update_custody(dt: float) -> void:
 	var previous_position:=custody_actor.position
 	custody_actor.visible=phase in ["resisting","escort"]
 	custody_cuffs.visible=phase=="escort"
-	custody_label.visible=true
+	custody_label.visible=custody_actor.visible or (phase=="onboard" and not driving)
 	if phase=="resisting" and not driving:
 		var away:=custody_actor.position-officer.position
 		away.y=0.0
@@ -5636,7 +5656,7 @@ func refresh_custody_hud() -> void:
 		"intake":
 			custody_action_button.text="Оформление %d с"%ceili(custody.remaining)
 			evidence.text="Дежурная часть оформляет задержанного"
-	enter_button.disabled=enter_button.disabled or (not driving and phase!="onboard")
+	enter_button.visible=enter_button.visible and (driving or phase=="onboard")
 
 func show_custody_history() -> void:
 	if not history_open or citizen_target>=0:

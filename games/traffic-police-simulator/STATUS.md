@@ -1,6 +1,9 @@
-# Checkpoint
-- v0.18.3 published af08b547a901b073f05cfaabbcd1483ac0efd200; Android test code 32. Full native, rendered and signing checks passed; phone acceptance pending.
-- v0.18.4 candidate (code 33): evidence-gated personal custody alongside existing five-second backup handoff. Single custody session, original representative detained person with visible cuff indicator, deterministic arcade resistance, proximity restraint, stationary patrol boarding, travel to station, on-foot intake gate and five-second processing. Bounded new detention journal, pending state persistence with safe escort restoration, no duplicate delivery reward, +5 reputation for correct delivery, existing detention award preserved. No other new cases during transport. Same package and signing identity.
-- Optional station autopilot uses the road graph. The player exits the vehicle and submits the case at the station entrance. Boarding and intake resume from escort after a restart because the map does not persist positions.
-- Local headless import and smoke passed with Godot 4.8. The build uses Godot 4.4.1 and the Android Test certificate. Check builds/v0.18.4/SHA256SUMS.txt, signature.txt and smoke.log for publication evidence. APK and ZIP are verified together.
-- Device upgrade and touch acceptance remain open. See docs/CUSTODY_QA.md. Vehicle doors are static. The backup officer accepts the handoff without driving a separate prisoner transport vehicle.
+# Traffic Police Simulator 0.18.5
+
+Android Test, version code 34, package `az.demo.trafficpolice.test`. This revision keeps the existing test certificate, profile and both detention choices.
+
+The previous build, [0.18.4](builds/v0.18.4/), passed the original headless, preview, APK and ZIP checks. Four additional full-traffic trips exposed three long waits. When the siren was on, the patrol could hold the driver directly ahead at a green light. A driver behind the patrol could also block the first turn by stopping against its rear. The navigation changes preserve a following gap and let the leading car finish its normal turn.
+
+The new automated gate runs four journeys with 48 vehicles, 34 pedestrians and manual takeover, including two siren runs. The publication record is in [builds/v0.18.5](builds/v0.18.5/). Check smoke.log, signature.txt, manifest.txt and SHA256SUMS.txt there. See [device checks](docs/CUSTODY_QA.md).
+
+Android device acceptance is still open. The game resumes a trip beside the officer on restart, with the previous detention credit preserved. Vehicle doors are static and an assisting crew accepts custody without driving a separate prisoner transport vehicle.

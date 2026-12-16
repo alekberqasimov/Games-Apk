@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.18.4 candidate — Arrest & Transport
+## 0.18.5 · Traffic and station delivery
+Code 34. The vehicle behind the patrol now leaves space for turning. A lead car can clear the patrol lane through an available junction while the siren is running. Four traffic scenarios check the station route, manual takeover, collisions, end speed, junction release and intake. The intake countdown only appears on the action button. The entry action is hidden until boarding.
+
+## 0.18.4 — Arrest & Transport
 Optional personal custody with restraint/resistance, boarding, station intake, persisted pending case and detention journal. Existing five-second backup remains available. +5 reputation for correct station delivery; no duplicate completion. Code 33. Added an optional route to the station, walking animation and actual delivery points in the journal. Fixed the tablet button bounds, duplicate occupants on reload and stale hidden pedestrian collisions. The Android workflow checks both the APK and a single-file ZIP.
 
 ## 0.18.3 candidate — Fast Patrol & Reputation

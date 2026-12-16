@@ -31,12 +31,12 @@ jobs:
     env:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.4.1
-      APK_NAME: Traffic_Police_Simulator_v0.18.4.apk
+      APK_NAME: Traffic_Police_Simulator_v0.18.5.apk
       BUILD_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'release' && 'release' || 'test' }}
       TEST_FIXTURE: .github/test-fixtures/traffic-police/public-test-only.jks
       TEST_FIXTURE_BLOB: af8bab9be9fa2a143a857e6abb4724ad5501647a
-      VERSION_CODE: '33'
-      VERSION_NAME: '0.18.4'
+      VERSION_CODE: '34'
+      VERSION_NAME: '0.18.5'
     steps:
       - uses: actions/checkout@v4
       - name: Require permanent signing configuration for official release
@@ -87,6 +87,8 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
           timeout 240 "$GODOT" --headless --path "$GAME" -- --smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
           grep 'FAST_PATROL_REPUTATION_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
+          timeout 240 "$GODOT" --headless --path "$GAME" --script res://tools/traffic_route_smoke.gd -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^CUSTODY_TRAFFIC_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep '^CUSTODY_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep '^DRIVER_CUSTODY_RELOAD_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep '^STATION_ROUTE_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
@@ -271,7 +273,7 @@ jobs:
       - name: Upload verified Android package
         uses: actions/upload-artifact@v4
         with:
-          name: TrafficPolice-0.18.4-Android-${{ env.BUILD_CHANNEL }}
+          name: TrafficPolice-0.18.5-Android-${{ env.BUILD_CHANNEL }}
           path: dist/
           if-no-files-found: error
           retention-days: 30

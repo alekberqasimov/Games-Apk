@@ -17,6 +17,7 @@
 - 0.18.2 shared arrears and backup, requested by owner; mandatory stability acceptance remains open.
 - 0.18.3 fast patrol, reputation and simplified dispatch candidate; physical prisoner transport is the next integration stage.
 - 0.18.4 personal custody, optional station autopilot, intake and journal. Device acceptance, physical NPC transport and door animation remain open.
+- 0.18.5 station route in traffic, fixes for queueing with the siren and rear clearance. Verify in-place update and real Android performance next.
 - Expanded map, personal economy, command and richer citizen events follow after stability acceptance.
 - 0.19.0 optimization and defect closure.
 - 1.0.0 validated release.
