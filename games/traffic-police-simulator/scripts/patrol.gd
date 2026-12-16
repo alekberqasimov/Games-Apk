@@ -2103,6 +2103,7 @@ func save_profile() -> void:
 	cfg.set_value("controls","drive_mode",drive_mode)
 	dash.write_settings(cfg)
 	cfg.set_value("graphics","quality",quality)
+	cfg.set_value("graphics","ultra_low",ultra_low)
 	cfg.save("user://patrol_profile.cfg")
 
 func load_profile() -> void:
@@ -2158,6 +2159,7 @@ func load_profile() -> void:
 		drive_mode=clampi(int(cfg.get_value("controls","drive_mode",0)),0,2)
 		dash.read_settings(cfg)
 		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
+		ultra_low=bool(cfg.get_value("graphics","ultra_low",false))
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
 	var l:=Label.new()
