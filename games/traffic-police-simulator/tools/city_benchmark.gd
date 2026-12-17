@@ -8,7 +8,7 @@ func probe() -> void:
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	assert(game.test_mode and not game.is_physics_processing())
-	assert(game.cars.size()==48 and game.population.people.size()==34)
+	assert(game.cars.size()==48 and game.population.people.size()==70)
 	var samples=PackedInt64Array()
 	var counter=0
 	var sum=0
