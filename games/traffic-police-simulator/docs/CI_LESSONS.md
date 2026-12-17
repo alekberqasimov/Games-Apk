@@ -18,3 +18,6 @@ Run 50027514501 failed at patrol.gd:7736: fog density was intentionally lighter 
 
 ## v0.24.4 Android touch/radio regression
 Mobile input transformed touch coordinates into UI-local units but compared them with button global rectangles. Scaling and nested modal controls could make a visible radio button nonfunctional. Compare in each button's local coordinate system, including hold release, and assert a scaled modal tap in native smoke. Keep one CI build per source revision; do not remove traffic or custody regression gates. Regulator safety ring is visual/positioning only; lane routing remains unchanged and physical device behavior still requires acceptance.
+
+## v0.24.4 CI failure 50064007160
+Failed native smoke: CanvasLayer has `transform` but no `get_global_transform()`. Button global transforms are CanvasLayer-local; `_input` has already applied the inverse CanvasLayer transform. Fix hit-testing by applying only each button's inverse global transform to the UI-local point. The scaled UI test must round-trip via `ui.transform`, not a nonexistent CanvasLayer method. Treat secondary assertion failures as potentially cascading until the full native suite passes; never claim an APK on a red run.

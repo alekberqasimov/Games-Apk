@@ -1314,8 +1314,7 @@ func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
 	if not is_instance_valid(b) or not b.is_visible_in_tree():
 		return false
 	# Map UI-local touches to the actual nested, scaled button.
-	var canvas_point: Vector2=ui.get_global_transform()*pos
-	var local_point: Vector2=b.get_global_transform().affine_inverse()*canvas_point
+	var local_point: Vector2=b.get_global_transform().affine_inverse()*pos
 	return Rect2(Vector2.ZERO,b.size).grow(margin).has_point(local_point)
 
 func hit_button(pos: Vector2) -> Button:
@@ -8639,7 +8638,8 @@ func radio_traffic_smoke() -> int:
 	var close_button: Button=radio_buttons.back()
 	assert(close_button.text=="Закрыть")
 	ui.transform=Transform2D(0.0,Vector2(0.8,0.8),0.0,Vector2(22,13))
-	var point: Vector2=ui.get_global_transform().affine_inverse()*close_button.get_global_rect().get_center()
+	var screen_point: Vector2=ui.transform*close_button.get_global_rect().get_center()
+	var point: Vector2=ui.transform.affine_inverse()*screen_point
 	assert(hit_button(point)==close_button)
 	touch_begin(97,point)
 	touch_end(97,point)
