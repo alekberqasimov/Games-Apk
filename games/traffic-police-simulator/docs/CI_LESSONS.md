@@ -1,0 +1,17 @@
+# CI lessons and release gates
+
+Read before every game change. Prioritize stable gameplay and Android performance over photorealistic smoke, fog and other cosmetic effects.
+
+## Build 114 — GDScript type inference
+Dynamic game members do not provide static return types. Use explicit types (e.g. `var connector_key: int = game.roads.connector_key(previous_edge, link)`) or explicit conversions rather than `:=` on dynamic calls. Review every new inferred variable before commit. Fix: 10237bf.
+
+## Build 115 — stale climate assertion
+Run 50027514501 failed at patrol.gd:7736: fog density was intentionally lighter in current rendering (0.024), while the regression expected >0.03. Fix 2bce2864 checks the actual configured density with approximate equality; fog enabled, rain disabled and visibility speed limit remain mandatory. Update related tests together with intentional rendering changes; never remove gameplay assertions just to make CI green.
+
+## Mandatory workflow
+- Read actual failed job logs and locate first script error/assertion before editing.
+- Review dynamic types, changed constants, test fixtures and state cleanup together.
+- Run Godot 4.4.1 import and native regression suite; require success markers and no script errors. Never bypass required gates.
+- Keep changes focused; do not add features while CI is red. Record each new failure, cause, fix and prevention here.
+- Require signed test APK, identity/version/signature checks and artifact availability before claiming build ready. Physical Android acceptance is separate.
+- Preserve working controls, saved profiles and existing functionality.
