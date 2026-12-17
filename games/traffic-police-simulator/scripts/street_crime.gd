@@ -14,6 +14,7 @@ var escaped := 0
 var elapsed := 0.0
 var cooldown := 8.0
 var movement_acc := 0.0
+var backup_near := false
 var last_site := -1
 
 func setup(root: Node3D,art,city: CityVenues) -> void:
@@ -115,7 +116,7 @@ func tick(dt: float,officer_pos: Vector3,can_walk: Callable,may_start: bool) -> 
 	var sideways:=Vector3(-away.z,0,away.x)
 	var directions: Array[Vector3]=[away,(away+sideways*0.8).normalized(),(away-sideways*0.8).normalized(),sideways,-sideways]
 	for direction in directions:
-		var next:=suspect.position+direction*3.4*step_time
+		var next:=suspect.position+direction*(1.7 if backup_near else 3.4)*step_time
 		if bool(can_walk.call(next)):
 			suspect.position=next
 			suspect.rotation.y=atan2(-direction.x,-direction.z)
