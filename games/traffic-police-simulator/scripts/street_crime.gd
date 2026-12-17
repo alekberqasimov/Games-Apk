@@ -133,6 +133,16 @@ func detain(officer_pos: Vector3,driving: bool) -> int:
 	reset_case()
 	return key
 
+func serialize() -> Dictionary:
+	return {"serial":serial,"caught":caught,"escaped":escaped,"last_site":last_site}
+
+func restore(data: Dictionary) -> void:
+	serial=maxi(0,int(data.get("serial",0)))
+	caught=maxi(0,int(data.get("caught",0)))
+	escaped=maxi(0,int(data.get("escaped",0)))
+	last_site=clampi(int(data.get("last_site",-1)),-1,CityVenues.SITES.size()-1)
+	reset_case()
+
 func reset_case() -> void:
 	state="idle"
 	site_id=-1
