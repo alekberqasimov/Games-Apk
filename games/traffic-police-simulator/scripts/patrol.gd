@@ -4546,10 +4546,12 @@ func build_radio_panel() -> void:
 	radio_panel=PanelContainer.new()
 	overlay.add_child(radio_panel)
 	radio_panel.z_index=50
+	radio_panel.mouse_filter=Control.MOUSE_FILTER_STOP
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override("separation",6)
 	radio_panel.add_child(stack)
 	radio_info=Label.new()
+	radio_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(radio_info)
 	radio_units=OptionButton.new()
 	stack.add_child(radio_units)
@@ -4557,6 +4559,7 @@ func build_radio_panel() -> void:
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
 	radio_menu_button(stack,"Принять / запросить вызов",func(): radio_panel.hide(); radio_request())
 	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
+	radio_menu_button(stack,"Экипаж к моей позиции",func(): radio_backup_here(); refresh_radio_panel())
 	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
 	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
 	radio_menu_button(stack,"Отозвать экипаж",recall_radio_unit)
@@ -4588,17 +4591,45 @@ func refresh_radio_panel() -> void:
 	radio_units.clear()
 	for id in ambient_patrol_ids:
 		var state: String="На вызове" if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
-		radio_units.add_item("ДПС-%02d · %s"%[radio_units.item_count+1,state],id)
+		var distance: float=officer.position.distance_to((cars[id]["node"] as Node3D).position)
+		radio_units.add_item("ДПС-%02d · %s · %.0f м"%[radio_units.item_count+1,state,distance],id)
 		if id==radio_selected_unit:
 			radio_units.select(radio_units.item_count-1)
 	if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
 		radio_units.select(0)
 		radio_selected_unit=radio_units.get_item_id(0)
-	radio_panel.size=Vector2(minf(440.0,overlay.size.x-32.0),0)
+	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),0)
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 
+func radio_backup_here() -> void:
+	if indoors or not career.can_accept():
+		notice="Подкрепление доступно на улице во время смены."
+		return
+	var goal: int=-1
+	var distance: float=INF
+	for edge in roads.edges:
+		var point: Vector3=edge["end"]
+		var d: float=point.distance_squared_to(officer.position)
+		if d<distance:
+			distance=d
+			goal=int(edge["id"])
+	for id in ambient_patrol_ids:
+		if radio_selected_unit>=0 and id!=radio_selected_unit:
+			continue
+		var car: Dictionary=cars[id]
+		if goal<0 or id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
+			continue
+		crew_radio_jobs[id]={"target":-1,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-1,"destination":officer.position}
+		car["patrol_goals"]=[goal]
+		car["patrol_goal_index"]=0
+		car["next_edge"]=-1
+		notice="Подкрепление направлено к вашей позиции."
+		return
+	notice="Нет свободного экипажа. Выберите другой."
+
 func recall_radio_unit() -> void:
-	if career.rank_index<7:
+	if career.rank_index<7 and not crew_radio_jobs.has(radio_selected_unit):
+		notice="Нет доступного назначения для отмены."
 		return
 	if radio_selected_unit==escort_unit_id and escort_unit_id>=0:
 		end_escort_duty(false)
@@ -4660,6 +4691,15 @@ func update_radio_jobs() -> void:
 	for id in crew_radio_jobs.keys():
 		var job: Dictionary=crew_radio_jobs[id]
 		var car: Dictionary=cars[id]
+		if int(job["target"])<0:
+			var destination: Vector3=job["destination"]
+			var reached: bool=(car["node"] as Node3D).position.distance_to(destination)<25.0
+			if reached or clock-float(job["started"])>180.0 or car["state"]!="drive":
+				car["patrol_goals"]=job["goals"]
+				car["patrol_goal_index"]=0
+				crew_radio_jobs.erase(id)
+				notice="Подкрепление прибыло в район." if reached else "Подкрепление отменено или недоступно."
+			continue
 		var victim: Dictionary=cars[int(job["target"])]
 		var arrived:bool=(car["node"] as Node3D).position.distance_to((victim["node"] as Node3D).position)<18.0
 		var failed:bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
@@ -8240,6 +8280,10 @@ func toggle_traffic_control() -> void:
 	var node:=local_junction()
 	if node<0 or driving or indoors or tablet_open or history_open or not no_open_cases() or not career.can_accept():
 		return
+	if officer.position.distance_to(roads.nodes[node])>7.0:
+		notice="Подойдите к центру перекрёстка (до 7 м)."
+		update_hud()
+		return
 	traffic_initial=queued_traffic(node)
 	traffic_passed=0
 	traffic_started=clock
@@ -8393,7 +8437,7 @@ func refresh_traffic_control_hud() -> void:
 	var controlling:=roads.manual_node>=0
 	var field:=not driving and not indoors and not tablet_open and not history_open
 	traffic_button.visible=field and (controlling or (career.can_accept() and no_open_cases() and local_junction()>=0))
-	traffic_button.text="Завершить" if controlling else "Жезл"
+	traffic_button.text="Завершить" if controlling else "Регулировать"
 	traffic_ns.visible=field and controlling
 	traffic_ew.visible=field and controlling
 	traffic_stop.visible=field and controlling
