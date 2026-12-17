@@ -13,7 +13,7 @@ func probe() -> void:
 	var graph=game.roads
 	var walkers=game.population
 	var car=game.patrol_car
-	assert(game.cars.size()==48 and walkers.people.size()==34)
+	assert(game.cars.size()==48 and walkers.people.size()==70)
 	var groups=0
 	var count=0
 	for child in game.get_children():
