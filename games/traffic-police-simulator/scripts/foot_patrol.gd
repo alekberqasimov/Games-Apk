@@ -4,6 +4,7 @@ var units: Array[Node3D]=[]
 var origins: Array[Vector3]=[]
 var phase:=0.0
 var accumulator:=0.0
+var backup_near:=false
 
 func setup(root: Node3D,art,venues) -> void:
 	var uniform: Material=art.material(Color("#293f55"),0.9)
@@ -28,6 +29,7 @@ func tick(dt: float,player: Vector3,hour: float,can_walk: Callable,crime) -> voi
 	var step:=minf(accumulator,0.3)
 	accumulator=0.0
 	phase+=step
+	backup_near=false
 	var night:=hour<6.0 or hour>=22.0
 	for i in range(units.size()):
 		var unit:=units[i]
@@ -36,6 +38,8 @@ func tick(dt: float,player: Vector3,hour: float,can_walk: Callable,crime) -> voi
 		var target:=origin+Vector3(sin(phase*0.12+i)*5.0,0,cos(phase*0.12+i)*5.0)
 		if crime.active() and unit.position.distance_squared_to(crime.position())<625.0:
 			target=crime.position()
+			if unit.position.distance_squared_to(target)<16.0:
+				backup_near=true
 		var next:=unit.position.move_toward(target,step*(1.5 if night else 1.9))
 		if bool(can_walk.call(next)):
 			var delta:=next-unit.position
