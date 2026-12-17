@@ -1426,7 +1426,7 @@ func _physics_process(dt: float) -> void:
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
 	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
-	if tablet_open or history_open:
+	if tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
 		advance_traffic(dt)
 		patrol_car.update_motion_audio(false,false,climate.wetness,0.0)
 		patrol_car.update_lights(dt)
@@ -7610,7 +7610,7 @@ func apply_climate() -> void:
 	sun_light.shadow_enabled=effective_quality()>0 and day>0.25
 	world_env.fog_enabled=not indoors and condition!=WorldClimate.CLEAR
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
-	world_env.fog_density=0.038 if condition==WorldClimate.FOG else (0.009 if condition==WorldClimate.RAIN else 0.0)
+	world_env.fog_density=0.024 if condition==WorldClimate.FOG else (0.006 if condition==WorldClimate.RAIN else 0.0)
 	art.update_road_surface(day,climate.wetness)
 	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
@@ -7630,8 +7630,8 @@ func apply_climate() -> void:
 			var shell:=body.get_meta("chassis",body) as Node3D
 			set_model_lamps(shell,lamps_needed and bool(c.get("lights",true)))
 	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
-	overlay.rain_count=[20,32,48][effective_quality()]
-	overlay.rain_redraw_rate=[24.0,30.0,45.0][effective_quality()]
+	overlay.rain_count=10 if ultra_low else [20,32,48][effective_quality()]
+	overlay.rain_redraw_rate=15.0 if ultra_low else [24.0,30.0,45.0][effective_quality()]
 	overlay.queue_redraw()
 
 func cycle_weather() -> void:
