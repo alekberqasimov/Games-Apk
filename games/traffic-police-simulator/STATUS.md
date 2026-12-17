@@ -10,3 +10,6 @@ Branch: `traffic-police-v0.24.4`; base v0.24.3 published commit `67ac211cefcbcdf
 
 ## Verification
 Source changes prepared for GitHub Actions workflow. CI native tests, signed Android Test APK, ZIP identity, versionCode and signature require a successful run. Physical Android touch, FPS and traffic flow acceptance is still open. Do not classify as production release until verified.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50065540996 from 7b99c025775138e1d3d968998715e8f645da8201. Artifacts: builds/v0.24.4. Physical Android acceptance remains open.
