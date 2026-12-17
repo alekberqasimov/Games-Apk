@@ -90,7 +90,7 @@ func assign(game) -> void:
 					var link:=int(path[i])
 					# Intersection connectors have a physical length too.
 					var previous_edge:=edge if i==0 else int(path[i-1])
-					var connector_key:=game.roads.connector_key(previous_edge,link)
+					var connector_key: int = game.roads.connector_key(previous_edge,link)
 					distance+=float(game.roads.connectors[connector_key]["length"])
 					if i<path.size()-1:
 						distance+=float(game.roads.edges[link]["length"])
