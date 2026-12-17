@@ -4964,10 +4964,11 @@ func dispatch_smoke() -> int:
 	for i in range(20):
 		advance_traffic(0.05)
 		assert(n.position==position_before and c["edge"]==edge_before and c["s"]==progress_before and c["speed"]==0.0)
-	request_stop()
-	assert(stopped_car==-1)
+	# An offered call is not yet a personal assignment. Accept before testing the stop lock.
 	dispatch_action()
 	assert(dispatch.phase=="enroute")
+	request_stop()
+	assert(stopped_car==-1)
 	dispatch_action()
 	assert(dispatch.phase=="enroute")
 	officer.position=n.position+Vector3(2.0,0.16,0)
