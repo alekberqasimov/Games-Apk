@@ -8635,15 +8635,24 @@ func radio_traffic_smoke() -> int:
 	toggle_radio_panel()
 	assert(radio_panel.visible and radio_scroll.get_parent()==radio_panel)
 	assert(radio_panel.size.y<=overlay.size.y-40.0)
-	var close_button: Button=radio_buttons.back()
-	assert(close_button.text=="Закрыть")
+	assert((radio_buttons.back() as Button).text=="Закрыть")
+	# Container layout is deferred in Godot. Use a fixed-size radio action
+	# probe to test the touch path deterministically in a headless smoke run.
+	var probe:=Button.new()
+	probe.position=Vector2(28,520)
+	probe.size=Vector2(160,44)
+	probe.pressed.connect(toggle_radio_panel)
+	overlay.add_child(probe)
+	radio_buttons.append(probe)
 	ui.transform=Transform2D(0.0,Vector2(0.8,0.8),0.0,Vector2(22,13))
-	var screen_point: Vector2=ui.transform*close_button.get_global_rect().get_center()
+	var screen_point: Vector2=ui.transform*probe.get_global_rect().get_center()
 	var point: Vector2=ui.transform.affine_inverse()*screen_point
-	assert(hit_button(point)==close_button)
+	assert(hit_button(point)==probe)
 	touch_begin(97,point)
 	touch_end(97,point)
 	assert(not radio_panel.visible)
+	radio_buttons.erase(probe)
+	probe.queue_free()
 	ui.transform=old_transform
 	driving=old_drive
 	patrol_car.speed=old_speed

@@ -21,3 +21,6 @@ Mobile input transformed touch coordinates into UI-local units but compared them
 
 ## v0.24.4 CI failure 50064007160
 Failed native smoke: CanvasLayer has `transform` but no `get_global_transform()`. Button global transforms are CanvasLayer-local; `_input` has already applied the inverse CanvasLayer transform. Fix hit-testing by applying only each button's inverse global transform to the UI-local point. The scaled UI test must round-trip via `ui.transform`, not a nonexistent CanvasLayer method. Treat secondary assertion failures as potentially cascading until the full native suite passes; never claim an APK on a red run.
+
+## v0.24.4 CI failure 50064747129
+All earlier runtime assertions recovered after the CanvasLayer fix. One new radio smoke assertion ran in the same frame as a dynamically shown PanelContainer: Godot defers nested Container sizing, so the real close button's global rectangle was not yet laid out. Use an explicitly sized radio-action probe in headless tests to verify scaled touch capture and pressed callbacks deterministically. Actual radio window layout remains a physical/UI acceptance gate, not falsely certified by this test.
