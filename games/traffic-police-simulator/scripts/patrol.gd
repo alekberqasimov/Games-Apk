@@ -159,6 +159,7 @@ var escort_marker: Label3D
 var traffic_started := 0.0
 var traffic_initial := 0
 var traffic_passed := 0
+var traffic_job_node: int=-1
 var crew_order_at := -100.0
 var career_view := false
 var career_button: Button
@@ -4559,6 +4560,7 @@ func build_radio_panel() -> void:
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
 	radio_menu_button(stack,"Принять / запросить вызов",func(): radio_panel.hide(); radio_request())
 	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
+	radio_menu_button(stack,"Вызов: устранить пробку",func(): radio_panel.hide(); request_traffic_job())
 	radio_menu_button(stack,"Экипаж к моей позиции",func(): radio_backup_here(); refresh_radio_panel())
 	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
 	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
@@ -4701,6 +4703,24 @@ func update_radio_jobs() -> void:
 				notice="Подкрепление прибыло в район." if reached else "Подкрепление отменено или недоступно."
 			continue
 		var victim: Dictionary=cars[int(job["target"])]
+		if job.has("delivery"):
+			var destination: Vector3=job["destination"]
+			var reached: bool=(car["node"] as Node3D).position.distance_to(destination)<25.0
+			var expired: bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
+			if not expired and (not reached or driving or not no_open_cases() or officer.position.distance_to(destination)>25.0):
+				continue
+			if not expired and custody.begin("driver",PoliceRecords.citizen_profile(driver_key(victim)),career.shift_number,true,false):
+				custody_actor.position=(car["node"] as Node3D).position
+				impound_vehicle(victim)
+				notice="Задержанный передан вам. Сопроводите к машине."
+			else:
+				victim["state"]="drive"
+				victim["recheck_after"]=clock+20.0
+				notice="Передача задержанного отменена."
+			car["patrol_goals"]=job["goals"]
+			car["patrol_goal_index"]=0
+			crew_radio_jobs.erase(id)
+			continue
 		var arrived:bool=(car["node"] as Node3D).position.distance_to((victim["node"] as Node3D).position)<18.0
 		var failed:bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
 		if arrived and not failed:
@@ -4708,6 +4728,24 @@ func update_radio_jobs() -> void:
 				job["arrival"]=clock
 			if clock-float(job["arrival"])<5.0:
 				continue
+			if not job.has("delivery") and car.get("unit_kind","car")!="motorcycle" and PoliceRecords.detention_required(victim) and not custody.unavailable(driver_key(victim),career.shift_number):
+				var goal: int=-1
+				var best: float=INF
+				for edge in roads.edges:
+					var point: Vector3=edge["end"]
+					var d: float=point.distance_squared_to(officer.position)
+					if d<best:
+						best=d
+						goal=int(edge["id"])
+				if goal>=0:
+					job["delivery"]=true
+					job["destination"]=officer.position
+					job["started"]=clock
+					car["patrol_goals"]=[goal]
+					car["patrol_goal_index"]=0
+					car["next_edge"]=-1
+					notice="Экипаж везёт задержанного к вам."
+					continue
 		elif not failed:
 			job.erase("arrival")
 			continue
@@ -8262,13 +8300,32 @@ func local_junction() -> int:
 			found=j
 	return found
 
-func queued_traffic(junction: int) -> int:
+func request_traffic_job() -> void:
+	if not no_open_cases() or not career.can_accept() or indoors:
+		notice="Завершите текущую работу."
+		update_hud()
+		return
+	var best: int=-1
+	var count: int=0
+	for j in range(roads.nodes.size()):
+		var queued: int=queued_traffic(j)
+		if queued>count:
+			count=queued
+			best=j
+	if best<0:
+		notice="Диспетчер: пробок сейчас нет."
+	else:
+		traffic_job_node=best
+		notice="Пробка: "+RoadNetwork.district(roads.nodes[best])+" · подойдите к отмеченному перекрёстку."
+	update_hud()
+
+func queued_traffic(junction: int, axis: int=-1) -> int:
 	var total:=0
 	for car in cars:
 		if car["state"]!="drive" or car["turning"]:
 			continue
 		var edge: Dictionary=roads.edges[int(car["edge"])]
-		if int(edge["to"])==junction and float(edge["length"])-float(car["s"])<36.0 and float(car["speed"])<2.8:
+		if (axis<0 or int(edge["dir"])%2==axis) and int(edge["to"])==junction and float(edge["length"])-float(car["s"])<36.0 and float(car["speed"])<2.8:
 			total+=1
 	return total
 
@@ -8284,6 +8341,7 @@ func toggle_traffic_control() -> void:
 		notice="Подойдите к центру перекрёстка (до 7 м)."
 		update_hud()
 		return
+	traffic_job_node=-1
 	traffic_initial=queued_traffic(node)
 	traffic_passed=0
 	traffic_started=clock
@@ -8447,6 +8505,12 @@ func refresh_traffic_control_hud() -> void:
 	crew_escort_button.disabled=officer.position.distance_to(STATION_POINT)<70.0
 	crew_recall_button.visible=false
 	if not controlling:
+		if traffic_job_node>=0:
+			var point: Vector3=roads.nodes[traffic_job_node]
+			overlay.incident_visible=true
+			overlay.incident_pos=Vector2(point.x,point.z)
+			if not personal_dispatch_active():
+				evidence.text+="\nПробка: %.0f м"%officer.position.distance_to(point)
 		if escort_unit_id>=0 and not driving:
 			status.text="СОПРОВОЖДЕНИЕ · %d сек."%maxi(0,ceili(240.0-clock+escort_started))
 			evidence.text="Доставьте отмеченный экипаж к участку. Два автомобиля должны прибыть вместе."
@@ -8464,6 +8528,10 @@ func refresh_traffic_control_hud() -> void:
 	status.text="РЕГУЛИРОВЩИК · %d сек."%maxi(0,ceili(90.0-clock+traffic_started))
 	var phase:= "Всем стоп" if roads.manual_axis<0 or clock<roads.manual_ready else ("Север / юг" if roads.manual_axis==0 else "Запад / восток")
 	evidence.text="%s · Очередь %d → %d · Проехали %d\nДля премии: уменьшить очередь и пропустить 3 авто."%[phase,traffic_initial,queued_traffic(roads.manual_node),traffic_passed]
+	var ns: int=queued_traffic(roads.manual_node,0)
+	var ew: int=queued_traffic(roads.manual_node,1)
+	traffic_ns.text="Север / Юг (%d)%s"%[ns," *" if ns>ew else ""]
+	traffic_ew.text="Запад / Восток (%d)%s"%[ew," *" if ew>ns else ""]
 	traffic_ns.disabled=roads.manual_axis==0
 	traffic_ew.disabled=roads.manual_axis==1
 	traffic_stop.disabled=roads.manual_axis<0
