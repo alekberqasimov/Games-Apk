@@ -29,7 +29,7 @@ func probe() -> void:
 	assert(budget.limit==2)
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
-	assert(g.test_mode and g.cars.size()==48 and g.population.people.size()==34)
+	assert(g.test_mode and g.cars.size()==48 and g.population.people.size()==70)
 	g.quality=2
 	g.frame_budget.limit=0
 	g.apply_quality()
@@ -78,5 +78,5 @@ func probe() -> void:
 	assert(g.tablet_panel.visible)
 	g.history_open=false
 	g.refresh_tablet()
-	print("STABILITY_SMOKE_OK exact_queries=",samples," fallback=2->1->0"," focus_resume=true modal_reopen=true traffic=48/34")
+	print("STABILITY_SMOKE_OK exact_queries=",samples," fallback=2->1->0"," focus_resume=true modal_reopen=true traffic=48/70")
 	quit()
