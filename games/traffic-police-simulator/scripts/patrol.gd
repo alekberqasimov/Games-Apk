@@ -209,6 +209,10 @@ var lane_change_checks := 0
 var signal_updates := 0
 const TrafficIndex = preload("res://scripts/traffic_index.gd")
 var traffic_index: TrafficIndex=TrafficIndex.new()
+# Scratch containers are reused; the ordered snapshot is refreshed every tick.
+var traffic_order: Array[Dictionary]=[]
+var traffic_priority_units: Array[Node3D]=[]
+var signal_mask_cache:=PackedInt32Array()
 var sky_day := -2.0
 var sky_condition := -1
 var sky_sun_step := -999
@@ -1115,28 +1119,27 @@ func advance_traffic(dt: float) -> void:
 	clock+=dt
 	if roads.manual_node>=0 and (driving or indoors or clock-traffic_started>=90.0 or officer.position.distance_to(roads.nodes[roads.manual_node])>24.0):
 		finish_traffic_control(false)
-	var priority_units: Array[Node3D]=[]
+	traffic_priority_units.clear()
 	if patrol_car.siren_on:
-		priority_units.append(patrol_car)
+		traffic_priority_units.append(patrol_car)
 	var emergency:=active_emergency_body()
 	if is_instance_valid(emergency):
-		priority_units.append(emergency)
+		traffic_priority_units.append(emergency)
 	var traffic_factor:=climate.traffic_factor()
 	var flow_factor:=climate.flow_factor()
 	traffic_index.begin(cars)
 	# Cars do not move during the pedestrian pass; reuse the exact vehicle grid.
-	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(traffic_factor,0.85,1.0),traffic_index)
+	population.tick(dt,clock,roads,cars,patrol_car,traffic_priority_units,clampf(traffic_factor,0.85,1.0),traffic_index)
 	population.begin_vehicle_pass()
 	# Finish reserved crossings first, then process each lane front-to-back.
-	var ordered: Array[Dictionary]=[]
-	ordered.assign(cars)
-	ordered.sort_custom(func(a: Dictionary,b: Dictionary)->bool:
+	traffic_order.assign(cars)
+	traffic_order.sort_custom(func(a: Dictionary,b: Dictionary)->bool:
 		if a["turning"]!=b["turning"]:
 			return bool(a["turning"])
 		if a["edge"]==b["edge"]:
 			return float(a["s"])>float(b["s"])
 		return int(a["edge"])<int(b["edge"]))
-	for car in ordered:
+	for car in traffic_order:
 		if car["state"]=="impounded":
 			try_replace_impounded(car)
 			traffic_index.insert(car)
@@ -1150,8 +1153,16 @@ func advance_traffic(dt: float) -> void:
 	population.end_vehicle_pass()
 	update_escort_duty()
 	traffic_ticks+=1
+	# Opposing signal heads share an axis. Recompute once per junction per tick,
+	# after pedestrians and vehicles have updated; never cache across ticks.
+	if signal_mask_cache.size()!=roads.nodes.size():
+		signal_mask_cache.resize(roads.nodes.size())
+	signal_mask_cache.fill(-1)
 	for item in traffic_signals:
-		var green_now:=not population.junction_blocked(int(item["node"])) and roads.green(int(item["node"]),int(item["dir"]),clock)
+		var node_id:=int(item["node"])
+		if signal_mask_cache[node_id]<0:
+			signal_mask_cache[node_id]=traffic_signal_mask(node_id,clock)
+		var green_now: bool=(signal_mask_cache[node_id] & (1 << (int(item["dir"])%2)))!=0
 		if item.has("green") and bool(item["green"])==green_now:
 			continue
 		item["green"]=green_now
@@ -1170,6 +1181,17 @@ func advance_traffic(dt: float) -> void:
 	perf_worst_usec=maxi(perf_worst_usec,elapsed_usec)
 	if elapsed_usec>16667:
 		perf_slow_ticks+=1
+
+# Two bits represent the NS and EW phases; pedestrian priority still wins.
+func traffic_signal_mask(node_id: int,at: float) -> int:
+	if population.junction_blocked(node_id):
+		return 0
+	var mask:=0
+	if roads.green(node_id,0,at):
+		mask|=1
+	if roads.green(node_id,1,at):
+		mask|=2
+	return mask
 
 func effective_quality() -> int:
 	return mini(clampi(quality,0,2),frame_budget.limit)
@@ -2687,6 +2709,7 @@ func smoke_test() -> void:
 	checks+=living_city_closure_smoke()
 	checks+=driver_custody_reload_smoke()
 	checks+=career_traffic_batch_smoke()
+	checks+=traffic_hotpath_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -8307,8 +8330,9 @@ func request_traffic_job() -> void:
 		return
 	var best: int=-1
 	var count: int=0
+	var queues:=traffic_queue_snapshot(cars)
 	for j in range(roads.nodes.size()):
-		var queued: int=queued_traffic(j)
+		var queued: int=queues[j*2]+queues[j*2+1]
 		if queued>count:
 			count=queued
 			best=j
@@ -8318,6 +8342,21 @@ func request_traffic_job() -> void:
 		traffic_job_node=best
 		notice="Пробка: "+RoadNetwork.district(roads.nodes[best])+" · подойдите к отмеченному перекрёстку."
 	update_hud()
+
+# Fresh directional counts from one pass; no stale cache after manual actions.
+# Layout: [node0 NS, node0 EW, node1 NS, node1 EW, ...].
+func traffic_queue_snapshot(vehicles: Array[Dictionary]) -> PackedInt32Array:
+	var counts:=PackedInt32Array()
+	counts.resize(roads.nodes.size()*2)
+	counts.fill(0)
+	for car in vehicles:
+		if car["state"]!="drive" or car["turning"]:
+			continue
+		var edge: Dictionary=roads.edges[int(car["edge"])]
+		if float(edge["length"])-float(car["s"])<36.0 and float(car["speed"])<2.8:
+			var index:=int(edge["to"])*2+int(edge["dir"])%2
+			counts[index]+=1
+	return counts
 
 func queued_traffic(junction: int, axis: int=-1) -> int:
 	var total:=0
@@ -8527,9 +8566,10 @@ func refresh_traffic_control_hud() -> void:
 	radar_button.visible=false
 	status.text="РЕГУЛИРОВЩИК · %d сек."%maxi(0,ceili(90.0-clock+traffic_started))
 	var phase:= "Всем стоп" if roads.manual_axis<0 or clock<roads.manual_ready else ("Север / юг" if roads.manual_axis==0 else "Запад / восток")
-	evidence.text="%s · Очередь %d → %d · Проехали %d\nДля премии: уменьшить очередь и пропустить 3 авто."%[phase,traffic_initial,queued_traffic(roads.manual_node),traffic_passed]
-	var ns: int=queued_traffic(roads.manual_node,0)
-	var ew: int=queued_traffic(roads.manual_node,1)
+	var queues:=traffic_queue_snapshot(cars)
+	var ns: int=queues[roads.manual_node*2]
+	var ew: int=queues[roads.manual_node*2+1]
+	evidence.text="%s · Очередь %d → %d · Проехали %d\nДля премии: уменьшить очередь и пропустить 3 авто."%[phase,traffic_initial,ns+ew,traffic_passed]
 	traffic_ns.text="Север / Юг (%d)%s"%[ns," *" if ns>ew else ""]
 	traffic_ew.text="Запад / Восток (%d)%s"%[ew," *" if ew>ns else ""]
 	traffic_ns.disabled=roads.manual_axis==0
@@ -8566,3 +8606,36 @@ func career_traffic_batch_smoke() -> int:
 	assert(is_instance_valid(crew_escort_button) and is_instance_valid(crew_recall_button))
 	print("CAREER_TRAFFIC_BATCH_SMOKE_OK")
 	return 12
+
+# Regression against the existing exact queue scan and per-direction lights.
+func traffic_hotpath_smoke() -> int:
+	var counts:=traffic_queue_snapshot(cars)
+	var checks:=0
+	for node_id in range(roads.nodes.size()):
+		assert(counts[node_id*2]==queued_traffic(node_id,0))
+		assert(counts[node_id*2+1]==queued_traffic(node_id,1))
+		assert(counts[node_id*2]+counts[node_id*2+1]==queued_traffic(node_id))
+		checks+=3
+		for at in [clock,clock+5.0,clock+15.0,clock+30.0]:
+			var mask:=traffic_signal_mask(node_id,float(at))
+			for dir in range(4):
+				var expected:=not population.junction_blocked(node_id) and roads.green(node_id,dir,float(at))
+				assert(((mask & (1 << (dir%2)))!=0)==expected)
+				checks+=1
+	var edge: Dictionary=roads.edges[0]
+	var length: float=edge["length"]
+	var fixture: Array[Dictionary]=[
+		{"state":"drive","turning":false,"edge":0,"s":length-35.0,"speed":0.0},
+		{"state":"drive","turning":false,"edge":0,"s":length-1.0,"speed":2.79},
+		{"state":"drive","turning":false,"edge":0,"s":length-36.0,"speed":0.0},
+		{"state":"drive","turning":false,"edge":0,"s":length-1.0,"speed":2.8},
+		{"state":"parked","turning":false,"edge":0,"s":length-1.0,"speed":0.0},
+		{"state":"drive","turning":true,"edge":0,"s":length-1.0,"speed":0.0}
+	]
+	var result:=traffic_queue_snapshot(fixture)
+	var bucket:=int(edge["to"])*2+int(edge["dir"])%2
+	for i in range(result.size()):
+		assert(result[i]==(2 if i==bucket else 0))
+		checks+=1
+	print("TRAFFIC_HOTPATH_SMOKE_OK checks=",checks)
+	return checks

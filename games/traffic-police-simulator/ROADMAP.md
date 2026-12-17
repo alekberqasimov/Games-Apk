@@ -28,5 +28,7 @@
 - Batch 22-B expands city and districts only after 22-A owner-device acceptance (7×5 grid, 48/34 cap).
 - 0.23.0 additional dispatch and citizen scenarios.
 - 0.24.0 police crew command.
+- 0.24.2 verified Android Test artifact; physical acceptance open.
+- 0.24.3 traffic hot-path source candidate; native smoke, Android build and device profiling pending.
 - 0.25.0 expanded fictional personal economy.
 - 1.0.0 validated release.

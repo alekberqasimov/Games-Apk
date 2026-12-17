@@ -1,3 +1,6 @@
+# Traffic Police Simulator 0.24.3 source candidate
+Targeted traffic CPU/allocation optimizations; native validation and Android APK generation are pending. The previous verified build is v0.24.2. See STATUS.md for checkpoint and acceptance gates.
+
 # Traffic Police Simulator 0.22.0 candidate · 22-A
 The owner reported stutters/freezes while driving v0.21.0. This candidate uses an Android conservative session start (Low / 30 FPS target), opt-in rear-view rendering in driving settings, and an allocation-light route search; existing graphics preference, city, 48 vehicles, 34 pedestrians, all controls and police functions are retained. Manual quality selection remains available. Android Test code 40; same package and public test signing identity. Physical device acceptance is required before the city expands. See [driving stability QA](docs/DRIVING_STABILITY_022_QA.md) and STATUS.md.
 
