@@ -29,6 +29,8 @@ const CityVenues = preload("res://scripts/city_venues.gd")
 var city_venues := CityVenues.new()
 const StreetCrime = preload("res://scripts/street_crime.gd")
 var street_crime := StreetCrime.new()
+const FootPatrol = preload("res://scripts/foot_patrol.gd")
+var foot_patrol := FootPatrol.new()
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const CitizenContact = preload("res://scripts/citizen_contact.gd")
 const DebtLedger = preload("res://scripts/debt_ledger.gd")
@@ -353,6 +355,7 @@ func _ready() -> void:
 		configure_city_traffic()
 	population.build(self,roads,art)
 	street_crime.setup(self,art,city_venues)
+	foot_patrol.setup(self,art,city_venues)
 	population.varied_behavior=not test_mode
 	build_incident_scene()
 	build_hud()
@@ -1440,6 +1443,7 @@ func _physics_process(dt: float) -> void:
 	update_realism(dt)
 	if not indoors:
 		var street_notice:=street_crime.tick(dt,officer.position,walkable,no_open_cases() and career.can_accept())
+		foot_patrol.tick(dt,officer.position,climate.hour(),walkable,street_crime)
 		if not street_notice.is_empty():
 			notice=street_notice
 	patrol_car.update_lights(dt)
