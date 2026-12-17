@@ -25,6 +25,8 @@ const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
+const CityVenues = preload("res://scripts/city_venues.gd")
+var city_venues := CityVenues.new()
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const CitizenContact = preload("res://scripts/citizen_contact.gd")
 const DebtLedger = preload("res://scripts/debt_ledger.gd")
@@ -530,6 +532,7 @@ func build_world() -> void:
 	build_outer_districts()
 	build_street_lighting()
 	art.street_details(self)
+	city_venues.build(self,art)
 	art.batch_static(self)
 	patrol_car=PatrolVehicle.new()
 	add_child(patrol_car)
@@ -1380,7 +1383,7 @@ func _input(event: InputEvent) -> void:
 func walkable(pos: Vector3) -> bool:
 	if indoors:
 		return station.walkable(pos)
-	return RoadNetwork.corridor(Vector2(pos.x,pos.z),0.75)
+	return RoadNetwork.corridor(Vector2(pos.x,pos.z),0.75) or city_venues.public_walkable(pos)
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
 	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
