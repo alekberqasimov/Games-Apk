@@ -71,7 +71,7 @@ func assign(game) -> void:
 		var best:=INF
 		for id in game.ambient_patrol_ids:
 			var c: Dictionary=game.cars[id]
-			if jobs.has(id) or c["state"]!="drive":
+			if jobs.has(id) or c["state"]!="drive" or c.get("unit_kind","car")=="motorcycle" or game.crew_radio_jobs.has(id) or id==game.escort_unit_id:
 				continue
 			var edge:=int(c["next_edge"] if c["turning"] else c["edge"])
 			var s:=0.0 if c["turning"] else float(c["s"])

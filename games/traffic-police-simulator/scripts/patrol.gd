@@ -729,6 +729,23 @@ func build_traffic() -> void:
 func is_ambient_patrol(c: Dictionary) -> bool:
 	return String(c.get("service_role",""))=="ambient_patrol"
 
+func motorcycle_model() -> Node3D:
+	var unit:=Node3D.new()
+	add_child(unit)
+	var rubber: Material=art.material(Color("#20262a"),0.94)
+	var paint: Material=art.material(Color("#e7ecf0"),0.35)
+	var blue: Material=art.material(Color("#285eab"),0.45)
+	var uniform: Material=art.material(Color("#293f55"),0.85)
+	for z in [-0.83,0.83]:
+		var tire:=art.taper(unit,Vector3(0,0.34,z),0.34,0.34,0.18,rubber)
+		tire.rotation.z=PI*0.5
+	art.oval(unit,Vector3(0,0.75,-0.18),Vector3(0.48,0.45,1.05),paint)
+	art.cube(unit,Vector3(0,0.78,0.48),Vector3(0.45,0.18,0.65),blue)
+	art.oval(unit,Vector3(0,1.19,0.20),Vector3(0.47,0.62,0.38),uniform)
+	art.oval(unit,Vector3(0,1.64,0.12),Vector3(0.32,0.34,0.32),paint)
+	art.cube(unit,Vector3(0,1.04,-0.65),Vector3(0.72,0.08,0.10),rubber)
+	return unit
+
 func configure_city_traffic() -> void:
 	# Convert reserved traffic slots to patrol units while retaining stable IDs.
 	if not ambient_patrol_ids.is_empty():
@@ -746,7 +763,11 @@ func configure_city_traffic() -> void:
 			continue
 		var old:=c["node"] as Node3D
 		var plate: String="DPS %02d"%(i+1)
-		var unit:=car_model(Color("#e7ecf0"),true,1,plate,true)
+		var motorcycle:=i>=AMBIENT_PATROL_COUNT-2
+		var unit:=motorcycle_model() if motorcycle else car_model(Color("#e7ecf0"),true,1,plate,true)
+		c["unit_kind"]="motorcycle" if motorcycle else "car"
+		if motorcycle:
+			plate="MOTO %02d"%(i+1)
 		unit.position=old.position
 		unit.rotation=old.rotation
 		drive_obstacles.erase(old)
