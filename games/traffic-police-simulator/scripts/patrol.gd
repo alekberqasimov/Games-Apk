@@ -8252,6 +8252,8 @@ func begin_escort_duty() -> void:
 	if goal<0:
 		return
 	for id in ambient_patrol_ids:
+		if radio_selected_unit>=0 and id!=radio_selected_unit:
+			continue
 		var car: Dictionary=cars[id]
 		if crew_radio_jobs.has(id) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0 or transfers.jobs.has(int(car["id"])):
 			continue
@@ -8325,6 +8327,8 @@ func assign_patrol_district() -> void:
 	if node<0:
 		return
 	for id in ambient_patrol_ids:
+		if radio_selected_unit>=0 and id!=radio_selected_unit:
+			continue
 		var car: Dictionary=cars[id]
 		if id==escort_unit_id or crew_radio_jobs.has(id) or car["state"]!="drive" or transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
