@@ -13,7 +13,7 @@ func probe() -> void:
 	var game=packed.instantiate()
 	root.add_child(game)
 	assert(game.test_mode and not game.is_physics_processing())
-	assert(game.cars.size()==48 and game.population.people.size()==34)
+	assert(game.cars.size()==48 and game.population.people.size()==70)
 	var car=game.patrol_car
 	for style in [0,1,2]:
 		car.rebuild_shell(game.art,style,"TEST")
@@ -152,5 +152,5 @@ func probe() -> void:
 	end.custody_actor.position=end.officer.position
 	end.custody_action()
 	assert(end.custody.stage()=="onboard" and end.patrol_car.doors.active_mask in [4,8])
-	print("CREW_TRANSPORT_SMOKE_OK delivered=3 crews=2 cars=48 citizens=34 doors=12 reload=true repeat_bonus=false seconds=",t*dt," hz=",hz)
+	print("CREW_TRANSPORT_SMOKE_OK delivered=3 crews=2 cars=48 citizens=70 doors=12 reload=true repeat_bonus=false seconds=",t*dt," hz=",hz)
 	quit()
