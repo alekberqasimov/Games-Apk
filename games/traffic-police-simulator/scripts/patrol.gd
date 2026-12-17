@@ -27,6 +27,8 @@ const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const CityVenues = preload("res://scripts/city_venues.gd")
 var city_venues := CityVenues.new()
+const StreetCrime = preload("res://scripts/street_crime.gd")
+var street_crime := StreetCrime.new()
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const CitizenContact = preload("res://scripts/citizen_contact.gd")
 const DebtLedger = preload("res://scripts/debt_ledger.gd")
@@ -350,6 +352,7 @@ func _ready() -> void:
 	if not test_mode:
 		configure_city_traffic()
 	population.build(self,roads,art)
+	street_crime.setup(self,art,city_venues)
 	population.varied_behavior=not test_mode
 	build_incident_scene()
 	build_hud()
@@ -1435,6 +1438,10 @@ func _physics_process(dt: float) -> void:
 		move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
 	update_realism(dt)
+	if not indoors:
+		var street_notice:=street_crime.tick(dt,officer.position,walkable,no_open_cases() and career.can_accept())
+		if not street_notice.is_empty():
+			notice=street_notice
 	patrol_car.update_lights(dt)
 	update_camera(dt)
 	clock_acc+=dt
@@ -2092,6 +2099,7 @@ func save_profile() -> void:
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
 	cfg.set_value("custody","state",custody.serialize())
+	cfg.set_value("street_crime","state",street_crime.serialize())
 	cfg.set_value("station","uniform",uniform_variant)
 	cfg.set_value("climate","state",climate.serialize())
 	cfg.set_value("career","cases",cases)
@@ -2132,6 +2140,9 @@ func load_profile() -> void:
 		var custody_data: Variant=cfg.get_value("custody","state",{})
 		if custody_data is Dictionary:
 			custody.restore(custody_data)
+		var street_data: Variant=cfg.get_value("street_crime","state",{})
+		if street_data is Dictionary:
+			street_crime.restore(street_data)
 		var climate_data: Variant=cfg.get_value("climate","state",{})
 		if climate_data is Dictionary:
 			climate.restore(climate_data)
@@ -2482,6 +2493,9 @@ func update_hud() -> void:
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
 	citizen_button.disabled=person_index<0
 	citizen_button.text="Проверить гражданина" if person_index>=0 else "Гражданин: подойдите"
+	if street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors:
+		citizen_button.disabled=false
+		citizen_button.text="Задержать подозреваемого"
 	radar_button.visible=field_stop_allowed()
 	refresh_climate_hud()
 	district_label.visible=not indoors
@@ -2490,6 +2504,10 @@ func update_hud() -> void:
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
 		overlay.target_pos=Vector2(n.position.x,n.position.z)
+	if street_crime.active() and not indoors and not overlay.target_visible:
+		overlay.target_visible=true
+		var suspect_pos:=street_crime.position()
+		overlay.target_pos=Vector2(suspect_pos.x,suspect_pos.z)
 	refresh_custody_hud()
 	if idx<0 and not indoors and not driving and no_open_cases() and not transfers.jobs.is_empty():
 		var units: Array[String]=[]
@@ -5673,6 +5691,18 @@ func near_citizen() -> int:
 	return best
 
 func open_citizen_contact() -> void:
+	if street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors:
+		var key:=50000+street_crime.serial
+		var location:=street_crime.position()
+		if custody.begin("citizen",PoliceRecords.citizen_profile(key),career.shift_number,true,false):
+			street_crime.detain(officer.position,driving)
+			custody_actor.position=location
+			detentions_total+=1
+			update_custody(0.0)
+			notice="Подозреваемый задержан. Сопроводите к машине."
+			save_profile()
+			update_hud()
+		return
 	var index:=near_citizen()
 	if index<0:
 		return
