@@ -143,6 +143,7 @@ var traffic_stop: Button
 var radio_panel: PanelContainer
 var radio_info: Label
 var radio_units: OptionButton
+var radio_buttons: Array[Button]=[]
 var radio_selected_unit: int=-1
 var radio_pending: Array[int]=[]
 var radio_next_at:=0.0
@@ -1175,7 +1176,7 @@ func effective_quality() -> int:
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
 	var render_quality:=effective_quality()
-	var ultra:=ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0)
+	var ultra:=ultra_low or (OS.get_name()=="Android" and render_quality==0)
 	sun_light.shadow_enabled=render_quality>0
 	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][render_quality]
 	camera.far=75.0 if ultra else [100.0,140.0,180.0][render_quality]
@@ -1268,6 +1269,11 @@ func _process(_dt: float) -> void:
 	frame_stamp_usec=now
 
 func hit_button(pos: Vector2) -> Button:
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		for b in radio_buttons:
+			if b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
+				return b
+		return null
 	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
 	for b in candidates:
 		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
@@ -1318,7 +1324,7 @@ func touch_begin(id: int, pos: Vector2) -> void:
 		if not b.disabled and b.has_meta("hold_key"):
 			set_hold(String(b.get_meta("hold_key")),true)
 		return
-	if tablet_open or history_open:
+	if tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
 		return
 	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=overlay.joy_radius+(17.0 if driving else 35.0) and joy_id==NO_TOUCH:
 		joy_id=id
@@ -1374,7 +1380,13 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 			set_hold(String(b.get_meta("hold_key")),action_touches.values().has(b))
 			return
 		if not cancelled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
-			b.pressed.emit()
+			if b==radio_units:
+				if radio_units.item_count>0:
+					var next_index:=posmod(radio_units.selected+1,radio_units.item_count)
+					radio_units.select(next_index)
+					radio_selected_unit=radio_units.get_item_id(next_index)
+			else:
+				b.pressed.emit()
 	else:
 		look_touches.erase(id)
 
@@ -2003,7 +2015,7 @@ func close_tablet() -> void:
 
 func show_history() -> void:
 	custody_history_view=false
-	if driving or pursuit.active() or dispatch.active() or field_support.active() or citizen_target>=0 or custody.active():
+	if driving or pursuit.active() or personal_dispatch_active() or field_support.active() or citizen_target>=0 or custody.active():
 		return
 	debt_history_view=false
 	garage_view=false
@@ -4541,6 +4553,7 @@ func build_radio_panel() -> void:
 	stack.add_child(radio_info)
 	radio_units=OptionButton.new()
 	stack.add_child(radio_units)
+	radio_buttons.append(radio_units)
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
 	radio_menu_button(stack,"Принять / запросить вызов",func(): radio_panel.hide(); radio_request())
 	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
@@ -4556,6 +4569,7 @@ func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -
 	b.custom_minimum_size=Vector2(0,40)
 	b.pressed.connect(action)
 	parent.add_child(b)
+	radio_buttons.append(b)
 
 func toggle_radio_panel() -> void:
 	if radio_panel.visible:
@@ -4570,7 +4584,7 @@ func toggle_radio_panel() -> void:
 	refresh_radio_panel()
 
 func refresh_radio_panel() -> void:
-	radio_info.text="РАЦИЯ | Вызовы: %d | Назначены: %d"%[radio_pending.size(),crew_radio_jobs.size()]
+	radio_info.text="РАЦИЯ | Вызовы: %d | Назначены: %d\n%s"%[radio_pending.size(),crew_radio_jobs.size(),notice]
 	radio_units.clear()
 	for id in ambient_patrol_ids:
 		var state: String="На вызове" if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
@@ -4595,6 +4609,9 @@ func recall_radio_unit() -> void:
 	refresh_radio_panel()
 
 func radio_request() -> void:
+	if dispatch.active() and dispatch.phase=="offered":
+		dispatch_action()
+		return
 	if radio_pending.is_empty():
 		if not dispatch_available():
 			notice="Рация: ожидайте свободного вызова."
@@ -4667,7 +4684,7 @@ func update_radio_jobs() -> void:
 		notice="Рация: экипаж вернулся к патрулю." if failed else "Рация: экипаж оказал помощь на месте."
 	
 func dispatch_available() -> bool:
-	return not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
+	return not dispatch.active() and not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
 
 func incident_candidate(index: int) -> bool:
 	if index<0 or index>=cars.size():
@@ -5193,7 +5210,7 @@ func police_operations_smoke() -> int:
 	return 13
 
 func no_open_cases() -> bool:
-	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active() and not custody.active() and roads.manual_node<0
+	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not personal_dispatch_active() and not custody.active() and roads.manual_node<0
 
 func settle_career_if_ready() -> bool:
 	var row:=career.settle(no_open_cases() and crew_radio_jobs.is_empty())
@@ -7593,7 +7610,7 @@ func update_climate(dt: float) -> void:
 	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	climate_acc+=dt
-	if climate_acc>=0.65 or sky_condition!=climate.condition():
+	if climate_acc>=(1.5 if OS.get_name()=="Android" and effective_quality()==0 else 0.65) or sky_condition!=climate.condition():
 		climate_acc=0.0
 		apply_climate()
 
@@ -8266,6 +8283,7 @@ func escort_station_edge() -> int:
 
 func begin_escort_duty() -> void:
 	if escort_unit_id>=0 or career.rank_index<9 or not career.can_accept() or not no_open_cases() or driving or indoors or tablet_open or history_open:
+		notice="Сопровождение: требуется звание и свободный пеший патруль."
 		return
 	if officer.position.distance_to(STATION_POINT)<70.0:
 		notice="Сопровождение назначают вне участка. Отъедьте в другой район."
@@ -8339,6 +8357,7 @@ func end_escort_duty(completed: bool) -> void:
 
 func assign_patrol_district() -> void:
 	if career.rank_index<7 or not career.can_accept() or indoors or clock-crew_order_at<30.0 or tablet_open or history_open:
+		notice="Назначение района: требуется звание лейтенанта и свободный интервал."
 		return
 	var node:=-1
 	var distance:=INF
