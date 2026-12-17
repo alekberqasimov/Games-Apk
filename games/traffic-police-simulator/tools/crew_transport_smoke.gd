@@ -69,7 +69,7 @@ func probe() -> void:
 	assert(third["transfer"]=="queued" and game.transfers.waiting.size()==1)
 	var rep=game.career.reputation
 	game.update_hud()
-	assert(game.overlay.transport_positions.size()==2 and game.overlay.ambient_patrol_positions.is_empty())
+	assert(game.overlay.transport_positions.size()==2 and game.overlay.ambient_patrol_positions.size()==game.AMBIENT_PATROL_COUNT-2)
 	game.show_history()
 	game.show_custody_history()
 	assert(game.tablet_result.text.contains("К месту") and game.tablet_result.text.contains("Ожидает машину"))
@@ -125,7 +125,7 @@ func probe() -> void:
 	assert(game.career.reputation==rep and game.custody.history.size()==3)
 	assert(game.transfers.waiting.is_empty() and game.cars.size()==48)
 	game.update_hud()
-	assert(game.overlay.transport_positions.is_empty() and game.overlay.ambient_patrol_positions.size()==2)
+	assert(game.overlay.transport_positions.is_empty() and game.overlay.ambient_patrol_positions.size()==game.AMBIENT_PATROL_COUNT)
 	var finished=game.custody.serialize()
 	game.free()
 	var next=packed.instantiate()
