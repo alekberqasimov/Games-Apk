@@ -222,7 +222,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 				(arms[i] as Node3D).rotation.x=0.0
 
 func validate(roads) -> int:
-	var expected: int=18+maxi(0,mini(roads.nodes.size(),25)-9)
+	var expected: int=roads.nodes.size()*2
 	assert(people.size()==expected and bodies.size()==expected)
 	var checks:=1
 	for person in people:
