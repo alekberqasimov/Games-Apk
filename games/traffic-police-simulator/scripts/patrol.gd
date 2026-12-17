@@ -2493,6 +2493,17 @@ func update_hud() -> void:
 	for person in population.bodies:
 		if person.visible:
 			overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
+	if overlay.venue_positions.is_empty():
+		for site in range(CityVenues.SITES.size()):
+			var poi:=city_venues.site_position(site)
+			overlay.venue_positions.append(Vector2(poi.x,poi.z))
+	overlay.foot_patrol_positions.clear()
+	for unit in foot_patrol.units:
+		overlay.foot_patrol_positions.append(Vector2(unit.position.x,unit.position.z))
+	overlay.street_crime_visible=street_crime.active() and not indoors
+	if overlay.street_crime_visible:
+		var crime_pos:=street_crime.position()
+		overlay.street_crime_pos=Vector2(crime_pos.x,crime_pos.z)
 	refresh_station_hud()
 	var person_index:=near_citizen()
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open

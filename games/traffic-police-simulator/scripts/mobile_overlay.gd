@@ -11,6 +11,10 @@ var car_positions: Array[Vector2]=[]
 var ambient_patrol_positions: Array[Vector2]=[]
 var transport_positions: Array[Vector2]=[]
 var pedestrian_positions: Array[Vector2]=[]
+var venue_positions: Array[Vector2]=[]
+var foot_patrol_positions: Array[Vector2]=[]
+var street_crime_visible:=false
+var street_crime_pos:=Vector2.ZERO
 var target_visible:=false
 var pursuit_active:=false
 var incident_visible:=false
@@ -89,6 +93,11 @@ func _draw() -> void:
 	draw_rect(Rect2(base-Vector2(5,5),Vector2(10,10)),Color("#1b7eb7"))
 	draw_line(base-Vector2(3,0),base+Vector2(3,0),Color.WHITE,1.8,true)
 	draw_line(base-Vector2(0,3),base+Vector2(0,3),Color.WHITE,1.8,true)
+	for pos in venue_positions:
+		var poi:=map_point(pos)
+		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)
+	for pos in foot_patrol_positions:
+		draw_circle(map_point(pos),2.8,Color("#72aeff"))
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
 	for pos in ambient_patrol_positions:
@@ -107,6 +116,8 @@ func _draw() -> void:
 		var p:=map_point(incident_pos)
 		draw_circle(p,7.5,Color("#ffaf48"),false,2.0,true)
 		draw_circle(p,3.8,Color("#ffcf79"))
+	if street_crime_visible:
+		draw_circle(map_point(street_crime_pos),6.5,Color("#ff665e"),false,2.0,true)
 	if target_visible:
 		draw_circle(map_point(target_pos),6.0 if pursuit_active else 4.5,Color("#ff665e") if pursuit_active else Color("#f5c66d"))
 	draw_rect(Rect2(map_point(patrol_pos)-Vector2(3.0,3.0),Vector2(6.0,6.0)),Color("#4992e1"))
