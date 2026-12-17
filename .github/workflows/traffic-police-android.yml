@@ -141,6 +141,7 @@ jobs:
           grep 'NAVIGATION_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'CAREER_TRAFFIC_BATCH_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep '^TRAFFIC_HOTPATH_SMOKE_OK checks=' "$RUNNER_TEMP/smoke.log"
+          grep '^PEDESTRIAN_GRID_SMOKE_OK checks=' "$RUNNER_TEMP/smoke.log"
           grep 'CAREER_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'TABLET_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
           grep 'DISPATCH_SMOKE_OK' "$RUNNER_TEMP/smoke.log"

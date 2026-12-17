@@ -1,5 +1,5 @@
 ## 0.24.3 source candidate · traffic hot paths
-Test code 46. Single-pass directional queue snapshot, per-tick junction signal masks, reused traffic scratch arrays and queue/signal equivalence smoke. Physics, game rules, prior package IDs and saves unchanged. Runtime CI and APK deferred at owner request; no measured FPS claim.
+Test code 46. Single-pass directional queue snapshot, per-tick junction signal masks, reused traffic scratch arrays and queue/signal equivalence smoke. Physics, game rules, prior package IDs and saves unchanged. Pedestrian crossing clearance now reuses the current spatial grid and a tighter point-query radius; exact checks and full-scan fallback retained. Added native equivalence smoke. Android Test build authorized; no measured FPS claim.
 
 ## 0.22.0 candidate · 22-A driving stability
 Code 40. Owner feedback: stutter/freeze during driving. Android starts with session-only Low/30 target; prior preferred quality retained, manual quality selection resets cap. Optional rear view (Android default off), reduced mirror workload, same routing with cached lane choices and parent traversal, new route-equivalence and manual-drive soak checks. City expansion deferred pending physical acceptance. No NPC increase.

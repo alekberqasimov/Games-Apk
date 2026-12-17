@@ -8,6 +8,8 @@ Branch: `traffic-police-v0.24.3`. Parent: `69ae6097ac72e43ea0ba6949ea29896fff7db
 - Reuse ordered vehicle and emergency-unit scratch arrays with the same sorting and simulation order.
 - Add queue/signal equivalence and strict boundary regression to native smoke; align project/export/CI version metadata.
 
+- Reuse the live traffic grid for complete pedestrian crossing clearance and narrow the pedestrian point query to its exact conservative hit radius; retain all footprint checks and full-scan fallback. Add indexed vs full-scan native regression.
+
 ## Verification and next action
-Static source checks only. Per owner instruction, no Godot import, runtime tests, CI build or APK generation for 0.24.3. Actual FPS improvement is unmeasured. Last verified APK remains v0.24.2 (Actions run 50046713628; source fcae4b26c14f6e2ccaed6c619987dda822318fd3). See builds/v0.24.2/CI_BUILD.txt.
-Next: authorized native smoke and signed Android Test build, then 15-minute real-device driving/traffic acceptance, including manual signals, pedestrians, custody and save upgrade. No production release.
+Source checkpoint 0139ac284e3e443aa3c47ef835c028524e56517b; owner now authorizes native CI and Android Test build. Actual phone FPS improvement is unmeasured. Last verified APK remains v0.24.2 (Actions run 50046713628; source fcae4b26c14f6e2ccaed6c619987dda822318fd3). See builds/v0.24.2/CI_BUILD.txt.
+Next: native smoke and signed Android Test build, then 15-minute real-device driving/traffic acceptance, including manual signals, pedestrians, custody and save upgrade. No production release.

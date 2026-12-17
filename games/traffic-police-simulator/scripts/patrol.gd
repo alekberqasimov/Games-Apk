@@ -2710,6 +2710,7 @@ func smoke_test() -> void:
 	checks+=driver_custody_reload_smoke()
 	checks+=career_traffic_batch_smoke()
 	checks+=traffic_hotpath_smoke()
+	checks+=pedestrian_grid_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -8638,4 +8639,31 @@ func traffic_hotpath_smoke() -> int:
 		assert(result[i]==(2 if i==bucket else 0))
 		checks+=1
 	print("TRAFFIC_HOTPATH_SMOKE_OK checks=",checks)
+	return checks
+
+# Check the same crossing decisions with and without the live spatial grid.
+func pedestrian_grid_smoke() -> int:
+	var checks:=0
+	traffic_index.begin(cars)
+	for person in population.people:
+		var a: Vector3=person["a"]
+		var b: Vector3=person["b"]
+		assert(population.path_clear(a,b,cars,patrol_car,traffic_index)==population.path_clear(a,b,cars,patrol_car))
+		checks+=1
+		for i in range(12):
+			var pos:=a.lerp(b,float(i)/11.0)
+			assert(population.point_clear(pos,cars,patrol_car,traffic_index)==population.point_clear(pos,cars,patrol_car))
+			checks+=1
+	# Probe every real car position and neighbouring cell boundaries.
+	for car in cars:
+		if car["state"]=="impounded":
+			continue
+		var pos: Vector3=(car["node"] as Node3D).position
+		for delta in [Vector3.ZERO,Vector3(3.16,0,0),Vector3(-3.16,0,0),Vector3(0,0,3.16),Vector3(0,0,-3.16)]:
+			var probe: Vector3=pos+delta
+			assert(population.point_clear(probe,cars,patrol_car,traffic_index)==population.point_clear(probe,cars,patrol_car))
+			checks+=1
+	traffic_index.finish()
+	assert(checks>0)
+	print("PEDESTRIAN_GRID_SMOKE_OK checks=",checks)
 	return checks

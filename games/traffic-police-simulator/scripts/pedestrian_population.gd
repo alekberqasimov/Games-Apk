@@ -76,7 +76,7 @@ func junction_blocked(node_id: int) -> bool:
 func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D,vehicle_index=null) -> bool:
 	if pos.distance_squared_to(patrol.position)<10.0 and Vehicle.footprint_hits_point(patrol.position,patrol.rotation.y,pos):
 		return false
-	var candidates: Array=cars if vehicle_index==null else vehicle_index.near(pos,cars)
+	var candidates: Array=cars if vehicle_index==null else vehicle_index.near(pos,cars,3.164)
 	for c in candidates:
 		if c["state"]=="impounded":
 			continue
@@ -85,13 +85,17 @@ func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D,vehicle_ind
 			return false
 	return true
 
-func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
-	# Exact conservative broad phase for the entire sampled crossing.
+func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D,vehicle_index=null) -> bool:
+	# The enclosing sphere covers all 12 sampled points and their hit radius.
+	# The active traffic grid only removes cars outside its bounding square;
+	# retain the exact sphere, point and footprint checks and full-scan fallback.
 	var center: Vector3=(a+b)*0.5
 	var radius:=a.distance_to(b)*0.5+sqrt(10.0)+0.01
+	var radius_sq:=radius*radius
+	var candidates: Array=cars if vehicle_index==null else vehicle_index.near(center,cars,radius+0.001)
 	var nearby: Array[Dictionary]=[]
-	for c in cars:
-		if c["state"]!="impounded" and center.distance_squared_to((c["node"] as Node3D).position)<=radius*radius:
+	for c in candidates:
+		if c["state"]!="impounded" and center.distance_squared_to((c["node"] as Node3D).position)<=radius_sq:
 			nearby.append(c)
 	for i in range(12):
 		if not point_clear(a.lerp(b,float(i)/11.0),nearby,patrol):
@@ -182,14 +186,15 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 				priority_deferrals+=1
 				person["ready"]=clock+0.65
 				continue
-			if not path_clear(a,b,cars,patrol):
+			if not path_clear(a,b,cars,patrol,vehicle_index):
 				continue
 			person["crossing"]=true
 			person["progress"]=0.0
 			active_nodes[junction]=int(active_nodes.get(junction,0)) | (1<<int(person.get("track",int(person["id"])%2)))
 			started+=1
-		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*walking_speed(person,weather_factor))
-		var candidate:=a.lerp(b,progress/a.distance_to(b))
+		var segment_length:=a.distance_to(b)
+		var progress:=minf(segment_length,float(person["progress"])+dt*walking_speed(person,weather_factor))
+		var candidate:=a.lerp(b,progress/segment_length)
 		if not point_clear(candidate,cars,patrol,vehicle_index):
 			for limb in person["legs"]:
 				(limb as Node3D).rotation.x=0.0
@@ -206,7 +211,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 		for i in range(2):
 			(legs[i] as Node3D).rotation.x=swing if i==0 else -swing
 			(arms[i] as Node3D).rotation.x=-swing if i==0 else swing
-		if progress>=a.distance_to(b)-0.0001:
+		if progress>=segment_length-0.0001:
 			person["crossing"]=false
 			person["a"]=b
 			person["b"]=a

@@ -92,13 +92,12 @@ func on_lane(edge_id: int,cars: Array[Dictionary]) -> Array:
 	lane_full_equivalent+=cars.size()
 	return items
 
-func near(pos: Vector3,cars: Array[Dictionary]) -> Array:
+# Broad phase only: callers retain exact distance and footprint checks.
+func near(pos: Vector3,cars: Array[Dictionary],radius: float=6.001) -> Array:
 	if not active:
 		return cars
-	# Callers check a six-metre radius. Query only cells intersecting
-	# its bounds, with a small margin for floating point cell boundaries.
-	var lo:=cell(pos-Vector3(6.001,0,6.001))
-	var hi:=cell(pos+Vector3(6.001,0,6.001))
+	var lo:=cell(pos-Vector3(radius,0,radius))
+	var hi:=cell(pos+Vector3(radius,0,radius))
 	var result: Array=[]
 	for x in range(lo.x,hi.x+1):
 		for z in range(lo.y,hi.y+1):
