@@ -15,3 +15,6 @@ This branch is test-only. Do not merge to the stable branch or label production-
 
 ## Android CI build
 Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 49902250172 from 1ae5b5e02ebc57eabdb255f2ee5bf163759b094c. Artifacts: builds/v0.23.5. Physical Android acceptance remains open.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50028835321 from a22e2bd97a788116cfcca5b8bd866cbfecf51cd3. Artifacts: builds/v0.24.0. Physical Android acceptance remains open.
