@@ -186,7 +186,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 				continue
 			person["crossing"]=true
 			person["progress"]=0.0
-			active_nodes[junction]=int(active_nodes.get(junction,0)) | (1<<int(person["track"]))
+			active_nodes[junction]=int(active_nodes.get(junction,0)) | (1<<int(person.get("track",int(person["id"])%2)))
 			started+=1
 		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*walking_speed(person,weather_factor))
 		var candidate:=a.lerp(b,progress/a.distance_to(b))
@@ -213,7 +213,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 			person["progress"]=0.0
 			# Space out repeat crossings; alternating walkers can use the same zebra.
 			person["ready"]=clock+crossing_wait(person)
-			active_nodes[junction]=int(active_nodes[junction]) & ~(1<<int(person["track"]))
+			active_nodes[junction]=int(active_nodes[junction]) & ~(1<<int(person.get("track",int(person["id"])%2)))
 			if int(active_nodes[junction])==0:
 				active_nodes.erase(junction)
 			completed+=1
@@ -234,7 +234,7 @@ func validate(roads) -> int:
 		checks+=2
 		if person["crossing"]:
 			var node_id: int=person["junction"]
-			assert((int(active_nodes.get(node_id,0)) & (1<<int(person["track"])))!=0)
+			assert((int(active_nodes.get(node_id,0)) & (1<<int(person.get("track",int(person["id"])%2))))!=0)
 			assert(roads.junction_available(node_id))
 			checks+=2
 	return checks
