@@ -75,11 +75,26 @@ func assign(game) -> void:
 				continue
 			var edge:=int(c["next_edge"] if c["turning"] else c["edge"])
 			var s:=0.0 if c["turning"] else float(c["s"])
-			var path:=NavigationAssist.lane_route(game.roads,edge,int(stop["edge"]),edge==stop["edge"] and s>float(stop["s"]))
-			var distance:=float(stop["s"])-s
-			for link in path:
-				distance+=float(game.roads.edges[edge]["length"])+20.0
-				edge=link
+			var destination_edge:=int(stop["edge"])
+			var destination_s:=float(stop["s"])
+			var cycle:=edge==destination_edge and s>destination_s
+			var path:=NavigationAssist.lane_route(game.roads,edge,destination_edge,cycle)
+			# Measure the remaining distance on every lane, including the final
+			# destination segment. Comparing only stop_s - current_s can select
+			# a distant unit or prefer an unreachable route.
+			var distance:=destination_s-s if edge==destination_edge and not cycle else float(game.roads.edges[edge]["length"])-s
+			if edge!=destination_edge or cycle:
+				if path.is_empty():
+					continue
+				for i in range(path.size()):
+					var link:=int(path[i])
+					# Intersection connectors have a physical length too.
+					var previous_edge:=edge if i==0 else int(path[i-1])
+					var connector_key:=game.roads.connector_key(previous_edge,link)
+					distance+=float(game.roads.connectors[connector_key]["length"])
+					if i<path.size()-1:
+						distance+=float(game.roads.edges[link]["length"])
+				distance+=destination_s
 			if distance<best:
 				best=distance
 				slot=int(id)
