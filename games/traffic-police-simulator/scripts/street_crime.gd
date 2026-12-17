@@ -58,13 +58,18 @@ func description() -> String:
 		return "Нет пеших происшествий"
 	return "%s · %s"%[KINDS[site_id],String(CityVenues.SITES[site_id]["name"])]
 
-func start_case(officer_pos: Vector3) -> bool:
+func start_case(officer_pos: Vector3,hour: float=12.0) -> bool:
 	if active() or not is_instance_valid(suspect):
 		return false
 	var best:=INF
 	var choice:=-1
 	for i in range(CityVenues.SITES.size()):
 		var dist:=officer_pos.distance_squared_to(venues.site_position(i))
+		if hour>=22.0 or hour<6.0:
+			if i in [1,4,5]:
+				dist*=0.55
+		elif i in [0,2,3]:
+			dist*=0.75
 		if i==last_site:
 			dist+=2500.0
 		if dist<best:
@@ -82,12 +87,12 @@ func start_case(officer_pos: Vector3) -> bool:
 	state="reported"
 	return true
 
-func tick(dt: float,officer_pos: Vector3,can_walk: Callable,may_start: bool) -> String:
+func tick(dt: float,officer_pos: Vector3,can_walk: Callable,may_start: bool,hour: float=12.0) -> String:
 	if not active():
 		if not may_start:
 			return ""
 		cooldown=maxf(0.0,cooldown-dt)
-		if cooldown==0.0 and start_case(officer_pos):
+		if cooldown==0.0 and start_case(officer_pos,hour):
 			return "Рация: "+description()+". Найдите подозреваемого."
 		return ""
 	elapsed+=dt

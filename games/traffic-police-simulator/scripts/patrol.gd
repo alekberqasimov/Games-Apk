@@ -1442,7 +1442,7 @@ func _physics_process(dt: float) -> void:
 	advance_traffic(dt)
 	update_realism(dt)
 	if not indoors:
-		var street_notice:=street_crime.tick(dt,officer.position,walkable,no_open_cases() and career.can_accept())
+		var street_notice:=street_crime.tick(dt,officer.position,walkable,no_open_cases() and career.can_accept(),climate.hour())
 		foot_patrol.tick(dt,officer.position,climate.hour(),walkable,street_crime)
 		street_crime.backup_near=foot_patrol.backup_near
 		if not street_notice.is_empty():
