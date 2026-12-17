@@ -15,6 +15,7 @@ var elapsed := 0.0
 var cooldown := 8.0
 var movement_acc := 0.0
 var backup_near := false
+var containment_time := 0.0
 var last_site := -1
 
 func setup(root: Node3D,art,city: CityVenues) -> void:
@@ -90,6 +91,12 @@ func tick(dt: float,officer_pos: Vector3,can_walk: Callable,may_start: bool) -> 
 			return "Рация: "+description()+". Найдите подозреваемого."
 		return ""
 	elapsed+=dt
+	if state=="contained":
+		if elapsed>150.0:
+			escaped+=1
+			reset_case()
+			return "Наряд завершил удержание. Случай закрыт."
+		return ""
 	if elapsed>150.0:
 		escaped+=1
 		reset_case()
@@ -100,6 +107,14 @@ func tick(dt: float,officer_pos: Vector3,can_walk: Callable,may_start: bool) -> 
 			state="fleeing"
 			return "Подозреваемый убегает! Преследуйте пешком."
 		return ""
+	if state=="fleeing" and backup_near:
+		containment_time+=dt
+		if containment_time>=3.0:
+			state="contained"
+			marker.text="УДЕРЖИВАЕТСЯ НАРЯДОМ"
+			return "Рация: подозреваемый удерживается. Подойдите для задержания."
+	else:
+		containment_time=0.0
 	if state!="fleeing" or distance>80.0:
 		return ""
 	# Deterministic 10 Hz AI budget, without physics bodies or scene creation.
@@ -146,6 +161,10 @@ func restore(data: Dictionary) -> void:
 
 func reset_case() -> void:
 	state="idle"
+	containment_time=0.0
+	backup_near=false
+	if is_instance_valid(marker):
+		marker.text="ПОДОЗРЕВАЕМЫЙ"
 	site_id=-1
 	cooldown=15.0
 	movement_acc=0.0
