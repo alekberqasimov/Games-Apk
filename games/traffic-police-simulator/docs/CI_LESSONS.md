@@ -15,3 +15,6 @@ Run 50027514501 failed at patrol.gd:7736: fog density was intentionally lighter 
 - Keep changes focused; do not add features while CI is red. Record each new failure, cause, fix and prevention here.
 - Require signed test APK, identity/version/signature checks and artifact availability before claiming build ready. Physical Android acceptance is separate.
 - Preserve working controls, saved profiles and existing functionality.
+
+## v0.24.4 Android touch/radio regression
+Mobile input transformed touch coordinates into UI-local units but compared them with button global rectangles. Scaling and nested modal controls could make a visible radio button nonfunctional. Compare in each button's local coordinate system, including hold release, and assert a scaled modal tap in native smoke. Keep one CI build per source revision; do not remove traffic or custody regression gates. Regulator safety ring is visual/positioning only; lane routing remains unchanged and physical device behavior still requires acceptance.

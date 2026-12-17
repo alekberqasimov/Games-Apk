@@ -141,6 +141,7 @@ var traffic_ns: Button
 var traffic_ew: Button
 var traffic_stop: Button
 var radio_panel: PanelContainer
+var radio_scroll: ScrollContainer
 var radio_info: Label
 var radio_units: OptionButton
 var radio_buttons: Array[Button]=[]
@@ -160,6 +161,9 @@ var traffic_started := 0.0
 var traffic_initial := 0
 var traffic_passed := 0
 var traffic_job_node: int=-1
+var regulator_marker: MeshInstance3D
+const REGULATOR_RING_RADIUS:=1.28
+const REGULATOR_ENTRY_RADIUS:=1.5
 var crew_order_at := -100.0
 var career_view := false
 var career_button: Button
@@ -689,6 +693,21 @@ func build_officer() -> void:
 	for i in range(5):
 		art.cube(baton,Vector3(0,float(i)*0.075,0),Vector3(0.046,0.075,0.046),art.material(Color("#f4f5ec") if i%2==0 else Color("#303b42"),0.65))
 	baton.visible=false
+	regulator_marker=MeshInstance3D.new()
+	regulator_marker.name="RegulatorSafeCircle"
+	var ring:=TorusMesh.new()
+	ring.inner_radius=1.06
+	ring.outer_radius=REGULATOR_RING_RADIUS
+	ring.rings=32
+	ring.ring_segments=8
+	regulator_marker.mesh=ring
+	var ring_material:=StandardMaterial3D.new()
+	ring_material.albedo_color=Color(0.16,0.88,1.0,0.85)
+	ring_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	regulator_marker.material_override=ring_material
+	regulator_marker.visible=false
+	add_child(regulator_marker)
 	camera=Camera3D.new()
 	camera.fov=65
 	camera.far=220.0
@@ -1291,15 +1310,23 @@ func _process(_dt: float) -> void:
 		update_hud()
 	frame_stamp_usec=now
 
+func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
+	if not is_instance_valid(b) or not b.is_visible_in_tree():
+		return false
+	# Map UI-local touches to the actual nested, scaled button.
+	var canvas_point: Vector2=ui.get_global_transform()*pos
+	var local_point: Vector2=b.get_global_transform().affine_inverse()*canvas_point
+	return Rect2(Vector2.ZERO,b.size).grow(margin).has_point(local_point)
+
 func hit_button(pos: Vector2) -> Button:
 	if is_instance_valid(radio_panel) and radio_panel.visible:
 		for b in radio_buttons:
-			if b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
+			if button_hit_at(b,pos):
 				return b
 		return null
 	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
 	for b in candidates:
-		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
+		if button_hit_at(b,pos):
 			return b
 	return null
 
@@ -1374,7 +1401,7 @@ func touch_move(id: int, pos: Vector2) -> void:
 		update_joystick(pos)
 	elif action_touches.has(id):
 		var key_button: Button=action_touches[id]
-		if key_button.has_meta("hold_key") and not key_button.get_global_rect().grow(20.0).has_point(pos):
+		if key_button.has_meta("hold_key") and not button_hit_at(key_button,pos,20.0):
 			touch_end(id,pos,true)
 	elif look_touches.has(id):
 		var old: Vector2=look_touches[id]
@@ -1402,7 +1429,7 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 		if is_instance_valid(b) and b.has_meta("hold_key"):
 			set_hold(String(b.get_meta("hold_key")),action_touches.values().has(b))
 			return
-		if not cancelled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
+		if not cancelled and is_instance_valid(b) and not b.disabled and button_hit_at(b,pos):
 			if b==radio_units:
 				if radio_units.item_count>0:
 					var next_index:=posmod(radio_units.selected+1,radio_units.item_count)
@@ -1448,6 +1475,9 @@ func walkable(pos: Vector3) -> bool:
 	return RoadNetwork.corridor(Vector2(pos.x,pos.z),0.75) or city_venues.public_walkable(pos)
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
+	# Remain in the central safety ring while directing traffic.
+	if roads.manual_node>=0:
+		return
 	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
 	var speed:=7.5 if running else 3.6
 	var step:=motion*speed*dt
@@ -2710,6 +2740,7 @@ func smoke_test() -> void:
 	checks+=driver_custody_reload_smoke()
 	checks+=career_traffic_batch_smoke()
 	checks+=traffic_hotpath_smoke()
+	checks+=radio_traffic_smoke()
 	checks+=pedestrian_grid_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
@@ -4572,9 +4603,14 @@ func build_radio_panel() -> void:
 	overlay.add_child(radio_panel)
 	radio_panel.z_index=50
 	radio_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	radio_scroll=ScrollContainer.new()
+	radio_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	radio_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	radio_panel.add_child(radio_scroll)
 	var stack:=VBoxContainer.new()
+	stack.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override("separation",6)
-	radio_panel.add_child(stack)
+	radio_scroll.add_child(stack)
 	radio_info=Label.new()
 	radio_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(radio_info)
@@ -4604,10 +4640,7 @@ func toggle_radio_panel() -> void:
 	if radio_panel.visible:
 		radio_panel.hide()
 		return
-	if driving and absf(patrol_car.speed)>0.45:
-		notice="Остановитесь для управления экипажами."
-		update_hud()
-		return
+	# Allow dispatch even while the patrol car is moving.
 	clear_touches()
 	radio_panel.show()
 	refresh_radio_panel()
@@ -4624,7 +4657,7 @@ func refresh_radio_panel() -> void:
 	if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
 		radio_units.select(0)
 		radio_selected_unit=radio_units.get_item_id(0)
-	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),0)
+	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 
 func radio_backup_here() -> void:
@@ -5034,7 +5067,7 @@ func update_dispatch(dt: float) -> void:
 
 func update_dispatch_hud() -> void:
 	dispatch_request_button.visible=career.can_accept() and not tablet_open and not history_open
-	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if not radio_pending.is_empty() else "Вызовы"
+	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if not radio_pending.is_empty() else "Рация"
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
 	var screen:=overlay.size
@@ -8324,6 +8357,14 @@ func local_junction() -> int:
 			found=j
 	return found
 
+func update_regulator_marker() -> void:
+	if not is_instance_valid(regulator_marker):
+		return
+	var node: int=roads.manual_node if roads.manual_node>=0 else traffic_job_node
+	regulator_marker.visible=node>=0 and node<roads.nodes.size()
+	if regulator_marker.visible:
+		regulator_marker.position=roads.nodes[node]+Vector3(0,0.05,0)
+
 func request_traffic_job() -> void:
 	if not no_open_cases() or not career.can_accept() or indoors:
 		notice="Завершите текущую работу."
@@ -8338,10 +8379,12 @@ func request_traffic_job() -> void:
 			count=queued
 			best=j
 	if best<0:
+		traffic_job_node=-1
 		notice="Диспетчер: пробок сейчас нет."
 	else:
 		traffic_job_node=best
-		notice="Пробка: "+RoadNetwork.district(roads.nodes[best])+" · подойдите к отмеченному перекрёстку."
+		notice="Пробка: "+RoadNetwork.district(roads.nodes[best])+" · встаньте в голубой круг в центре."
+	update_regulator_marker()
 	update_hud()
 
 # Fresh directional counts from one pass; no stale cache after manual actions.
@@ -8376,16 +8419,20 @@ func toggle_traffic_control() -> void:
 		return
 	var node:=local_junction()
 	if node<0 or driving or indoors or tablet_open or history_open or not no_open_cases() or not career.can_accept():
+		notice="Регулирование недоступно: подойдите пешком к перекрёстку и завершите задания."
+		update_hud()
 		return
-	if officer.position.distance_to(roads.nodes[node])>7.0:
-		notice="Подойдите к центру перекрёстка (до 7 м)."
+	if officer.position.distance_to(roads.nodes[node])>REGULATOR_ENTRY_RADIUS:
+		notice="Встаньте внутрь голубого круга в центре перекрёстка (1,5 м)."
 		update_hud()
 		return
 	traffic_job_node=-1
+	officer.position=Vector3(roads.nodes[node].x,officer.position.y,roads.nodes[node].z)
 	traffic_initial=queued_traffic(node)
 	traffic_passed=0
 	traffic_started=clock
 	roads.set_manual(node,-1,clock)
+	update_regulator_marker()
 	baton.visible=true
 	selected=-1
 	notice="Жезл: сначала стоп, затем освободите нужное направление."
@@ -8403,6 +8450,7 @@ func finish_traffic_control(evaluate: bool) -> void:
 		return
 	var cleared:=traffic_initial>=2 and traffic_passed>=3 and queued_traffic(node)<traffic_initial
 	roads.clear_manual()
+	update_regulator_marker()
 	baton.visible=false
 	if evaluate and cleared and career.claim_reputation(node,"traffic_junction",1)>0:
 		career.register_event("traffic_clear")
@@ -8550,7 +8598,7 @@ func refresh_traffic_control_hud() -> void:
 			overlay.incident_visible=true
 			overlay.incident_pos=Vector2(point.x,point.z)
 			if not personal_dispatch_active():
-				evidence.text+="\nПробка: %.0f м"%officer.position.distance_to(point)
+				evidence.text+="\nПробка: %.0f м · встаньте в голубой круг"%officer.position.distance_to(point)
 		if escort_unit_id>=0 and not driving:
 			status.text="СОПРОВОЖДЕНИЕ · %d сек."%maxi(0,ceili(240.0-clock+escort_started))
 			evidence.text="Доставьте отмеченный экипаж к участку. Два автомобиля должны прибыть вместе."
@@ -8576,6 +8624,37 @@ func refresh_traffic_control_hud() -> void:
 	traffic_ns.disabled=roads.manual_axis==0
 	traffic_ew.disabled=roads.manual_axis==1
 	traffic_stop.disabled=roads.manual_axis<0
+
+func radio_traffic_smoke() -> int:
+	var old_drive:=driving
+	var old_speed:=patrol_car.speed
+	var old_job:=traffic_job_node
+	var old_transform:=ui.transform
+	radio_panel.hide()
+	driving=true
+	patrol_car.speed=8.0
+	toggle_radio_panel()
+	assert(radio_panel.visible and radio_scroll.get_parent()==radio_panel)
+	assert(radio_panel.size.y<=overlay.size.y-40.0)
+	var close_button: Button=radio_buttons.back()
+	assert(close_button.text=="Закрыть")
+	ui.transform=Transform2D(0.0,Vector2(0.8,0.8),0.0,Vector2(22,13))
+	var point: Vector2=ui.get_global_transform().affine_inverse()*close_button.get_global_rect().get_center()
+	assert(hit_button(point)==close_button)
+	touch_begin(97,point)
+	touch_end(97,point)
+	assert(not radio_panel.visible)
+	ui.transform=old_transform
+	driving=old_drive
+	patrol_car.speed=old_speed
+	traffic_job_node=4
+	update_regulator_marker()
+	assert(regulator_marker.visible and regulator_marker.position.distance_to(roads.nodes[4])<0.1)
+	assert(REGULATOR_RING_RADIUS<RoadNetwork.LANE*0.5)
+	traffic_job_node=old_job
+	update_regulator_marker()
+	print("RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true centre_ring=true")
+	return 8
 
 func career_traffic_batch_smoke() -> int:
 	var probe:=CareerState.new()

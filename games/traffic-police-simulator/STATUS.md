@@ -1,18 +1,12 @@
-# Traffic Police Simulator v0.24.3 — performance source candidate
+# Traffic Police v0.24.4 - functional stability checkpoint
 
-Branch: `traffic-police-v0.24.3`. Parent: `69ae6097ac72e43ea0ba6949ea29896fff7db05e` (published v0.24.2). Test version code 46; package IDs and signing configuration unchanged.
+Branch: `traffic-police-v0.24.4`; base v0.24.3 published commit `67ac211cefcbcdf895335a78203586c95fbc9709`. Android Test code 47, Godot 4.4.1.
 
-## Implemented
-- Dispatch congestion search now counts all directional queues in a single vehicle pass instead of rescanning each junction; HUD uses one fresh snapshot instead of three scans.
-- Visual signals reuse an exact per-junction two-axis mask within each traffic tick, retaining pedestrian priority and manual phase timings.
-- Reuse ordered vehicle and emergency-unit scratch arrays with the same sorting and simulation order.
-- Add queue/signal equivalence and strict boundary regression to native smoke; align project/export/CI version metadata.
+## Changes
+- Fix touch hit-testing across scaled, translated, nested UI controls; use button-local transforms for screen touches, hold cancellation and radio actions.
+- Radio accessible while driving; scrollable, bounded panel. Add scaled-touch and moving-car radio native regression.
+- Mark a traffic-jam intersection with a 1.28 m central safety ring; require entry within 1.5 m to start control, snap officer to exact centre and keep stationary while regulating. All civilian routes, clearance and signal reservations remain unchanged.
+- Regression verifies marker placement and size; existing traffic signals, vehicle, pedestrian and custody smoke tests remain mandatory.
 
-- Reuse the live traffic grid for complete pedestrian crossing clearance and narrow the pedestrian point query to its exact conservative hit radius; retain all footprint checks and full-scan fallback. Add indexed vs full-scan native regression.
-
-## Verification and next action
-Source checkpoint 0139ac284e3e443aa3c47ef835c028524e56517b; owner now authorizes native CI and Android Test build. Actual phone FPS improvement is unmeasured. Last verified APK remains v0.24.2 (Actions run 50046713628; source fcae4b26c14f6e2ccaed6c619987dda822318fd3). See builds/v0.24.2/CI_BUILD.txt.
-Next: native smoke and signed Android Test build, then 15-minute real-device driving/traffic acceptance, including manual signals, pedestrians, custody and save upgrade. No production release.
-
-## Android CI build
-Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50050715037 from 7eeda82667f8233cfc0351bc77aa662120d33da3. Artifacts: builds/v0.24.3. Physical Android acceptance remains open.
+## Verification
+Source changes prepared for GitHub Actions workflow. CI native tests, signed Android Test APK, ZIP identity, versionCode and signature require a successful run. Physical Android touch, FPS and traffic flow acceptance is still open. Do not classify as production release until verified.
