@@ -2509,7 +2509,8 @@ func update_hud() -> void:
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
 	citizen_button.disabled=person_index<0
 	citizen_button.text="Проверить гражданина" if person_index>=0 else "Гражданин: подойдите"
-	if street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors:
+	if street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors and not history_open and not tablet_open:
+		citizen_button.visible=true
 		citizen_button.disabled=false
 		citizen_button.text="Задержать подозреваемого"
 	radar_button.visible=field_stop_allowed()
@@ -5717,7 +5718,8 @@ func open_citizen_contact() -> void:
 			detentions_total+=1
 			update_custody(0.0)
 			notice="Подозреваемый задержан. Сопроводите к машине."
-			save_profile()
+			if not test_mode and not preview_mode:
+				save_profile()
 			update_hud()
 		return
 	var index:=near_citizen()
