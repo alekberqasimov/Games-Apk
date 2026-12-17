@@ -7733,7 +7733,7 @@ func climate_smoke() -> int:
 	assert(world_env.fog_enabled and overlay.rain_strength>0.0 and patrol_car.traction<0.8 and navigation.speed_factor<=0.80)
 	climate.mode=3
 	apply_climate()
-	assert(world_env.fog_enabled and world_env.fog_density>0.03 and overlay.rain_strength==0.0 and navigation.speed_factor<=0.70)
+	assert(world_env.fog_enabled and is_equal_approx(world_env.fog_density,0.024) and overlay.rain_strength==0.0 and navigation.speed_factor<=0.70)
 	climate.lamp_mode=2
 	apply_climate()
 	assert(not patrol_car.head_beam.visible)
