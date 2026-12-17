@@ -13,3 +13,6 @@ Branch: `traffic-police-v0.24.3`. Parent: `69ae6097ac72e43ea0ba6949ea29896fff7db
 ## Verification and next action
 Source checkpoint 0139ac284e3e443aa3c47ef835c028524e56517b; owner now authorizes native CI and Android Test build. Actual phone FPS improvement is unmeasured. Last verified APK remains v0.24.2 (Actions run 50046713628; source fcae4b26c14f6e2ccaed6c619987dda822318fd3). See builds/v0.24.2/CI_BUILD.txt.
 Next: native smoke and signed Android Test build, then 15-minute real-device driving/traffic acceptance, including manual signals, pedestrians, custody and save upgrade. No production release.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50050715037 from 7eeda82667f8233cfc0351bc77aa662120d33da3. Artifacts: builds/v0.24.3. Physical Android acceptance remains open.
