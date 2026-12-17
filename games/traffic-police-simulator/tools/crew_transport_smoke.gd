@@ -12,6 +12,9 @@ func probe() -> void:
 	var packed=load("res://main.tscn")
 	var game=packed.instantiate()
 	root.add_child(game)
+	# Restrict this queue-capacity scenario to two units; the real city keeps eight.
+	assert(game.ambient_patrol_ids.size()>=2)
+	game.ambient_patrol_ids.resize(2)
 	assert(game.test_mode and not game.is_physics_processing())
 	assert(game.cars.size()==48 and game.population.people.size()==70)
 	var car=game.patrol_car
@@ -127,6 +130,7 @@ func probe() -> void:
 	game.free()
 	var next=packed.instantiate()
 	root.add_child(next)
+	next.ambient_patrol_ids.resize(2)
 	var file=ConfigFile.new()
 	assert(file.parse(snapshot)==OK)
 	next.custody.restore(file.get_value("custody","state"))
@@ -143,6 +147,7 @@ func probe() -> void:
 	next.free()
 	var end=packed.instantiate()
 	root.add_child(end)
+	end.ambient_patrol_ids.resize(2)
 	end.custody.restore(finished)
 	end.transfers.restore(end)
 	assert(end.transfers.jobs.is_empty() and end.custody.history.size()==3)
