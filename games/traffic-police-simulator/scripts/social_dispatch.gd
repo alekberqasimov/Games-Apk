@@ -111,6 +111,9 @@ func push_candidate(out: Array[Dictionary], p: Dictionary, what: String, extra: 
 func candidates() -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
 	for p in city.people:
+		# This leisure venue is not an incident generator. Guests can still
+		# interact through the normal citizen UI with ordinary checks/outcomes.
+		if int(p.zone)>=City.LEGACY_VENUES: continue
 		if p.zone==0 and (p.state=="loitering" or p.get("private_behavior")=="suspicious"): push_candidate(result,p,"park")
 		if p.zone==1 and p.state=="talking" and p.hidden=="aggressive":
 			var peer: Dictionary=city.talk_partner(p)

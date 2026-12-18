@@ -1,3 +1,8 @@
+## 1.6.0-rc.8 candidate: roadside and city follow-up
+
+- [Candidate acceptance](docs/RC8_ROADSIDE_AND_GARDEN_QA.md): mobile fuel, original settings fallback, a second independently walkable social park. Towing for out-of-fuel is not included.
+- Pending: install over previous Test on a phone, sustained city play/thermal check, 16 KiB Android runtime, and separately authorized Play steps.
+
 ## 1.6.0-rc.7 candidate: immediate duty flow
 
 Retest stopped exit/end/resignation independently, literal zero fuel and reserve rearming, five social venues, all three actual radio handoffs and interrupted cases on a physical phone. Keep physical 16 KiB launch, 20–30 minute heat and frame pacing, and future production AAB/Play readiness as explicit separate acceptance gates.

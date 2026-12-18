@@ -81,7 +81,7 @@ func zones() -> void:
 		check(origin.distance_to(g.cars[id].node.position)>1.0 and is_instance_valid(e.last_event.lights),"patrol car physically moves with visible lamps")
 		e.tick(48.0,false)
 		check(not e.ambient_units.has(id),"patrol returns to route on expiry")
-	check(g.cars.size()==players and g.population.bodies.size()==people and g.social.people.size()==30,"no parallel populations or leaked vehicles")
+	check(g.cars.size()==players and g.population.bodies.size()==people and g.social.mounted_count()==30 and g.social.people.size()==36,"no parallel populations or leaked vehicles")
 	if failures.is_empty(): print("DISTRICT_EVENTS_OK bounded=true cooldown=true queue=true crowd=2 alley=true ambient_patrol=true dissolves=true city=48/70/30")
 
 func sirens() -> void:

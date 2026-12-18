@@ -67,6 +67,12 @@ static func activity(p: Dictionary,night: bool) -> String:
 		if k in [0,3,4]: return "quiet_read" if not night else "quiet_rest"
 		if k==1: return "stroll"
 		return "quiet_watch"
+	if z==5:
+		if k==0: return "lantern_rest"
+		if k==1: return "garden_jog" if not night else "lantern_walk"
+		if k in [2,3]: return "lantern_chat"
+		if k==4: return "lantern_picture"
+		return "pavilion_walk"
 	if k==3: return "yard_walk"
 	if k in [1,2,5]: return "yard_game" if not night else "yard_chat"
 	return "yard_rest"
@@ -79,6 +85,7 @@ static func facing(p: Dictionary) -> Vector3:
 		"stall_sell": return home+Vector3(1.0,0,0)
 		"stall_queue","stall_browse": return Vector3(-12.0,0.16,-68.9)
 		"yard_game": return Vector3(10.93,0.16,65.1)
+		"lantern_picture": return Vector3(126.0,0.16,-42.4)
 		"quiet_read","quiet_watch": return home+Vector3(-0.8,0,0.4)
 	return home
 
@@ -87,6 +94,10 @@ static func movable(p: Dictionary,at: float) -> Vector3:
 	match String(p.activity):
 		"jog","stroll":
 			if p.zone==0: return home+Vector3(sin(at)*3.2,0,0.31*sin(at*2.0))
+		"garden_jog","lantern_walk":
+			return home+Vector3(0.27*sin(at*2.0),0,4.10*sin(at))
+		"pavilion_walk":
+			return home+Vector3(2.23*sin(at),0,0.20*sin(2.0*at))
 		"stall_browse":
 			return home+Vector3(-0.25*(0.5+0.5*sin(at)),0,1.02*sin(at))
 		"yard_walk":
@@ -94,4 +105,4 @@ static func movable(p: Dictionary,at: float) -> Vector3:
 	return home+Vector3(0,0,1.14*sin(at))
 
 static func pace(p: Dictionary) -> float:
-	return 2.37 if p.activity=="jog" else (0.82 if p.activity=="stall_browse" else 1.33)
+	return 2.37 if p.activity in ["jog","garden_jog"] else (0.82 if p.activity=="stall_browse" else 1.33)

@@ -13,6 +13,7 @@ var ambient_patrol_positions: Array[Vector2]=[]
 var transport_positions: Array[Vector2]=[]
 var pedestrian_positions: Array[Vector2]=[]
 var venue_positions: Array[Vector2]=[]
+var lantern_pos:=Vector2.INF
 var foot_patrol_positions: Array[Vector2]=[]
 var street_crime_visible:=false
 var street_crime_pos:=Vector2.ZERO
@@ -149,6 +150,11 @@ func _draw() -> void:
 	for pos in venue_positions:
 		var poi:=map_point(pos)
 		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)
+	if lantern_pos.is_finite():
+		var lantern:=map_point(lantern_pos)
+		draw_circle(lantern,5.0,Color("#203a32"))
+		draw_circle(lantern,4.6,Color("#91d3a0"),false,1.15,true)
+		draw_rect(Rect2(lantern-Vector2(1.6,2.2),Vector2(3.2,4.4)),Color("#ffe09d"))
 	for pos in foot_patrol_positions:
 		draw_circle(map_point(pos),2.8,Color("#72aeff"))
 	for pos in car_positions:

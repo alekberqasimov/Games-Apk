@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.8 · Roadside fuel and Lantern Garden
+
+Separate Android Test candidate, code 66, based on RC7 source `d4e8d2e9968052260221f45449795c887d397ded`. Signing continuity is pinned to verified RC6 Android Test publication `0ce5a8cb7674f98445463aacf1b0eeeb856ee3ee`; code 66 also exceeds the pinned RC7 source’s version. Preserves RC7 and main, Android 7+, the previous Test package/signing key, static API 36/16 KiB and player saves. Not a stable or Google Play release. Actual phone installation, thermal behavior and 16 KiB phone launch remain open.
+
+[RC8 hands-on checks](docs/RC8_ROADSIDE_AND_GARDEN_QA.md). See the release evidence appended by CI only after it passes.
+
+---
+
 # Traffic Police 1.6.0-rc.7 · Quick duty controls and case handoff
 
 Separate Android Test candidate, code 65, based on RC6 source abfc050fc3d96df3331136277220b377764a000e and immutable Android Test publication 0ce5a8cb7674f98445463aacf1b0eeeb856ee3ee. Preserves the Android 7+ package, same Test signing identity and strict target API 36 / native 16 KiB checks. Android 5/6 still use RC5. Main and prior candidates not modified.

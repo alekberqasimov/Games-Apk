@@ -94,7 +94,7 @@ func run() -> void:
 	var bright: float=row.amber.emission_energy_multiplier
 	g.zone_events.tick(0.49,false)
 	check(bright>1.0 and row.amber.emission_energy_multiplier<0.5,"orange hazard emits visibly different phases")
-	check(g.cars.size()==48 and g.population.people.size()==70 and g.social.people.size()==30,"48 traffic, 70 crossing walkers, 30 established social slots retained")
+	check(g.cars.size()==48 and g.population.people.size()==70 and g.social.mounted_count()==30 and g.social.people.size()==36,"48 traffic, 70 crossing walkers, 30 established social slots retained")
 	check(g.RoadNetwork.roadside_clear(row.witness.position,0.50) and g.city_space.foot_open(row.witness.position,0.5),"witness outside lanes with actual walk clearance")
 	check(not g.foot_body_clear(row.witness.position,row.witness.position),"witness is a real soft body to the pedestrian controller")
 	var passing: int=g.roads.parallel(row.edge)

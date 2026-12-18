@@ -64,8 +64,10 @@ func write_cfg(cfg: ConfigFile) -> void:
 	cfg.set_value("fuel_stops","free_roadside_claimed",free_roadside_used)
 	# Old test builds can still display a reasonable legacy gauge after a downgrade.
 	cfg.set_value("vehicle","fuel",ratio())
+	g.roadside_fuel.save_state(cfg)
 
 func read_cfg(cfg: ConfigFile) -> void:
+	g.roadside_fuel.load_state(cfg)
 	levels.clear()
 	cans.clear()
 	roadside_used.clear()
@@ -109,7 +111,7 @@ func block_drive(show_notice: bool) -> bool:
 	g.patrol_car.speed=0.0
 	if show_notice and g.clock-last_empty_notice>=2.5:
 		last_empty_notice=g.clock
-		g.notice="Бак пуст. Аварийный запас: «Настройки». Можно также идти за топливом."
+		g.notice="Бак пуст. Остановитесь в кармане и заправьтесь." if pump_for_car()>=0 else g.roadside_fuel.available_hint()
 	return true
 
 func site_position(index: int) -> Vector3:

@@ -1,3 +1,9 @@
+## 1.6.0-rc.8 (Android Test, code 66) · Roadside fuel and Lantern Garden
+
+- Added a separately requested mobile fuel delivery for a genuinely stranded vehicle. A utility crew travels from the service apron on the live road graph, pulls clear of traffic and delivers to the same stopped vehicle. No charge before a completed delivery. The emergency Settings refill remains a separate and limited fallback.
+- Opened a second walking park in the east business district, with benches, planted areas, visible local civilian groups and separate day/night cues. The established west park and city activity, street/traffic/crossing budgets and prior social cases are preserved.
+- Kept RC7 duty/return/handoff, legacy migration and the Test signer. See the native, visual and APK verification evidence in the candidate branch. Physical device acceptance and Google Play release remain open.
+
 ## 1.6.0-rc.7 (Android Test, code 65) · Duty and recovery
 
 - Separate a stopped quick exit from formal garage handback. Police, EMS and fire can step out immediately and resume the same checked-out car and job, without requiring a parking bay.

@@ -2,19 +2,25 @@ extends RefCounted
 # Ambient plaza guests are separate from the original 70 crossing walkers.
 # No plazas intersect the driveable envelope or alter the traffic/crossing index.
 const Hangouts = preload("res://scripts/social_hangouts.gd")
+const Lantern=preload("res://scripts/lantern_park.gd")
+const GUESTS_PER_ZONE:=6
+const LEGACY_VENUES:=5
+const DISPATCH_POOL:=LEGACY_VENUES*GUESTS_PER_ZONE
 const ZONES := [
 	{"id":"park","name":"Западный парк","center":Vector3(-126,0.16,63),"inside":Rect2(-146,54,40,20)},
 	{"id":"stop","name":"Остановка «Причал»","center":Vector3(10.8,0.16,39),"inside":Rect2(9.55,34,3.0,11)},
 	{"id":"market","name":"Рынок «Янтарь»","center":Vector3(-10.7,0.16,-66),"inside":Rect2(-12.65,-73,3.12,13)},
 	{"id":"alley","name":"Аллея у перехода","center":Vector3(10.8,0.16,-53),"inside":Rect2(9.55,-59,3.0,13)},
-	{"id":"court","name":"Двор у пожарного депо","center":Vector3(10.8,0.16,66),"inside":Rect2(9.55,61,3.0,11)}
+	{"id":"court","name":"Двор у пожарного депо","center":Vector3(10.8,0.16,66),"inside":Rect2(9.55,61,3.0,11)},
+	{"id":"lantern","name":Lantern.NAME,"center":Lantern.CENTER,"inside":Lantern.AREA}
 ]
 const SLOTS := [
 	[["bench",Vector3(-141.5,0.16,60.0)],["path",Vector3(-130,0.16,57.1)],["talk",Vector3(-120.8,0.16,57.6)],["talk",Vector3(-119.0,0.16,57.7)],["shelter",Vector3(-138.4,0.16,68.3)],["linger",Vector3(-129.0,0.16,69.0)]],
 	[["platform",Vector3(10.6,0.16,35.5)],["platform",Vector3(11.5,0.16,37.2)],["talk",Vector3(10.0,0.16,39.2)],["talk",Vector3(11.6,0.16,39.8)],["bench",Vector3(11.7,0.16,42.85)],["linger",Vector3(10.0,0.16,44.1)]],
 	[["trade",Vector3(-12.0,0.16,-68.9)],["path",Vector3(-9.75,0.16,-68.3)],["talk",Vector3(-11.6,0.16,-66.0)],["talk",Vector3(-10.75,0.16,-65.85)],["trade",Vector3(-12.0,0.16,-63.6)],["shelter",Vector3(-11.4,0.16,-71.8)]],
 	[["bench",Vector3(11.65,0.16,-57.2)],["path",Vector3(10.0,0.16,-55.7)],["linger",Vector3(11.8,0.16,-54.2)],["shelter",Vector3(11.65,0.16,-52.0)],["shelter",Vector3(10.1,0.16,-50.9)],["linger",Vector3(11.7,0.16,-47.5)]],
-	[["bench",Vector3(11.5,0.16,62.6)],["talk",Vector3(10.0,0.16,64.8)],["talk",Vector3(11.7,0.16,65.1)],["path",Vector3(10.0,0.16,67.4)],["bench",Vector3(11.6,0.16,69.0)],["linger",Vector3(9.9,0.16,70.3)]]
+	[["bench",Vector3(11.5,0.16,62.6)],["talk",Vector3(10.0,0.16,64.8)],["talk",Vector3(11.7,0.16,65.1)],["path",Vector3(10.0,0.16,67.4)],["bench",Vector3(11.6,0.16,69.0)],["linger",Vector3(9.9,0.16,70.3)]],
+	[["bench",Vector3(117.12,0.16,-46.0)],["path",Vector3(114.85,0.16,-37.0)],["talk",Vector3(135.80,0.16,-37.3)],["talk",Vector3(137.60,0.16,-38.1)],["linger",Vector3(135.00,0.16,-48.7)],["path",Vector3(136.50,0.16,-53.7)]]
 ]
 const COLOR := [Color("#47676b"),Color("#765b57"),Color("#6b6683"),Color("#486189"),Color("#8d7554"),Color("#3a6555")]
 const CONDITIONS := ["clean","wanted","has_contraband","drunk","aggressive"]
@@ -33,6 +39,7 @@ var seed_shift:=0
 var held_key:=-1
 var pins: Array=[]
 var gatherings: Dictionary={}
+var lantern_mounted:=false
 
 func build_geometry(g) -> void:
 	var art=g.art
@@ -40,7 +47,7 @@ func build_geometry(g) -> void:
 	var trim: Material=art.material(Color("#31515c"),0.87)
 	var timber: Material=art.material(Color("#88664b"),0.93)
 	var amber: Material=art.material(Color("#ffce87"),0.6,0,0.42)
-	for zi in range(1,5):
+	for zi in range(1,LEGACY_VENUES):
 		var region: Rect2=ZONES[zi]["inside"]
 		var p:=Vector3(region.get_center().x,0.115,region.get_center().y)
 		art.cube(g,p,Vector3(region.size.x,0.10,region.size.y),base)
@@ -81,11 +88,11 @@ func public_walkable(p: Vector3) -> bool:
 		if (ZONES[zi]["inside"] as Rect2).grow(0.16).has_point(plane): return true
 	return false
 
-func make_guest(i: int,sheltered: bool) -> Dictionary:
+func make_guest(i: int,sheltered: bool,mounted:=true) -> Dictionary:
 	var art=game.art
 	var node:=Node3D.new()
 	node.name="SocialGuest_%d"%i
-	game.add_child(node)
+	if mounted: game.add_child(node)
 	var rig:=Node3D.new()
 	node.add_child(rig)
 	var cloth: Material=art.material(COLOR[posmod(i,COLOR.size())] if not sheltered else Color("#69614e"),0.93)
@@ -149,7 +156,7 @@ func build(g) -> void:
 			var definition: Array=SLOTS[z][j]
 			var shelter:=String(definition[0])=="shelter"
 			var i:=people.size()
-			var p:=make_guest(i,shelter)
+			var p:=make_guest(i,shelter,z<LEGACY_VENUES)
 			p.merge({"id":i,"key":210000+i,"zone":z,"slot":j,"role":definition[0],"home":definition[1],"homeless":shelter,
 				"state":"", "hidden":"clean","until":0.0,"cycle":0,"checked":-1,"away_until":0.0,"motion":0.0,"viewing":false})
 			people.append(p)
@@ -158,6 +165,36 @@ func build(g) -> void:
 			set_pose(p,role_state(p,false))
 			(p.node as Node3D).visible=false
 	sync_shift(1)
+	game.tree_exiting.connect(dispose_offtree,CONNECT_ONE_SHOT)
+
+func mounted_count() -> int:
+	var tally:=0
+	for p in people:
+		if (p.node as Node3D).get_parent()==game: tally+=1
+	return tally
+
+func park_pool(viewer: Vector3) -> void:
+	# Only one set of park rigs is mounted at a time. Their logical contacts
+	# and saved IDs remain independent; no node/model moves across the map.
+	var distance:=viewer.distance_squared_to(Lantern.CENTER)
+	var east:=distance<(91.0*91.0 if lantern_mounted else 80.0*80.0)
+	if east==lantern_mounted: return
+	var release:=0 if east else DISPATCH_POOL
+	var acquire:=DISPATCH_POOL if east else 0
+	for i in range(GUESTS_PER_ZONE):
+		var guest: Dictionary=people[release+i]
+		var node: Node3D=guest.node
+		node.hide()
+		guest.viewing=false
+		game.remove_child(node)
+	for i in range(GUESTS_PER_ZONE):
+		game.add_child(people[acquire+i].node)
+	lantern_mounted=east
+
+func dispose_offtree() -> void:
+	for p in people:
+		var body: Node3D=p.node
+		if is_instance_valid(body) and body.get_parent()==null: body.free()
 
 func sync_shift(shift: int) -> void:
 	seed_shift=shift
@@ -169,8 +206,8 @@ func sync_shift(shift: int) -> void:
 		if p.homeless: hidden="clean" if n>2 else "aggressive"
 		if p.zone==1 and p.slot in [2,3]: hidden="aggressive" if shift%3!=0 else "clean"
 		if p.zone==3 and p.slot==2: hidden="drunk" if shift%3!=0 else "clean"
-		if i==posmod(shift*7,people.size()) and not p.homeless: hidden="wanted"
-		p.hidden=hidden
+		if i==posmod(shift*7,DISPATCH_POOL) and not p.homeless: hidden="wanted"
+		p.hidden=hidden if i<DISPATCH_POOL else "clean"
 
 func role_state(p: Dictionary,night: bool) -> String:
 	var role: String=p.role
@@ -200,7 +237,7 @@ func set_pose(p: Dictionary,state: String) -> void:
 		(p.knees[i] as Node3D).rotation=Vector3.ZERO
 	(p.eyes as Node3D).visible=state!="sleeping"
 	(p.closed as Node3D).visible=state=="sleeping"
-	var reader: bool=p.activity in ["quiet_read","route_check"] and state in ["standing","sitting","loitering","waiting"]
+	var reader: bool=p.activity in ["quiet_read","route_check","lantern_picture"] and state in ["standing","sitting","loitering","waiting"]
 	(p.phone as Node3D).visible=reader or (state=="standing" and not p.homeless and p.id%3==0)
 	(p.phone as Node3D).scale=Vector3(1.42,1.0,1.17) if reader else Vector3.ONE
 	if (p.phone as Node3D).visible: (p.arms[0] as Node3D).rotation.x=0.91
@@ -245,7 +282,8 @@ func step_allowed(p: Dictionary,next: Vector3) -> bool:
 	var node: Node3D=p.node
 	# Use the six local contacts directly as well as the game's broad phase.
 	# This also catches a peer who became visible in the current social tick.
-	for id in range(int(p.zone)*6,int(p.zone)*6+6):
+	var base: int=int(p.zone)*GUESTS_PER_ZONE
+	for id in range(base,base+SLOTS[int(p.zone)].size()):
 		var other: Node3D=people[id].node
 		if other==node or not other.visible: continue
 		var depth:=other.position.distance_squared_to(next)
@@ -253,7 +291,7 @@ func step_allowed(p: Dictionary,next: Vector3) -> bool:
 	return game.guest_step(node,next)
 
 func begin_gathering(zone: int,kind: String) -> int:
-	if zone<0 or zone>=ZONES.size() or gatherings.has(zone): return 0
+	if zone<0 or zone>=LEGACY_VENUES or gatherings.has(zone): return 0
 	var members: Dictionary={}
 	var focus: Vector3=ZONES[zone].center
 	var visitor_ids: Array=[2,3,5] if zone==1 else ([1,2,3,4] if zone==2 else [2,3,4])
@@ -303,13 +341,14 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 	var step:=minf(0.32,acc)
 	acc=0.0
 	var night:=hour>=20.0 or hour<6.0
+	park_pool(viewer)
 	for zone in gatherings.keys():
 		if clock_acc>=float(gatherings[zone].until): gatherings.erase(zone)
 	active_count=0
 	nearby_animators=0
 	for p in people:
 		var node: Node3D=p.node
-		var near: bool=viewer.distance_squared_to(p.home)<ACTIVATE_RANGE*ACTIVATE_RANGE
+		var near: bool=node.get_parent()==game and viewer.distance_squared_to(p.home)<ACTIVATE_RANGE*ACTIVATE_RANGE
 		# A warned/fined person actually steps away along the plaza, then leaves the
 		# active slot temporarily. A detained person is replaced by the custody actor.
 		var leaving: float=p.get("leaving_until",0.0)
@@ -331,7 +370,7 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 			active_count+=1
 			nearby_animators+=1
 			continue
-		if police_approaching and p.homeless and p.state in ["sitting","loitering"] and p.key!=held_key and not pins.has(p.key) and posmod(int(p.id)+int(p.cycle),3)==0 and viewer.distance_squared_to(node.position)<20.0:
+		if near and police_approaching and p.homeless and p.state in ["sitting","loitering"] and p.key!=held_key and not pins.has(p.key) and posmod(int(p.id)+int(p.cycle),3)==0 and viewer.distance_squared_to(node.position)<20.0:
 			set_pose(p,"walking")
 			p["settle"]="walking"
 			p.until=clock_acc+13.0
@@ -363,9 +402,9 @@ func move_activity(p: Dictionary,target: Vector3,step: float,speed: float) -> vo
 	var next:=node.position.move_toward(target,step*speed)
 	if step_allowed(p,next): node.position=next
 	face(node,target)
-	var phase:=clock_acc*(8.5 if p.activity=="jog" else 6.0)+float(p.id)
+	var phase:=clock_acc*(8.5 if p.activity in ["jog","garden_jog"] else 6.0)+float(p.id)
 	for k in range(2):
-		var swing: float=(0.66 if p.activity=="jog" else 0.43)*sin(phase)*(-1.0 if k==0 else 1.0)
+		var swing: float=(0.66 if p.activity in ["jog","garden_jog"] else 0.43)*sin(phase)*(-1.0 if k==0 else 1.0)
 		(p.legs[k] as Node3D).rotation.x=swing
 		(p.arms[k] as Node3D).rotation.x=-swing*0.70
 
@@ -375,11 +414,11 @@ func animate_activity(p: Dictionary,step: float) -> void:
 	var arm: Node3D=p.arms[1]
 	var head: Node3D=p.head
 	if p.state=="walking":
-		p.motion+=step*(0.72 if p.activity=="jog" else 1.42)
+		p.motion+=step*(0.72 if p.activity in ["jog","garden_jog"] else 1.42)
 		move_activity(p,Hangouts.movable(p,float(p.motion)),step,Hangouts.pace(p))
 	elif p.state not in ["sleeping","sitting"]:
 		match String(p.activity):
-			"park_chat","bus_chat","yard_chat":
+			"park_chat","bus_chat","yard_chat","lantern_chat":
 				if p.state=="talking": arm.rotation.x=0.38+0.28*sin(phase*3.2)
 			"stretch":
 				arm.rotation.z=-0.30-0.56*maxf(0.0,sin(phase*1.9))
@@ -393,6 +432,9 @@ func animate_activity(p: Dictionary,step: float) -> void:
 				head.rotation.y=0.33*sin(phase*1.3)
 			"route_check","quiet_read":
 				head.rotation.x=-0.26+0.08*sin(phase*1.6)
+			"lantern_picture":
+				head.rotation.x=0.06*sin(phase*1.1)
+				(p.arms[0] as Node3D).rotation.x=1.35+0.09*sin(phase*1.3)
 			_:
 				if p.state=="talking": arm.rotation.x=-0.26+0.18*sin(phase*2.8)
 	elif p.state=="sitting" and p.activity=="quiet_read":

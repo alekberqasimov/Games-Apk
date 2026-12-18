@@ -44,7 +44,7 @@ func run() -> void:
 	g=load("res://main.tscn").instantiate()
 	root.add_child(g)
 	for i in range(3): await process_frame
-	check(g.cars.size()==48 and g.population.people.size()==70 and g.social.people.size()==30,"unchanged population caps")
+	check(g.cars.size()==48 and g.population.people.size()==70 and g.social.mounted_count()==30 and g.social.people.size()==36,"unchanged population caps")
 	var count_start: int=g.career.xp
 	var rep_start: int=g.career.reputation
 	var cash_start: int=g.career.balance

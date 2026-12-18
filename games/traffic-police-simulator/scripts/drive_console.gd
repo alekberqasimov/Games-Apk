@@ -243,7 +243,7 @@ func sync() -> void:
 	keys["flash"].visible=g.can_use_siren()
 	keys["siren"].visible=g.can_use_siren()
 	context.clear()
-	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.fuel_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
+	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.fuel_button,g.roadside_fuel_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
 		if b.visible:
 			context.append(b)
 	duty_actions.clear()
@@ -274,8 +274,13 @@ func layout(screen: Vector2) -> void:
 	for i in range(TOOLS.size()):
 		place(TOOLS[i],start+i*top_width+3,12,top_width-6,66)
 	g.overlay.map_rect=Rect2(w-166,92,146,146)
-	for i in range(context.size()):
-		g.place_control(context[i],Rect2(w-390,92+i*53,213,47))
+	var row:=0
+	for button in context:
+		if button==g.roadside_fuel_button:
+			g.place_control(button,Rect2(w-166,246,146,48))
+		else:
+			g.place_control(button,Rect2(w-390,92+row*53,213,47))
+			row+=1
 	# Service actions stay below the panel, above steering at every dashboard size.
 	for i in range(duty_actions.size()):
 		g.place_control(duty_actions[i],Rect2(20,213+i*51,240,44))
@@ -439,15 +444,16 @@ func information() -> void:
 			draw_set_transform(Vector2.ZERO)
 	for b in context+duty_actions:
 		var r:=b.get_rect()
-		var tag: Color=GOLD if b in [g.stop_button,g.abort_button,g.dispatch_cancel_button,g.end_shift_button] else ICE
+		var tag: Color=GOLD if b in [g.stop_button,g.abort_button,g.dispatch_cancel_button,g.end_shift_button,g.roadside_fuel_button] else ICE
 		box(r,Color("#204461f5") if g.action_touches.values().has(b) else DARK,10,EDGE)
 		box(Rect2(r.position+Vector2(4,11),Vector2(3,25)),tag,2)
-		caption(r.grow(-6),b.text,18,DIM if b.disabled else WHITE)
-	if not g.notice.is_empty() and not settings:
+		caption(r.grow(-6),b.text,16 if b==g.roadside_fuel_button else 18,DIM if b.disabled else WHITE)
+	var delivery_status: String=g.roadside_fuel.status_text()
+	if (not g.notice.is_empty() or not delivery_status.is_empty()) and not settings:
 		var w:=minf(size.x-950,518)
 		var r:=Rect2((size.x-w)*0.5,size.y-235,w,66)
 		box(r,Color("#09141ec9"),12)
-		draw_multiline_string(ThemeDB.fallback_font,r.position+Vector2(7,18),g.notice,HORIZONTAL_ALIGNMENT_CENTER,w-14,15,3,WHITE)
+		draw_multiline_string(ThemeDB.fallback_font,r.position+Vector2(7,18),g.notice if delivery_status.is_empty() else delivery_status,HORIZONTAL_ALIGNMENT_CENTER,w-14,15,3,WHITE)
 
 func preferences() -> void:
 	box(panel_rect,Color("#081522ff"),16,EDGE)

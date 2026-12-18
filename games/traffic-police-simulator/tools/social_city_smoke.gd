@@ -53,7 +53,7 @@ func inspect_contact(id: int, hour: float, expect: String) -> void:
 func run():
 	start()
 	await process_frame
-	check(g.cars.size()==48 and g.population.bodies.size()==70 and city.people.size()==30,"original traffic plus bounded social fabric")
+	check(g.cars.size()==48 and g.population.bodies.size()==70 and city.mounted_count()==30 and city.people.size()==36,"original traffic plus bounded social fabric")
 	for z in range(5):
 		var nodes:=0
 		for p in city.people:

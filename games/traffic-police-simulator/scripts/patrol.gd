@@ -20,6 +20,9 @@ var profile_saved_on_background:=false
 const FuelStops=preload("res://scripts/fuel_stops.gd")
 var fuel_stops:=FuelStops.new()
 var fuel_button: Button
+const RoadsideFuel=preload("res://scripts/roadside_fuel.gd")
+var roadside_fuel:=RoadsideFuel.new()
+var roadside_fuel_button: Button
 const DriveConsole = preload("res://scripts/drive_console.gd")
 var dash: DriveConsole
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
@@ -37,6 +40,7 @@ var profession_art:=ProfessionArt.new()
 var profession_select:=ProfessionSelect.new()
 var profession_button: Button
 const SocialCity=preload("res://scripts/social_city.gd")
+const LanternPark=preload("res://scripts/lantern_park.gd")
 var social:=SocialCity.new()
 const CitySpace=preload("res://scripts/city_space.gd")
 var city_space:=CitySpace.new()
@@ -464,6 +468,7 @@ func _ready() -> void:
 	taxi.public_services.build(self)
 	employment.build(self)
 	service_radio.setup(self)
+	roadside_fuel.setup(self)
 	zone_events.setup(self)
 	build_hud()
 	impulse_marker.setup(self)
@@ -539,6 +544,7 @@ func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color:
 
 func build_world() -> void:
 	fuel_stops.setup(self)
+	roadside_fuel.prepare(self)
 	parking.setup(self)
 	var env := WorldEnvironment.new()
 	var world := Environment.new()
@@ -682,6 +688,7 @@ func build_world() -> void:
 	city_venues.build(self,art)
 	build_open_courtyard()
 	fuel_stops.build()
+	roadside_fuel.build_depot(self)
 	city_space.collect(self)
 	art.batch_static(self)
 	patrol_car=PatrolVehicle.new()
@@ -1363,6 +1370,7 @@ func advance_traffic(dt: float) -> void:
 	transfers.tick(self,dt)
 	update_response(dt)
 	service_radio.update(dt)
+	roadside_fuel.step(dt)
 	if is_instance_valid(impulse_marker.fx): impulse_marker.tick()
 	if not test_mode and not preview_mode: zone_events.tick(dt,zone_events_automatic and not radio_panel.visible)
 	update_field_support(dt)
@@ -1747,6 +1755,7 @@ func guest_step(body: Node3D, candidate: Vector3) -> bool:
 func gather_city_contacts() -> void:
 	moving_contacts.clear()
 	zone_events.add_contacts(moving_contacts)
+	moving_contacts.append_array(roadside_fuel.extra_contacts())
 	for entry in social.people:
 		var body: Node3D=entry.node
 		if body.visible: moving_contacts.append(body)
@@ -2791,6 +2800,9 @@ func build_hud() -> void:
 	fuel_button=button_at("АЗС",Rect2(0,0,240,48),fuel_stops.action)
 	hud_button_style(fuel_button,"access")
 	fuel_button.visible=false
+	roadside_fuel_button=button_at("Подвоз топлива",Rect2(0,0,240,48),roadside_fuel.request_action)
+	hud_button_style(roadside_fuel_button,"access")
+	roadside_fuel_button.visible=false
 	hud_button_style(enter_button,"access")
 	drive_mode_button=button_at("Управление",Rect2(0,0,184,48),cycle_drive_mode)
 	auto_button=button_at("Автопилот",Rect2(0,0,184,48),toggle_navigation)
@@ -3422,6 +3434,7 @@ func update_hud() -> void:
 		for site in range(CityVenues.SITES.size()):
 			var poi:=city_venues.site_position(site)
 			overlay.venue_positions.append(Vector2(poi.x,poi.z))
+		overlay.lantern_pos=Vector2(LanternPark.CENTER.x,LanternPark.CENTER.z)
 	overlay.foot_patrol_positions.clear()
 	for unit in foot_patrol.units:
 		overlay.foot_patrol_positions.append(Vector2(unit.position.x,unit.position.z))
@@ -3441,7 +3454,13 @@ func update_hud() -> void:
 	radar_button.visible=field_stop_allowed()
 	refresh_climate_hud()
 	district_label.visible=not indoors
-	district_label.text=("Янтарный пассаж" if absf(officer.position.x)<13.0 and officer.position.z< -11.0 and officer.position.z> -74.0 else RoadNetwork.district(officer.position))+(" · Час пик" if climate.rush_hour() else "")
+	var zone_name:=RoadNetwork.district(officer.position)
+	var flat:=Vector2(officer.position.x,officer.position.z)
+	if LanternPark.AREA.has_point(flat) or Rect2(122.5,-22.5,7.0,13.0).has_point(flat):
+		zone_name=LanternPark.NAME
+	elif absf(officer.position.x)<13.0 and officer.position.z< -11.0 and officer.position.z> -74.0:
+		zone_name="Янтарный пассаж"
+	district_label.text=zone_name+(" · Час пик" if climate.rush_hour() else "")
 	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
@@ -3463,6 +3482,7 @@ func update_hud() -> void:
 	refresh_interior_controls()
 	overlay.fuel_points=fuel_stops.map_points()
 	fuel_stops.refresh_hud(fuel_button)
+	roadside_fuel.update_hud(roadside_fuel_button)
 	dash.sync()
 	overlay.queue_redraw()
 	refresh_tablet()
@@ -4313,6 +4333,9 @@ func capture_visuals() -> void:
 	if not await capture_custody_frame(out,"51_world_hiring.png"):
 		get_tree().quit(57)
 		return
+	if not await capture_lantern_park(out):
+		get_tree().quit(77)
+		return
 	if not await capture_social_world(out):
 		get_tree().quit(58)
 		return
@@ -4421,6 +4444,35 @@ func capture_district_response(out: String) -> bool:
 	camera.position=Vector3(-4.7,3.0,-72.2)
 	camera.look_at(center+Vector3(0,1.2,0))
 	if not await capture_custody_frame(out,"63_market_gathering.png"): return false
+	return true
+
+func capture_lantern_park(out: String) -> bool:
+	var saved_quality:=quality
+	var saved_ultra:=ultra_low
+	var saved_auto:=graphics_auto
+	quality=0
+	ultra_low=false
+	graphics_auto=false
+	apply_quality()
+	ui.hide()
+	officer.hide()
+	var views: Array=[
+		[Vector3(-138.0,3.6,64.9),Vector3(-127.1,1.15,57.7),Vector3(-126,0.16,63),12.5,"park_west_low.png"],
+		[Vector3(129.0,3.8,-28.6),Vector3(126.9,1.00,-46.0),LanternPark.CENTER,13.0,"park_lantern_day_low.png"],
+		[Vector3(115.5,3.8,-31.8),Vector3(126.5,1.15,-47.0),LanternPark.CENTER,22.0,"park_lantern_night_low.png"]
+	]
+	for v in views:
+		climate.elapsed=WorldClimate.DAY_SECONDS*float(v[3])/24.0
+		apply_climate()
+		for tick in range(28): social.tick(0.167,float(v[3]),v[2])
+		camera.position=v[0]
+		camera.fov=57.0
+		camera.look_at(v[1])
+		if not await capture_custody_frame(out,v[4]): return false
+	quality=saved_quality
+	ultra_low=saved_ultra
+	graphics_auto=saved_auto
+	apply_quality()
 	return true
 
 func capture_social_world(out: String) -> bool:
@@ -9625,6 +9677,9 @@ func build_outer_districts() -> void:
 			if absf(cx)<84.0 and absf(cz)<84.0:
 				continue
 			var center:=Vector3(cx,0,cz)
+			if LanternPark.hosts_block(center):
+				LanternPark.build(self,art)
+				continue
 			var district:=RoadNetwork.district(center)
 			var eastern:=district=="Восточный округ"
 			var western:=district=="Западный округ"
