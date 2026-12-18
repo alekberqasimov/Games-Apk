@@ -1882,7 +1882,7 @@ func camera_clear(pos: Vector3) -> bool:
 		return pos.y>0.45 and pos.y<3.7 and station.walkable(pos)
 	# Procedural building footprints start 13.5 m from the road center.
 	# Conservative camera corridor avoids clipping through those facades.
-	return pos.y>0.45 and RoadNetwork.corridor(Vector2(pos.x,pos.z))
+	return pos.y>0.45 and (RoadNetwork.corridor(Vector2(pos.x,pos.z)) or city_venues.public_walkable(pos) or social.public_walkable(pos))
 
 func update_camera(dt: float) -> void:
 	if driving:
@@ -2041,7 +2041,7 @@ func park_target(index: int) -> void:
 	examined=false
 	checked_groups.clear()
 	charges.clear()
-	notice="Машина остановлена. Подойдите и запросите документы."
+	notice="Машина остановлена. Подойдит�� и запросите документы."
 	update_hud()
 
 func call_backup() -> void:

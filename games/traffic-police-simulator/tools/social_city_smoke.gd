@@ -61,6 +61,15 @@ func run():
 				nodes+=1
 				check(g.walkable(p.home) and not g.RoadNetwork.corridor(Vector2(p.home.x,p.home.z),-0.15),"slot walkable, outside default corridor save buffer "+str(p.id))
 		check(nodes==6,"six slots zone "+str(z))
+	# The public park is a walkable polygon outside the normal road corridor.
+	# Camera distance must not collapse onto the player during foot patrol.
+	for id in [0,4,5]:
+		var home: Vector3=city.people[id].home
+		g.officer.position=home
+		for angle in [0.0,PI/2.0,PI,-PI/2.0]:
+			g.yaw=angle
+			g.update_camera(1.0)
+			check(g.camera.position.distance_to(home+Vector3(0,1.35,0))>2.5,"park chase camera has clearance for any heading")
 	var held:=view(0,13.0)
 	check(held.state=="sitting" and absf((held.legs[0] as Node3D).rotation.x)>1.2,"visible bend while sitting")
 	check(city.people[1].state=="walking" and city.people[2].state=="talking","day activity")

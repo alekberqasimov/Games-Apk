@@ -1,3 +1,8 @@
+# 1.5.0-rc.2 • Park and plaza camera clearance (Android Test)
+
+- The follow camera can enter the same open park/plaza areas as players, instead of collapsing to the character when the ground is outside the street corridor.
+- Verify three park locations viewed from four headings; preserve the full social/crew/employment and Android Test identity gates. New test code 58.
+
 # 1.5.0-rc.1 • Social plazas and evidence-based police work
 
 - Five zones, six individually defined places per zone, sitting/sleeping/talking poses and time-aware activity. Distinct sheltered residents are typically clean, never automatic suspects.

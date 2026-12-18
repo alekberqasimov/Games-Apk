@@ -1,3 +1,11 @@
+# Traffic Police 1.5.0-rc.2 · Park and plaza camera
+
+Follow-up on isolated branch `traffic-police-v1.5.0-rc.2`, based on tested social-world source `2081b575f941f67f2eeeeb705b9ab1eee73bb509`. Android Test code 58, original package/signing identity. 1.5 RC1 and the 1.4 employment build remain unchanged.
+
+The scene opt-in now permits the follow camera in the same bounded park and plaza corridors already open to pedestrians. In RC1 the park view could collapse to zero distance in pedestrian areas outside the road mask. A regression checks three park locations at four angles; actual social HUD render is re-captured. No photo merely substitutes for actual scene or bypasses acceptance. Physical Android acceptance still pending.
+
+---
+
 # Traffic Police 1.5.0-rc.1 · Social city
 
 Separate Android Test branch `traffic-police-v1.5.0-rc.1` based on verified 1.4 source `194d87f66e14dcbe88cb16218fc87739e2002192`. Test signer and package unchanged, versionCode 57. Main and earlier branches untouched. **Not stable. Physical acceptance pending.**

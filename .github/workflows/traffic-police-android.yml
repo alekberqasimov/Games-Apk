@@ -346,7 +346,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.5.0-rc.1' && env.BUILD_CHANNEL == 'test')
+        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.5.0-rc.2' && env.BUILD_CHANNEL == 'test')
         shell: bash
         run: |
           set -euo pipefail
@@ -367,7 +367,7 @@ jobs:
           fi
           cp dist/smoke.log dist/certificate.sha256 "$TARGET/"
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.5.0-rc.1" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.5.0-rc.2" ]; then
             printf 'Godot 4.4.1 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -378,7 +378,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.5.0-rc.1" && test "$BUILD_CHANNEL" = "test"; }
+          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.5.0-rc.2" && test "$BUILD_CHANNEL" = "test"; }
           # Never publish stale binaries on a branch that advanced during CI.
           published=0
           for attempt in 1 2 3 4; do
