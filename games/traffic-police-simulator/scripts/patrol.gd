@@ -142,6 +142,9 @@ var traffic_ew: Button
 var traffic_stop: Button
 var radio_panel: PanelContainer
 var radio_scroll: ScrollContainer
+var radio_close_button: Button
+var radio_close_float: Button
+var radio_menu_actions: Array[Button]=[]
 var radio_info: Label
 var radio_units: OptionButton
 var radio_buttons: Array[Button]=[]
@@ -1319,6 +1322,8 @@ func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
 
 func hit_button(pos: Vector2) -> Button:
 	if is_instance_valid(radio_panel) and radio_panel.visible:
+		if button_hit_at(radio_close_float,pos):
+			return radio_close_float
 		for b in radio_buttons:
 			if button_hit_at(b,pos):
 				return b
@@ -1511,7 +1516,19 @@ func _physics_process(dt: float) -> void:
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
 	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
-	if tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		# Radio is a non-blocking overlay: driving remains active, not just traffic AI.
+		if driving:
+			step_driver_input(input,dt)
+		advance_traffic(dt)
+		patrol_car.update_lights(dt)
+		update_camera(dt)
+		clock_acc+=dt
+		if clock_acc>=0.15:
+			clock_acc=0.0
+			update_hud()
+		return
+	if tablet_open or history_open:
 		advance_traffic(dt)
 		patrol_car.update_motion_audio(false,false,climate.wetness,0.0)
 		patrol_car.update_lights(dt)
@@ -2451,6 +2468,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(crew_escort_button,Rect2(480,340,210,46))
 	place_control(crew_recall_button,Rect2(480,394,210,46))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		refresh_radio_panel()
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(custody_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
@@ -4624,24 +4643,38 @@ func build_radio_panel() -> void:
 	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
 	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
 	radio_menu_button(stack,"Отозвать экипаж",recall_radio_unit)
-	radio_menu_button(stack,"Закрыть",toggle_radio_panel)
+	radio_close_button=radio_menu_button(stack,"Закрыть",toggle_radio_panel)
+	radio_close_float=Button.new()
+	radio_close_float.text="✕ Закрыть рацию"
+	radio_close_float.z_index=51
+	radio_close_float.pressed.connect(toggle_radio_panel)
+	overlay.add_child(radio_close_float)
+	radio_close_float.visible=false
 	radio_panel.hide()
 
-func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -> void:
+func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -> Button:
 	var b:=Button.new()
 	b.text=title
-	b.custom_minimum_size=Vector2(0,40)
+	b.custom_minimum_size=Vector2(0,48)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	radio_buttons.append(b)
+	radio_menu_actions.append(b)
+	return b
 
 func toggle_radio_panel() -> void:
 	if radio_panel.visible:
 		radio_panel.hide()
+		radio_close_float.hide()
+		clear_touches()
 		return
-	# Allow dispatch even while the patrol car is moving.
+	if tablet_open or history_open:
+		notice="Закройте планшет или журнал перед включением рации."
+		update_hud()
+		return
 	clear_touches()
 	radio_panel.show()
+	radio_close_float.show()
 	refresh_radio_panel()
 
 func refresh_radio_panel() -> void:
@@ -4656,8 +4689,21 @@ func refresh_radio_panel() -> void:
 	if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
 		radio_units.select(0)
 		radio_selected_unit=radio_units.get_item_id(0)
+	if radio_units.item_count==0:
+		radio_selected_unit=-1
+	var controls_available:=career.can_accept() and not indoors
+	for b in radio_menu_actions:
+		b.disabled=false
+	# Permissions are explained here, not by unresponsive-looking buttons.
+	radio_menu_actions[1].disabled=not controls_available or career.rank_index<7 or radio_pending.is_empty()
+	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
+	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
+	radio_menu_actions[5].disabled=not controls_available or career.rank_index<9 or radio_units.item_count==0
+	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
+	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
+	radio_close_float.size=Vector2(180,44)
 
 func radio_backup_here() -> void:
 	if indoors or not career.can_accept():
@@ -5065,7 +5111,7 @@ func update_dispatch(dt: float) -> void:
 		offer_dispatch()
 
 func update_dispatch_hud() -> void:
-	dispatch_request_button.visible=career.can_accept() and not tablet_open and not history_open
+	dispatch_request_button.visible=not tablet_open and not history_open
 	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if not radio_pending.is_empty() else "Рация"
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
@@ -8439,6 +8485,7 @@ func toggle_traffic_control() -> void:
 
 func traffic_axis(axis: int) -> void:
 	if roads.manual_node>=0:
+		# Preserve the junction ownership/clearance gate while switching axes.
 		roads.set_manual(roads.manual_node,axis,clock)
 		notice=["Разрешено: север / юг","Разрешено: запад / восток"][axis] if axis>=0 else "Всем стоп"
 		update_hud()
@@ -8633,7 +8680,7 @@ func radio_traffic_smoke() -> int:
 	driving=true
 	patrol_car.speed=8.0
 	toggle_radio_panel()
-	assert(radio_panel.visible and radio_scroll.get_parent()==radio_panel)
+	assert(radio_panel.visible and radio_scroll.get_parent()==radio_panel and radio_close_float.visible)
 	assert(radio_panel.size.y<=overlay.size.y-40.0)
 	assert((radio_buttons.back() as Button).text=="Закрыть")
 	# Container layout is deferred in Godot. Use a fixed-size radio action
@@ -8650,7 +8697,7 @@ func radio_traffic_smoke() -> int:
 	assert(hit_button(point)==probe)
 	touch_begin(97,point)
 	touch_end(97,point)
-	assert(not radio_panel.visible)
+	assert(not radio_panel.visible and not radio_close_float.visible)
 	radio_buttons.erase(probe)
 	probe.queue_free()
 	ui.transform=old_transform
@@ -8662,7 +8709,8 @@ func radio_traffic_smoke() -> int:
 	assert(REGULATOR_RING_RADIUS<RoadNetwork.LANE*0.5)
 	traffic_job_node=old_job
 	update_regulator_marker()
-	print("RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true centre_ring=true")
+	assert(not radio_panel.visible and radio_close_float.text.contains("Закрыть"))
+	print("RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true close=true centre_ring=true")
 	return 8
 
 func career_traffic_batch_smoke() -> int:

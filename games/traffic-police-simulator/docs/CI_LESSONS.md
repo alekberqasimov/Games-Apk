@@ -24,3 +24,6 @@ Failed native smoke: CanvasLayer has `transform` but no `get_global_transform()`
 
 ## v0.24.4 CI failure 50064747129
 All earlier runtime assertions recovered after the CanvasLayer fix. One new radio smoke assertion ran in the same frame as a dynamically shown PanelContainer: Godot defers nested Container sizing, so the real close button's global rectangle was not yet laid out. Use an explicitly sized radio-action probe in headless tests to verify scaled touch capture and pressed callbacks deterministically. Actual radio window layout remains a physical/UI acceptance gate, not falsely certified by this test.
+
+## v0.24.5 radio modal driving/close stabilization
+In v0.24.4, _physics_process advanced only civilian traffic while radio was visible, skipping step_driver_input and freezing the patrol vehicle. A scrollable modal also lacks a close control accessible when content exceeds the view. Keep driver motion/audio/lights and camera moving under radio, provide fixed floating close button, and assert the close-state in native smoke. Preserve the strict no-Codex source/CI workflow. Full driving acceptance on Android is pending.
