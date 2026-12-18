@@ -11,3 +11,6 @@ Active branch: `traffic-police-v0.24.5`. Source base: published v0.24.4 `f8d40e9
 
 ## Acceptance
 Run Godot 4.4.1 native smoke, visual preview, Android signed Test APK export, signature, package/version, ZIP equality and verified publication. Real phone FPS, touch and long-drive endurance remain open and must not be represented as completed. Main is at 0.18.5 and is intentionally not overwritten.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50237161845 from 7428c9690564d944c30027dfe19265d792ca475b. Artifacts: builds/v0.24.5. Physical Android acceptance remains open.
