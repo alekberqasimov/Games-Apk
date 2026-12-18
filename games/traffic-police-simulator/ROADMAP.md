@@ -38,3 +38,4 @@
 - 0.28.0 integrates 0.27 pursuit behavior profiles and 0.28 one-at-a-time autonomous patrol investigations; physical Android approval and coordinated AI roadblocks are later gates.
 
 - 1.0.0-rc.1: freeze on source from 0.29; Android Test candidate, update-in-place and real-phone acceptance before stable.
+- 1.0.0-rc.2: genuine left-turn clearance and live flow regression; physical device acceptance still required.

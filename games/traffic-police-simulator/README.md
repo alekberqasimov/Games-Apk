@@ -1,3 +1,7 @@
+## Android Test 1.0.0-rc.2
+
+The radio supports finger scrolling and rejects taps on clipped controls. At a congestion call stand inside the blue ring and direct traffic as before: corrected left turns keep the full vehicle footprint out of the ring. Test candidate, not a production release; [verify in-place update and a 20–30 minute real shift](docs/RC1_ACCEPTANCE.md).
+
 ## Android Test 1.0.0-rc.1
 
 Release candidate, not device-certified. On a short landscape screen swipe the radio list to reach lower commands, tap the crew selector to cycle units, then “Экипаж к моей позиции”. Swiping or releasing outside a row does not dispatch a command. See [RC1 acceptance](docs/RC1_ACCEPTANCE.md) for update checks. Production and public test builds are separate applications.

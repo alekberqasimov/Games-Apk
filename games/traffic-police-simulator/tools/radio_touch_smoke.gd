@@ -54,15 +54,25 @@ func probe() -> void:
 	tap(selected.get_global_rect().get_center())
 	var id: int=g.radio_selected_unit
 	check(id==g.ambient_patrol_ids[1],"second crew must actually be selected")
-	var p: Vector2=scroll.get_center()+Vector2(0,70)
-	send_touch(p,true)
-	drag(p-Vector2(0,190))
-	send_touch(p-Vector2(0,190),false)
-	for i in range(3): await process_frame
+	# Font metrics and viewport layout differ between the CI engine and desktop.
+	# Make genuine bounded swipes until the row enters the viewport; don't assume
+	# one 190-pixel movement is enough, and never set scroll_vertical in the test.
+	for attempt in range(8):
+		scroll=g.radio_scroll.get_global_rect()
+		var off: float=request.get_global_rect().get_center().y-scroll.get_center().y
+		var span:=minf(absf(off),scroll.size.y*0.55)
+		if attempt>0 and scroll.grow(-8).has_point(request.get_global_rect().get_center()):
+			break
+		var step:=Vector2(0,signf(off)*span*0.5)
+		var p:=scroll.get_center()+step
+		send_touch(p,true)
+		drag(scroll.get_center()-step)
+		send_touch(scroll.get_center()-step,false)
+		for i in range(3): await process_frame
 	check(g.radio_scroll.scroll_vertical>0,"touch drag must scroll")
 	check(g.crew_radio_jobs.is_empty() and g.radio_panel.visible,"drag must not trigger a command")
 	var target: Vector2=request.get_global_rect().get_center()
-	check(scroll.has_point(target),"real dispatch action must now be visible")
+	check(scroll.has_point(target),"real dispatch action must now be visible: scroll=%s target=%s pos=%d" % [scroll,target,g.radio_scroll.scroll_vertical])
 	send_touch(target,true)
 	send_touch(target,false,true)
 	check(g.crew_radio_jobs.is_empty(),"cancelled tap must not dispatch")

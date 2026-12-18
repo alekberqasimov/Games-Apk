@@ -1,3 +1,13 @@
+# Traffic Police 1.0.0-rc.2 — Android Test stabilization candidate
+
+Branch `traffic-police-v1.0.0-rc.2`; package `az.demo.trafficpolice.test`, versionCode 52, existing test signer, no save-format changes. Includes the RC1 radio fixes and version preflight, and a fix for cars clipping the central regulator circle. Physical Android update/long-run acceptance is still required before a stable tag.
+
+With the old left-turn controls, the vehicle footprint intersected the 1.28 m circle on 120 of 392 intersection connectors. Starting the turn earlier preserves lane IDs, endpoints and signal ownership. Continuous segment tests now find zero intersections across all 12,544 baked segments; minimum clearance from the officer's centre to the body is 2.15 m. In a live simulated congestion call 9 vehicles crossed under the officer's signals; automatic operation resumed afterward. Native cloud regression used Godot 4.8. The CI version remains 4.4.1, and official Android release is not authorized by this test build.
+
+[Device acceptance procedure](docs/RC1_ACCEPTANCE.md) applies to RC2 as well.
+
+---
+
 # Traffic Police 1.0.0-rc.1 (Android Test; not stable)
 
 Isolated stabilization branch: `traffic-police-v1.0.0-rc.1`, based on the 0.29 working tree at commit `3544c417678f7ceb230897ae54ba244e9d8fbb8a`. Earlier checkpoints below remain historical. App/update identity: `az.demo.trafficpolice.test`, versionCode 51; no save migration or public test signer change.

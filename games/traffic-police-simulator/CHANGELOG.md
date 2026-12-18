@@ -1,3 +1,8 @@
+# 1.0.0-rc.2 — Correct regulator clearance, 2026-12-18
+
+- Fixed left-turn trajectories crossing the occupied regulator island, without changing junction IDs, lane endpoints, the road graph, priorities, career or save data.
+- Added an exact swept-rectangle check for every road connector, plus a live queued intersection, phase switching, car throughput and return-to-automatic smoke test. Test package code 52.
+
 # 1.0.0-rc.1 — Android Test release candidate, 2026-12-18
 
 - Fixed touch scrolling in the radio and prevented clipped rows, cancellations or swipe releases from sending hidden commands.

@@ -173,6 +173,10 @@ func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
 	var v1:=direction_vector(int(in_edge["dir"]))
 	var v2:=direction_vector(int(out_edge["dir"]))
 	var handle:=7.0 if in_edge["dir"]==out_edge["dir"] else 9.0
+	# A long left-turn handle previously cut through the regulator's marked island.
+	# Keep endpoint positions/headings and cached topology; bend left turns earlier.
+	if posmod(int(out_edge["dir"])-int(in_edge["dir"]),4)==3:
+		handle=2.25
 	var c1:=a+v1*handle
 	var c2:=b-v2*handle
 	var pts:=PackedVector3Array()
