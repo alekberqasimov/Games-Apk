@@ -4,6 +4,10 @@ const CAPACITY:=45.0
 const LITRES_PER_METRE:=0.003
 const CAN_LITRES:=5.0
 const EMERGENCY_LITRES:=2.0
+const ROADSIDE_PRICE:=3
+const REARM_PAID_LITRES:=8.0
+const BAY_HALF_X:=1.54
+const BAY_HALF_Z:=3.28
 const SITES := [
 	{"id":"north","name":"Северная","bank":0.0,"side":1.0,"z":-118.0,"price":1.20},
 	{"id":"west","name":"Западная","bank":-168.0,"side":-1.0,"z":-38.0,"price":1.35},
@@ -18,6 +22,10 @@ var cans: Dictionary={}
 var foot_recovery:=false
 var stranded_key:=""
 var last_empty_notice:=-999.0
+# One emergency per vehicle between meaningful paid pump refills, and one
+# no-charge roadside emergency across the entire profile (not per vehicle).
+var roadside_used: Dictionary={}
+var free_roadside_used:=false
 
 func setup(game) -> void:
 	g=game
@@ -49,12 +57,23 @@ func write_cfg(cfg: ConfigFile) -> void:
 	cfg.set_value("fuel_stops","schema",1)
 	cfg.set_value("fuel_stops","tanks",levels.duplicate())
 	cfg.set_value("fuel_stops","cans",cans.duplicate())
+	var claims: Dictionary={}
+	for id in Array(VEHICLES)+g.employment.private_garage.ids():
+		if roadside_used.get(id,false)==true: claims[id]=true
+	cfg.set_value("fuel_stops","roadside_claims",claims)
+	cfg.set_value("fuel_stops","free_roadside_claimed",free_roadside_used)
 	# Old test builds can still display a reasonable legacy gauge after a downgrade.
 	cfg.set_value("vehicle","fuel",ratio())
 
 func read_cfg(cfg: ConfigFile) -> void:
 	levels.clear()
 	cans.clear()
+	roadside_used.clear()
+	free_roadside_used=cfg.get_value("fuel_stops","free_roadside_claimed",false)==true
+	var claims: Variant=cfg.get_value("fuel_stops","roadside_claims",{})
+	if claims is Dictionary:
+		for id in Array(VEHICLES)+g.employment.private_garage.ids():
+			if claims.get(id,false)==true: roadside_used[id]=true
 	foot_recovery=false
 	stranded_key=""
 	var version: Variant=cfg.get_value("fuel_stops","schema",0)
@@ -90,7 +109,7 @@ func block_drive(show_notice: bool) -> bool:
 	g.patrol_car.speed=0.0
 	if show_notice and g.clock-last_empty_notice>=2.5:
 		last_empty_notice=g.clock
-		g.notice="Бак пуст. На АЗС заправьтесь; в дороге выберите «Пешком за топливом»."
+		g.notice="Бак пуст. Аварийный запас: «Настройки». Можно также идти за топливом."
 	return true
 
 func site_position(index: int) -> Vector3:
@@ -163,11 +182,20 @@ func pump_for_car() -> int:
 	if not g.driving: return -1
 	var c=g.patrol_car
 	var heading:=absf(cos(float(c.rotation.y)))
-	if heading<0.89: return -1
+	if heading<0.80: return -1
 	for i in range(SITES.size()):
 		var p:=site_position(i)
 		var q: Vector3=c.position
-		if absf(q.x-p.x)<0.95 and absf(q.z-p.z)<2.05 and absf(q.y-p.y)<0.70: return i
+		# Accept the marked bay, not just its centre. Keep ordinary road lanes
+		# outside the payment surface and require the car to point along it.
+		if absf(q.x-p.x)<=BAY_HALF_X and absf(q.z-p.z)<=BAY_HALF_Z and absf(q.y-p.y)<0.70 and c.road_clear(q,c.rotation.y): return i
+	return -1
+
+func near_pump_for_car() -> int:
+	if not g.driving: return -1
+	var p: Vector3=g.patrol_car.position
+	for i in range(SITES.size()):
+		if apron(i).grow(.85).has_point(Vector2(p.x,p.z)) and absf(p.y-.08)<.70: return i
 	return -1
 
 func pump_for_walker() -> int:
@@ -197,6 +225,7 @@ func quote() -> String:
 			return "АЗС · +%.1f л · %d AZN"%[float(receipt.litres),int(receipt.fee)]
 		if empty():
 			return "Залить запас топлива" if float(cans.get(key(),0.0))>0.0 else "Пешком за топливом"
+		if near_pump_for_car()>=0: return "Встаньте вдоль кармана АЗС"
 		return "Топливо · %.0f л"%level()
 	if not foot_recovery: return ""
 	var can:=float(cans.get(key(),0.0))>0.0
@@ -212,7 +241,7 @@ func refresh_hud(button: Button) -> void:
 	button.visible=false
 	if g.indoors or g.tablet_open or g.history_open or g.profession_select.visible or g.radio_panel.visible: return
 	button.text=quote()
-	button.visible=(g.driving and (pump_for_car()>=0 or empty()) and not g.dash.settings) or (foot_recovery and not g.driving and not button.text.is_empty())
+	button.visible=(g.driving and (near_pump_for_car()>=0 or empty()) and not g.dash.settings) or (foot_recovery and not g.driving and not button.text.is_empty())
 	if foot_recovery and not g.driving:
 		g.workplace_button.visible=false
 		g.shift_board_button.visible=false
@@ -225,48 +254,118 @@ func refresh_hud(button: Button) -> void:
 	if not g.driving and g.workplace_button.visible and g.profession!="none" and empty():
 		g.evidence.text+="\nБак пуст; это не мешает сдаче машины или увольнению."
 
-func save_and_refresh() -> void:
-	if not g.test_mode and not g.preview_mode: g.save_profile()
-	g.update_hud()
+func snapshot() -> Dictionary:
+	return {"levels":levels.duplicate(),"cans":cans.duplicate(),"claims":roadside_used.duplicate(),
+		"free":free_roadside_used,"cash":g.career.balance,"expenses":g.career.service_stats["expenses"],
+		"ledger":g.career.wallet_history.duplicate(true)}
 
-func purchase(index: int) -> void:
-	if absf(g.patrol_car.speed)>0.42:
-		g.notice="Остановитесь в размеченном кармане АЗС."
-		return
+func checkout(old: Dictionary) -> bool:
+	if g.test_mode or g.preview_mode: return true
+	if g.save_profile()==OK: return true
+	levels=old.levels
+	cans=old.cans
+	roadside_used=old.claims
+	free_roadside_used=old.free
+	g.career.balance=int(old.cash)
+	g.career.service_stats["expenses"]=int(old.expenses)
+	g.career.wallet_history.assign(old.ledger)
+	g.notice="Не удалось сохранить. Топливо и деньги не изменились."
+	return false
+
+func purchase(index: int) -> bool:
+	if not g.driving or index<0 or index>=SITES.size() or pump_for_car()!=index or absf(g.patrol_car.speed)>0.42:
+		g.notice="Остановитесь вдоль размеченного кармана АЗС."
+		return false
 	if level()>=CAPACITY-0.05:
 		g.notice="Бак уже полный. Оплата не списана."
-		return
+		return false
 	var receipt:=bill(index)
 	var fee:=int(receipt.fee)
 	var added:=float(receipt.litres)
 	if fee<=0 or added<0.1 or g.career.balance<fee:
 		g.notice="Недостаточно средств на топливо. Оплата не списана."
-		return
-	var private: bool=g.employment.personal_driving
+		return false
 	var description:="АЗС "+String(SITES[index].name)+" · %.1f л"%added
-	if private: description+=" · "+g.employment.private_garage.licence()
-	var cash: int=g.career.balance
-	var old_expenses: int=g.career.service_stats["expenses"]
-	var prior_tank:=level()
-	var prior_receipts: Array[Dictionary]=[]
-	if private: prior_receipts=g.career.wallet_history.duplicate(true)
-	if not g.career.spend(fee,description): return
+	if g.employment.personal_driving: description+=" · "+g.employment.private_garage.licence()
+	var old:=snapshot()
+	if not g.career.spend(fee,description): return false
+	set_level(level()+added)
+	# A token-sized fill or a canister cannot rearm a roadside claim.
+	if added>=REARM_PAID_LITRES-.0001: roadside_used.erase(key())
+	if not checkout(old): return false
 	g.cancel_navigation(true)
-	set_level(prior_tank+added)
-	if private and not g.test_mode and not g.preview_mode:
-		if g.save_profile()!=OK:
-			set_level(prior_tank)
-			g.career.balance=cash
-			g.career.service_stats["expenses"]=old_expenses
-			g.career.wallet_history=prior_receipts
-			g.notice="Сохранение не удалось. Заправка и оплата отменены."
-			g.update_hud()
-			return
-		g.notice="Топливо +%.1f л · оплачено %d AZN."%[added,fee]
-		g.update_hud()
-	else:
-		g.notice="Топливо +%.1f л · оплачено %d AZN."%[added,fee]
-		save_and_refresh()
+	g.notice="Топливо +%.1f л · оплачено %d AZN."%[added,fee]
+	return true
+
+func modal_blocked() -> bool:
+	return g.indoors or g.tablet_open or g.history_open or g.profession_select.visible or g.radio_panel.visible or g.application_suspended
+
+func can_settings_recover() -> bool:
+	if modal_blocked() or not g.driving or not g.dash.settings or foot_recovery or not is_instance_valid(g.patrol_car): return false
+	if g.employment.personal_driving: return g.employment.private_garage.owns_id(key())
+	if g.taxi.allowed(g): return true
+	return g.profession=="police" and key().begins_with("police")
+
+func dashboard_fuel_text() -> String:
+	if absf(g.patrol_car.speed)>0.42: return "Остановитесь для заправки"
+	var at:=pump_for_car()
+	if at>=0 and level()<CAPACITY-.05 and int(bill(at).fee)>0: return "АЗС · %d AZN"%int(bill(at).fee)
+	if at>=0 and not empty(): return quote()
+	if not empty(): return "Топливо · %.1f л"%level()
+	if float(cans.get(key(),0.0))>0.0: return "Залить свою канистру"
+	if roadside_used.get(key(),false)==true: return "Запас уже использован"
+	if g.career.balance>=ROADSIDE_PRICE: return "Запас 2 л · 3 AZN"
+	if not free_roadside_used: return "Запас 2 л · бесплатно¹"
+	return "Без оплаты · только пешком"
+
+func dashboard_fuel_hint() -> String:
+	# This stays visible inside the open settings panel; the normal HUD
+	# notice is deliberately hidden there.
+	if not g.notice.is_empty() and (g.notice.begins_with("Не удалось сохранить") or g.notice.begins_with("Остановитесь")):
+		return g.notice
+	if absf(g.patrol_car.speed)>0.42: return "Остановитесь: оплата и аварийный запас в движении недоступны."
+	var at:=pump_for_car()
+	if at>=0 and int(bill(at).fee)>0 and level()<CAPACITY-.05:
+		return "На АЗС: +%.1f л. Сумма показана до оплаты."%float(bill(at).litres)
+	if empty():
+		if float(cans.get(key(),0.0))>0.0: return "Своя канистра: деньги не списываются."
+		if roadside_used.get(key(),false)==true: return "Новый запас откроется после покупки от 8 л на АЗС. Можно идти пешком."
+		if g.career.balance<ROADSIDE_PRICE:
+			return "¹ Один бесплатный выручной запас на весь профиль." if not free_roadside_used else "Бесплатный запас уже получен. Закройте настройки и идите к АЗС."
+		return "2 л только при пустом баке. Повтор: после покупки от 8 л на АЗС."
+	if near_pump_for_car()>=0 and at<0: return "Для оплаты остановитесь вдоль разметки возле колонки."
+	return "Обычная заправка только у АЗС. Аварийный запас — только при 0 л."
+
+func dashboard_action() -> bool:
+	if not can_settings_recover(): return false
+	if absf(g.patrol_car.speed)>0.42:
+		g.notice="Остановитесь: в движении заправка недоступна."
+		return false
+	var at:=pump_for_car()
+	if at>=0 and (not empty() or int(bill(at).fee)>0):
+		return purchase(at)
+	if not empty():
+		g.notice="Заправка доступна в размеченном кармане АЗС."
+		return false
+	var id:=key()
+	if float(cans.get(id,0.0))>0.0: return apply_can()
+	if roadside_used.get(id,false)==true:
+		g.notice="Аварийный запас для этой машины уже использован."
+		return false
+	var pay: bool=g.career.balance>=ROADSIDE_PRICE
+	if not pay and free_roadside_used:
+		g.notice="Бесплатный запас уже получен. До АЗС можно дойти пешком."
+		return false
+	var old:=snapshot()
+	var licence: String=g.employment.private_garage.licence() if g.employment.personal_driving else id
+	if pay and not g.career.spend(ROADSIDE_PRICE,"Аварийный запас · 2 л · "+licence): return false
+	if not pay: free_roadside_used=true
+	roadside_used[id]=true
+	set_level(EMERGENCY_LITRES,id)
+	if not checkout(old): return false
+	g.cancel_navigation(true)
+	g.notice="Аварийный запас +2 л%s. Ближайшая АЗС: %s."%[" · 3 AZN" if pay else " · бесплатно один раз",nearest_description(g.patrol_car.position)]
+	return true
 
 func safe_step_out() -> Vector3:
 	var c=g.patrol_car
@@ -301,10 +400,11 @@ func apply_can() -> bool:
 	var id:=key()
 	var reserve:=float(cans.get(id,0.0))
 	if reserve<=0.0 or not empty(): return false
+	var old:=snapshot()
 	set_level(reserve,id)
 	cans.erase(id)
+	if not checkout(old): return false
 	g.notice="Залито %.1f л. Теперь можно доехать до АЗС."%reserve
-	save_and_refresh()
 	return true
 
 func reenter() -> bool:
@@ -313,7 +413,11 @@ func reenter() -> bool:
 		g.notice="Подойдите к оставленной машине."
 		g.update_hud()
 		return true
+	var had_can:=empty() and float(cans.get(key(),0.0))>0.0
 	var fuel_added:=apply_can()
+	if had_can and not fuel_added:
+		g.update_hud()
+		return true
 	foot_recovery=false
 	stranded_key=""
 	g.clear_touches()
@@ -331,18 +435,21 @@ func reenter() -> bool:
 	return true
 
 func action() -> void:
-	if g.indoors or g.tablet_open or g.history_open or g.profession_select.visible or g.radio_panel.visible: return
+	if modal_blocked(): return
 	if g.driving:
 		var at:=pump_for_car()
 		if at>=0 and (not empty() or absf(g.patrol_car.speed)>0.42 or int(bill(at).fee)>0):
 			purchase(at)
-		elif not apply_can():
+		elif empty() and float(cans.get(key(),0.0))>0.0:
+			apply_can()
+		else:
 			if empty(): leave()
 			else: g.notice="Заправка только у обозначенной колонки. Ближайшая: "+nearest_description(g.patrol_car.position)
 	elif foot_recovery:
 		var index:=pump_for_walker()
 		var id:=key()
 		if index>=0 and empty() and float(cans.get(id,0.0))<=0.0:
+			var old:=snapshot()
 			var fee:=ceili(CAN_LITRES*float(SITES[index].price))
 			if g.career.spend(fee,"Канистра · АЗС "+String(SITES[index].name)):
 				cans[id]=CAN_LITRES
@@ -352,7 +459,7 @@ func action() -> void:
 				# collected remotely, while mobile, twice, or sold for money.
 				cans[id]=EMERGENCY_LITRES
 				g.notice="Получены %.0f л аварийного резерва. Вернитесь к машине."%EMERGENCY_LITRES
-			save_and_refresh()
+			checkout(old)
 		elif g.officer.position.distance_squared_to(g.patrol_car.position)<5.1*5.1:
 			reenter()
 			return

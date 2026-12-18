@@ -64,6 +64,9 @@ var employment:=CityEmployment.new()
 var workplace_button: Button
 var shop_button: Button
 var shift_board_button: Button
+var end_shift_button: Button
+var handback_button: Button
+var service_release_pending:=false
 var profession:="police"
 const ProfileStore = preload("res://scripts/profile_store.gd")
 var profile_load_state:="new"
@@ -1812,8 +1815,7 @@ func _physics_process(dt: float) -> void:
 		if clock_acc>=0.15:
 			clock_acc=0.0
 			update_hud()
-			if profession!="police": refresh_radio_panel()
-			else: radio_service_info.text=service_radio.summary()
+			refresh_radio_panel(false)
 		return
 	if tablet_open or history_open:
 		advance_traffic(dt)
@@ -1869,6 +1871,13 @@ func enter_exit_vehicle() -> void:
 	if employment.personal_driving:
 		employment.park_personal(self)
 		return
+	if profession in ["medical","fire"] and taxi.vehicle_checked_out:
+		if use_duty_vehicle() and service_release_pending and not driving:
+			service_release_pending=false
+			taxi.detach(self,false)
+			notice="Смена уже завершена. Служебная машина освобождена."
+			update_hud()
+		return
 	if taxi.active():
 		taxi.request_home(self)
 		return
@@ -1882,47 +1891,61 @@ func enter_exit_vehicle() -> void:
 		finish_traffic_control(false)
 	if indoors:
 		return
-	if not driving and custody.active() and custody.stage()!="onboard":
-		notice="Сначала посадите задержанного в служебный автомобиль."
-		update_hud()
-		return
+	use_duty_vehicle()
+
+func safe_duty_exit() -> Vector3:
+	for side in [-1.0,1.0]:
+		for fore in [0.0,0.7,-0.7]:
+			var point:=patrol_car.to_global(Vector3(side*1.87,0.0,fore))
+			point.y=0.16
+			var sill:=patrol_car.to_global(Vector3(side*1.48,0.0,fore))
+			sill.y=0.16
+			if walkable(point) and city_space.foot_step(sill,point) and foot_body_clear(point,point):
+				return point
+	return Vector3.INF
+
+func use_duty_vehicle() -> bool:
+	if indoors: return false
 	if driving:
 		if absf(patrol_car.speed)>0.45:
-			notice="Сначала остановите машину."
-			return
-		var exit_pos:=patrol_car.position+Vector3(-1.85,0.08,0.0).rotated(Vector3.UP,patrol_car.rotation.y)
-		if not walkable(exit_pos):
-			exit_pos=patrol_car.position+Vector3(1.85,0.08,0.0).rotated(Vector3.UP,patrol_car.rotation.y)
-		if not walkable(exit_pos):
-			notice="Нет места для выхода. Припаркуйтесь."
-			return
+			notice="Сначала полностью остановите машину, затем выйдите."
+			update_hud()
+			return false
+		var point:=safe_duty_exit()
+		if not point.is_finite():
+			notice="У дверей нет безопасного места. Освободите одну сторону."
+			update_hud()
+			return false
 		cancel_navigation(true)
-		patrol_car.doors.play(0 if patrol_car.to_local(exit_pos).x<0.0 else 1)
+		clear_touches()
+		patrol_car.doors.play(0 if patrol_car.to_local(point).x<0.0 else 1)
 		driving=false
 		patrol_car.speed=0.0
 		patrol_car.set_siren(false)
 		patrol_car.set_inside(false)
-		officer.position=Vector3(exit_pos.x,0.16,exit_pos.z)
+		officer.position=point
 		officer.rotation.y=patrol_car.rotation.y
 		yaw=officer.rotation.y
 		camera_distance=6.5
-		notice="Пеший патруль. Выберите автомобиль."
+		notice="Вы вышли из служебной машины. Текущее задание сохранено."
 	else:
 		if not nearby_patrol_car():
 			notice="Подойдите ближе к служебной машине."
-			return
+			update_hud()
+			return false
 		patrol_car.doors.play(0 if patrol_car.to_local(officer.position).x<0.0 else 1)
 		driving=true
 		patrol_car.speed=0.0
 		officer.position=patrol_car.position
 		yaw=patrol_car.rotation.y
 		camera_distance=8.0
-		notice="Слева переключайте управление. Справа газ и тормоз. Для выхода остановитесь."
+		notice="Вы в служебной машине."
 	first_person=false
 	pitch=0.33
 	layout_hud()
 	update_camera(1.0)
 	update_hud()
+	return true
 
 func can_use_siren() -> bool:
 	if not driving or indoors or employment.personal_driving: return false
@@ -2331,13 +2354,18 @@ func try_replace_impounded(c: Dictionary) -> void:
 				break
 		if not safe or not pose_clear(c,float(c["s"])):
 			continue
-		var generation:=int(c.get("generation",0))+1
-		while custody.unavailable(int(c["id"])+generation*10000,career.shift_number):
-			generation+=1
-		c.merge(PoliceRecords.profile(int(c["id"]),generation),true)
-		c.merge(Rulebook.profile(int(c["id"])+generation*29),true)
-		c["license"]=true
-		c["insurance"]=true
+		if c.get("return_unresolved",false):
+			c.erase("return_unresolved")
+			c["fleeing"]=false
+			c["refusal"]=false
+		else:
+			var generation:=int(c.get("generation",0))+1
+			while custody.unavailable(int(c["id"])+generation*10000,career.shift_number):
+				generation+=1
+			c.merge(PoliceRecords.profile(int(c["id"]),generation),true)
+			c.merge(Rulebook.profile(int(c["id"])+generation*29),true)
+			c["license"]=true
+			c["insurance"]=true
 		c["peak"]=0.0
 		c["red_light"]=false
 		c["red_junction"]=-1
@@ -2829,7 +2857,9 @@ func build_hud() -> void:
 	workplace_button=button_at("Устроиться на работу",Rect2(0,0,231,48),employment_action)
 	shop_button=button_at("Потратить деньги",Rect2(0,0,231,48),open_city_shop)
 	shift_board_button=button_at("Начать смену",Rect2(0,0,231,48),shift_at_workplace)
-	for b in [workplace_button,shop_button,shift_board_button]: hud_button_style(b,"access")
+	end_shift_button=button_at("Завершить смену",Rect2(0,0,231,48),end_service_shift)
+	handback_button=button_at("Сдать машину",Rect2(0,0,231,48),service_handback)
+	for b in [workplace_button,shop_button,shift_board_button,end_shift_button,handback_button]: hud_button_style(b,"access")
 	profession_select.setup(self)
 
 func place_control(c: Control, r: Rect2) -> void:
@@ -2881,6 +2911,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(workplace_button,Rect2(242,397,231,48))
 	place_control(shop_button,Rect2(242,451,231,48))
 	place_control(shift_board_button,Rect2(242,343,231,48))
+	place_control(end_shift_button,Rect2(242,505,231,48))
+	place_control(handback_button,Rect2(242,451,231,48))
 	profession_select.layout(size)
 	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(station_button,Rect2(16,266,184,48))
@@ -2992,7 +3024,21 @@ func employment_action() -> void:
 		notice="Сначала увольтесь у стойки своей базы: "+CityEmployment.PLACES[profession]+"."
 	else:
 		var why:=employment.reason(self)
-		if not why.is_empty():
+		if profession!="taxi":
+			if employment.blocked_cases(self):
+				notice="Сначала завершите смену, чтобы закрыть открытое дело."
+				update_hud()
+				return
+			if duty_shift_active() or service_release_pending:
+				notice="Сначала завершите смену и безопасно выйдите из машины."
+				update_hud()
+				return
+			if clock>employment.confirm_until:
+				employment.confirm_until=clock+6.0
+				notice="Нажмите «Подтвердить увольнение». Прогресс и деньги сохранятся."
+				update_hud()
+				return
+		elif not why.is_empty():
 			notice=why
 			update_hud()
 			return
@@ -3009,24 +3055,129 @@ func return_patrol_to_base_if_clear() -> void:
 		patrol_car.position=spot
 		patrol_car.rotation.y=parking.yaw("police")
 
+func duty_shift_active() -> bool:
+	if profession=="police": return career.active and career.player_on_duty
+	return profession in ["medical","fire"] and taxi.active() and not service_release_pending
+
 func shift_at_workplace() -> void:
-	if not employment.visible_controls(self) or profession!="police" or not employment.at(self,"police"): return
-	if employment.blocked_cases(self) or not employment.vehicle_returned(self):
-		notice="Закройте дело и припаркуйте патрульную машину целиком в синем месте ДПС."
-	elif not career.active:
+	if employment.visible_controls(self) and profession=="police" and employment.at(self,"police") and not career.active:
+		return_patrol_to_base_if_clear()
 		start_career_shift()
+
+func service_handback() -> void:
+	if not duty_shift_active(): return
+	if profession=="police":
+		if driving and parking.parked("police",patrol_car) and use_duty_vehicle():
+			notice="Патрульная машина сдана. Смена продолжается."
+			update_hud()
 		return
-	elif career.due():
-		settle_career_if_ready()
-	elif clock>employment.confirm_until:
-		employment.confirm_until=clock+5.0
-		notice="Повторите нажатие, чтобы закрыть смену досрочно без оклада и премий. Опыт сохраняется."
+	if profession not in ["medical","fire"]: return
+	if taxi.phase=="home":
+		if driving: taxi.finish(self)
+		else:
+			notice="Сядьте в машину и подтвердите сдачу в размеченном месте."
+			update_hud()
+	else: taxi.request_home(self)
+
+func end_service_shift() -> void:
+	if not duty_shift_active() or employment.personal_driving: return
+	var was_moving:=absf(patrol_car.speed)>0.45
+	close_radio_for_action()
+	cancel_navigation(true)
+	clear_touches()
+	patrol_car.set_siren(false)
+	service_radio.cancel_shift()
+	if profession=="police":
+		clear_duty_cases()
+		var row:=career.settle(true,not career.due())
+		notice="Смена завершена. За завершённую работу начислено %d AZN."%int(row.get("total",0))
 	else:
-		career.end_early()
-		employment.confirm_until=-99.0
-		notice="Смена завершена досрочно. Оклад и премии не начислены."
-		save_profile()
+		fuel_stops.foot_recovery=false
+		fuel_stops.stranded_key=""
+		if taxi.vehicle_checked_out:
+			patrol_car.speed=0.0
+			if driving and not was_moving: use_duty_vehicle()
+			if driving:
+				service_release_pending=true
+				taxi.phase="off"
+				taxi.sync_target(self)
+			else: taxi.detach(self,false)
+		else:
+			taxi.phase="off"
+			taxi.sync_target(self)
+		notice="Смена завершена. Выполненные выезды оплачены; незавершённый снят."
+		if service_release_pending: notice+=" Выйдите, когда место у двери освободится."
+	save_profile()
 	update_hud()
+
+func clear_duty_cases() -> void:
+	if dispatch.active():
+		for id in [dispatch.target,incident_secondary]:
+			if id>=0: cars[id].state="drive"; cars[id].speed=0.0
+		zone_events.finish_crash(dispatch.serial)
+		dispatch.reset()
+		incident_secondary=-1
+		incident_secondary_marker.hide()
+		incident_scene.hide()
+	if pursuit.active():
+		cars[pursuit.target].fleeing=false
+		pursuit.reset()
+	if stopped_car>=0:
+		cars[stopped_car].state="drive"
+		stopped_car=-1
+	examined=false
+	selected=-1
+	checked_groups.clear()
+	charges.clear()
+	if not social_dispatch.call.is_empty(): social_dispatch.clear_call("",false)
+	if not social_dispatch.reaction.is_empty(): social_dispatch.finish_reaction(true)
+	close_tablet()
+	if roads.manual_node>=0: finish_traffic_control(false)
+	if escort_unit_id>=0: end_escort_duty(false)
+	for id in crew_radio_jobs.keys():
+		var job: Dictionary=crew_radio_jobs[id]
+		var target:=int(job.get("target",-1))
+		if target>=0 and cars[target].state=="incident": cars[target].state="drive"; cars[target].speed=0.0
+		restore_radio_unit(int(id),job)
+	crew_radio_jobs.clear()
+	radio_pending.clear()
+	if is_instance_valid(response_alarm): response_alarm.stop()
+	remove_response()
+	abandon_duty_custody()
+
+func abandon_duty_custody() -> void:
+	var loose: Array[Dictionary]=[]
+	if custody.active(): loose.append(custody.pending.duplicate())
+	custody.pending={}
+	custody.remaining=0.0
+	custody_actor.hide()
+	custody_label.hide()
+	for row in transfers.waiting: loose.append(row)
+	for id in transfers.jobs.keys():
+		var job: Dictionary=transfers.jobs[id]
+		loose.append(job.row)
+		for key in ["passenger","deputy","label"]:
+			if is_instance_valid(job.get(key)): job[key].queue_free()
+		if cars[id].state=="parked": cars[id].state="drive"
+		if not cars[id].turning: cars[id].next_edge=-1
+	transfers.waiting.clear()
+	transfers.jobs.clear()
+	for row in loose:
+		if row.has("transfer"): row.transfer="abandoned"
+		var key:=int(row.get("key",-1))
+		custody.completed_keys.erase(key)
+		for entry in population.people:
+			if int(entry.citizen_id)==key:
+				entry.body.show()
+		var guest: Dictionary=social.by_key(key)
+		if not guest.is_empty():
+			guest.away_until=0.0
+			guest.node.show()
+		for item in cars:
+			if not item.has("service_role") and item.state=="impounded" and driver_key(item)==key:
+				item["return_unresolved"]=true
+				item.impound_until=clock
+				break
 
 func refresh_work_controls() -> void:
 	var enabled:=employment.visible_controls(self)
@@ -3035,10 +3186,15 @@ func refresh_work_controls() -> void:
 	workplace_button.visible=not desk.is_empty()
 	shop_button.visible=enabled and ((profession=="police" and garage_access()) or employment.at(self,"shop") or (profession in ["taxi","medical","fire"] and employment.at(self,profession)))
 	shop_button.disabled=not employment.can_shop(self)
-	shift_board_button.visible=desk=="police" and profession=="police"
-	shift_board_button.text="Начать смену" if not career.active else ("Подтвердить без выплаты" if clock<=employment.confirm_until else "Закрыть смену")
+	shift_board_button.visible=desk=="police" and profession=="police" and not career.active
+	var free_ui:=not tablet_open and not history_open and not radio_panel.visible and not profession_select.visible and not dash.settings
+	end_shift_button.visible=free_ui and not employment.personal_driving and duty_shift_active()
+	var police_return:=profession=="police" and duty_shift_active() and driving and not employment.personal_driving and parking.parked("police",patrol_car)
+	handback_button.visible=free_ui and (police_return or (profession in ["medical","fire"] and taxi.vehicle_checked_out and not service_release_pending))
+	handback_button.text="Сдать машину" if police_return or taxi.phase=="home" else "В парк"
+	if handback_button.visible: shop_button.visible=false
 	if not desk.is_empty():
-		workplace_button.text="Устроиться на работу" if profession=="none" else ("Уволиться" if profession==desk else "Уже трудоустроены")
+		workplace_button.text="Устроиться на работу" if profession=="none" else (("Подтвердить увольнение" if profession!="taxi" and clock<=employment.confirm_until else "Уволиться") if profession==desk else "Уже трудоустроены")
 
 func taxi_action() -> void:
 	if profession in ["none","police"] or profession_select.visible: return
@@ -3087,6 +3243,11 @@ func refresh_taxi_hud() -> void:
 		evidence.text="Устройся на работу: участок, таксопарк «Янтарь»,\nбольница или депо № 2. Мастерская «Маяк» открыта."
 		overlay.target_visible=false
 		return
+	if service_release_pending:
+		enter_button.visible=driving
+		enter_button.disabled=false
+		enter_button.text="Выйти"
+		return
 	if not taxi.allowed(self):
 		enter_button.visible=has_personal
 		enter_button.text="Личная машина"
@@ -3104,6 +3265,10 @@ func refresh_taxi_hud() -> void:
 		else:
 			evidence.text+="\nВернитесь к своей базе, чтобы взять машину."
 		return
+	if profession in ["medical","fire"]:
+		enter_button.visible=driving or nearby_patrol_car()
+		enter_button.disabled=false
+		enter_button.text="Выйти" if driving else "Сесть"
 	dispatch_request_button.visible=service_radio.enabled()
 	dispatch_request_button.text="Рация"
 	siren_button.visible=can_use_siren()
@@ -3179,7 +3344,7 @@ func update_hud() -> void:
 	history_button.visible=not driving
 	enter_button.visible=driving or nearby_patrol_car()
 	enter_button.text="Выйти" if driving else "Сесть"
-	enter_button.disabled=driving and absf(patrol_car.speed)>0.45
+	enter_button.disabled=profession=="taxi" and driving and absf(patrol_car.speed)>0.45
 	gas_button.visible=driving
 	brake_button.visible=driving
 	reverse_button.visible=driving
@@ -5619,6 +5784,10 @@ func build_radio_panel() -> void:
 		var info: Dictionary=service_radio.COMMANDS[command]
 		var key:=service_button(stack,String(info.label),func(): service_radio.choice(command); refresh_radio_panel())
 		service_command_buttons[command]=key
+		if command=="handoff_police":
+			stack.move_child(key,radio_menu_actions[0].get_index()+1)
+		elif command.begins_with("handoff_"):
+			stack.move_child(key,service_radio_controls[0].get_index()+1)
 	radio_close_float=Button.new()
 	radio_close_float.text="✕ Закрыть рацию"
 	hud_button_style(radio_close_float,"alert")
@@ -5655,7 +5824,10 @@ func toggle_radio_panel() -> void:
 	if radio_panel.visible:
 		close_radio_for_action()
 		return
-	if not service_radio.enabled(): return
+	if not service_radio.enabled():
+		notice=service_radio.disabled_reason()
+		update_hud()
+		return
 	if tablet_open or history_open:
 		notice="Закройте планшет или журнал перед включением рации."
 		update_hud()
@@ -5677,7 +5849,7 @@ func toggle_autonomous_patrol() -> void:
 	notice="Самостоятельное патрулирование: включено." if autonomous_patrol_enabled else "Самостоятельное патрулирование: новые задания отключены."
 	refresh_radio_panel()
 
-func refresh_radio_panel() -> void:
+func refresh_radio_panel(refresh_roster:=true) -> void:
 	var police:=profession=="police"
 	radio_units.visible=police
 	radio_service_info.visible=police
@@ -5688,38 +5860,53 @@ func refresh_radio_panel() -> void:
 	specialty_radio_button.text="Профиль: "+String(CareerState.SPECIALTY_WORK[career.shift_specialty])
 	for i in range(service_radio_controls.size()):
 		service_radio_controls[i].visible=not police or i in [1,2]
-	service_radio_controls[0].disabled=not service_radio.enabled() or taxi.phase!="awaiting"
-	service_radio_controls[1].disabled=not service_radio.can_request()
+	var unavailable:=service_radio.dispatch_reason()
+	var no_crew:=service_radio.request_reason()
+	service_radio_controls[0].disabled=not unavailable.is_empty()
+	service_radio_controls[0].text="Принять вызов" if unavailable.is_empty() else "Новый вызов недоступен"
+	service_radio_controls[1].disabled=not no_crew.is_empty()
+	service_radio_controls[1].tooltip_text=no_crew
 	service_radio_controls[1].text={"police":"Помощь к задержанному","medical":"Вторая медицинская бригада","fire":"Второе пожарное отделение"}.get(profession,"Подкрепление")
 	service_radio_controls[2].text="Назад к диспетчеру" if service_radio.history_mode else "Журнал и статусы"
 	for command in service_command_buttons:
 		var option: Button=service_command_buttons[command]
 		option.visible=String(service_radio.COMMANDS[command].role)==profession
-		option.disabled=not service_radio.can_request(command)
+		var why:=service_radio.request_reason(command) if option.visible else ""
+		option.disabled=not why.is_empty()
+		option.tooltip_text=why
+	var handoff_button:=service_command_buttons.get("handoff_"+profession) as Button
+	var why_handoff: String=handoff_button.tooltip_text if is_instance_valid(handoff_button) else ""
+	var details:=service_radio.summary()
+	if not unavailable.is_empty(): details+="\nВызов: "+unavailable
+	if not why_handoff.is_empty() and why_handoff!=unavailable: details+="\nПередача: "+why_handoff
+	if not no_crew.is_empty() and no_crew not in [unavailable,why_handoff]: details+="\nПомощь: "+no_crew
 	if not police:
-		radio_info.text=service_radio.summary()
+		radio_info.text=details
 		radio_panel.size=Vector2(minf(446.0,overlay.size.x-150.0),minf(326.0,overlay.size.y-181.0))
 		radio_panel.position=Vector2((overlay.size.x-radio_panel.size.x)*0.5,145)
 		radio_close_float.position=radio_panel.position+Vector2(radio_panel.size.x-180.0,-48)
 		radio_close_float.size=Vector2(180,44)
 		return
-	radio_info.text="РАЦИЯ | Вызовы: %d | Назначены: %d\n%s"%[radio_pending.size(),crew_radio_jobs.size(),notice]
-	radio_units.clear()
-	for id in ambient_patrol_ids:
-		var state: String=("Самостоятельная проверка" if bool((crew_radio_jobs[id] as Dictionary).get("autonomous",false)) else "На вызове") if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
-		var distance: float=officer.position.distance_to((cars[id]["node"] as Node3D).position)
-		radio_units.add_item("ДПС-%02d · %s · %.0f м"%[radio_units.item_count+1,state,distance],id)
-		if id==radio_selected_unit:
-			radio_units.select(radio_units.item_count-1)
-	if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
-		radio_units.select(0)
-		radio_selected_unit=radio_units.get_item_id(0)
-	if radio_units.item_count==0:
-		radio_selected_unit=-1
+	radio_service_info.text=details
+	if refresh_roster:
+		radio_units.clear()
+		for id in ambient_patrol_ids:
+			var state: String=("Самостоятельная проверка" if bool((crew_radio_jobs[id] as Dictionary).get("autonomous",false)) else "На вызове") if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
+			var distance: float=officer.position.distance_to((cars[id]["node"] as Node3D).position)
+			radio_units.add_item("ДПС-%02d · %s · %.0f м"%[radio_units.item_count+1,state,distance],id)
+			if id==radio_selected_unit:
+				radio_units.select(radio_units.item_count-1)
+		if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
+			radio_units.select(0)
+			radio_selected_unit=radio_units.get_item_id(0)
+		if radio_units.item_count==0:
+			radio_selected_unit=-1
 	var controls_available:=career.can_accept() and not indoors
 	for b in radio_menu_actions:
 		b.disabled=false
 	# Permissions are explained here, not by unresponsive-looking buttons.
+	radio_menu_actions[0].disabled=not unavailable.is_empty()
+	radio_menu_actions[0].tooltip_text=unavailable
 	radio_menu_actions[1].disabled=not controls_available or career.rank_index<7 or radio_pending.is_empty()
 	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
 	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
@@ -5727,6 +5914,8 @@ func refresh_radio_panel() -> void:
 	radio_menu_actions[7].disabled=not controls_available or career.rank_index<7
 	radio_menu_actions[7].text="Автопатруль: выключить" if autonomous_patrol_enabled else "Автопатруль: включить"
 	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\nАвтопатруль: %s, проверок: %d / %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"ВКЛ" if autonomous_patrol_enabled else "ВЫКЛ",autonomous_patrol_completed,autonomous_patrol_cases,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
+	if not unavailable.is_empty():
+		radio_info.text+="\nДиспетчер: "+unavailable
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
@@ -6139,7 +6328,7 @@ func near_incident() -> bool:
 	return false
 
 func dispatch_action() -> void:
-	if profession!="police" or profession_select.visible: return
+	if profession!="police" or profession_select.visible or service_radio.handoff_live("police"): return
 	if not dispatch.active():
 		return
 	if dispatch.phase=="offered" and (stopped_car>=0 or citizen_target>=0 or pursuit.active() or custody.active() or roads.manual_node>=0):
@@ -6158,6 +6347,7 @@ func dispatch_action() -> void:
 	update_hud()
 
 func report_dispatch(choice: int) -> void:
+	if service_radio.handoff_live("police"): return
 	if dispatch.decide(choice,near_incident())!="accepted":
 		return
 	var role:=dispatch.service_role()
@@ -6172,14 +6362,16 @@ func report_dispatch(choice: int) -> void:
 	update_hud()
 
 func cancel_dispatch() -> void:
-	if not dispatch.active() or dispatch.phase=="service":
+	if not dispatch.active() or dispatch.phase=="service" or service_radio.handoff_live("police"):
 		return
 	finish_dispatch("declined" if dispatch.phase=="offered" else "cancelled")
 
 func finish_dispatch(outcome: String) -> void:
-	if service_radio!=null: service_radio.record("police","Завершён" if outcome not in ["failed","timeout"] else "Не выполнен",dispatch.instructions())
 	if not dispatch.active():
 		return
+	if service_radio!=null and outcome not in ["handed_off","shift_end"]:
+		var recorded: String={"complete":"Завершён","declined":"Отклонён","expired":"Предложение истекло"}.get(outcome,"Не выполнен")
+		service_radio.record("police",recorded,dispatch.instructions(),"road:"+str(dispatch.serial))
 	depart_response(dispatch.service_role())
 	cancel_navigation(true)
 	var c: Dictionary=cars[dispatch.target]
@@ -6213,6 +6405,12 @@ func finish_dispatch(outcome: String) -> void:
 			score-=5
 			result_name="Не выполнен"
 			notice="Вызов завершён без результата: -5."
+		elif outcome=="handed_off":
+			result_name="Передан экипажу"
+			notice="Подъехавший экипаж принял вызов. Без выплаты и штрафа игроку."
+		elif outcome=="shift_end":
+			result_name="Смена завершена"
+			notice="Незавершённый вызов снят без штрафа."
 		else:
 			result_name="Отклонён"
 			notice="Диспетчер: вызов передан другой смене."
@@ -6252,6 +6450,7 @@ func update_dispatch(dt: float) -> void:
 			radio_pending.append(2)
 	if dispatch.active():
 		incident_hazard.visible=fmod(clock,0.9)<0.45
+		if service_radio.handoff_live("police"): return
 		var role:=dispatch.service_role()
 		if dispatch.phase=="service" and not role.is_empty():
 			update_tow_service(dt)
@@ -6291,6 +6490,9 @@ func update_dispatch_hud() -> void:
 	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title() if dispatch.phase!="offered" else dispatch.priority_name(),dispatch.remaining]
 	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
 	evidence.text="До места %.0f м  |  %s%s\n%s"%[distance,c["plate"],participants,dispatch.instructions()]
+	if service_radio.handoff_live("police"):
+		evidence.text="Вызов передаётся экипажу. Статус на служебной рации."
+		return
 	dispatch_cancel_button.visible=dispatch.phase!="service"
 	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
 	dispatch_action_button.visible=dispatch.phase!="decision"
@@ -7614,8 +7816,9 @@ func update_custody(dt: float) -> void:
 		var goal:=officer.position+Vector3(1.4,0,0.8).rotated(Vector3.UP,officer.rotation.y)
 		if not walkable(goal) or not population.point_clear(goal,cars,patrol_car):
 			goal=officer.position
-		custody_actor.position=custody_actor.position.move_toward(goal,dt*9.0)
-		custody_actor.rotation.y=officer.rotation.y
+		if not driving:
+			custody_actor.position=custody_actor.position.move_toward(goal,dt*9.0)
+			custody_actor.rotation.y=officer.rotation.y
 		custody_label.text="В НАРУЧНИКАХ"
 	elif phase=="onboard":
 		custody_label.text="ЗАДЕРЖАННЫЙ В АВТО"
@@ -7677,7 +7880,7 @@ func refresh_custody_hud() -> void:
 		"intake":
 			custody_action_button.text="Оформление %d с"%ceili(custody.remaining)
 			evidence.text="Дежурная часть оформляет задержанного"
-	enter_button.visible=enter_button.visible and (driving or phase=="onboard")
+	enter_button.visible=enter_button.visible and (driving or phase=="onboard" or nearby_patrol_car())
 
 func show_custody_history() -> void:
 	people_history_view=false

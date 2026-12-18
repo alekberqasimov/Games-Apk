@@ -126,10 +126,8 @@ func run():
 		g.close_tablet()
 		tap(g.shift_board_button)
 		check(g.career.shift_salary==100 and g.career.shift_pay_rank==1,"new shift uses rank salary and bonus")
-		tap(g.shift_board_button)
-		check(g.career.active and g.notice.contains("без оклада"),"early closure explicitly confirms impact")
-		tap(g.shift_board_button)
-		check(not g.career.active and g.career.balance==settled-120,"early closing is not paid and preserves experience")
+		tap(g.end_shift_button)
+		check(not g.career.active and g.career.balance==settled-120,"unworked shift can close immediately without salary")
 	else:
 		buy(which,g.career.balance)
 		var cash: int=g.career.balance
@@ -153,7 +151,7 @@ func run():
 		g.update_hud()
 		tap(g.taxi_button)
 		check(g.career.balance>cash and g.career.wallet_history.back().kind==which,"completed work pay tracks only role")
-		tap(g.enter_button)
+		tap(g.enter_button if which=="taxi" else g.handback_button)
 		arrive()
 		tap(g.taxi_button)
 		check(not g.driving and not g.taxi.active() and g.employment.near(g)==which,"returns official vehicle at real base")
@@ -165,6 +163,9 @@ func run():
 	check(g.profession==which and g.notice.contains("Сначала увольтесь"),"second simultaneous job rejected")
 	walk(base(which))
 	tap(g.workplace_button)
+	if which!="taxi":
+		check(g.profession==which and g.workplace_button.text.contains("Подтвердить"),"resignation requires explicit confirmation")
+		tap(g.workplace_button)
 	check(g.profession=="none" and not g.career.player_on_duty and g.career.xp==prev_xp,"local resignation retains track and frees movement")
 	if which=="police":
 		walk(g.CityEmployment.SHOP)

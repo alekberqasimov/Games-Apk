@@ -1,3 +1,12 @@
+## 1.6.0-rc.7 (Android Test, code 65) · Duty and recovery
+
+- Separate a stopped quick exit from formal garage handback. Police, EMS and fire can step out immediately and resume the same checked-out car and job, without requiring a parking bay.
+- End duty on the spot without waiting for reserve crews or a garage route. Keep already earned work exactly once; unfinished jobs end quietly, without an invented completion or penalty. Resignation is a distinct confirmed action.
+- Real radio reasons for ineligible actions; acceptance, assistance and own-case handoff separated. Dispatch a physical crew to the accepted case; police logs it neutrally, EMS takes the same patient to reception, fire completes the primary smoke source. A failed/restarted crew does not fake a successful handoff, grant a double payment, or keep the player's task locked.
+- Literal zero-fuel cases support paid pumps at eligible marked positions and an explicit 2 L in-seat reserve from driving settings. Bounded/paid and persistent anti-abuse with one cashless fallback, preserves independent private tanks/parts and ongoing jobs.
+- Five existing park/market/stop/alley/courtyard venues now have visually distinct local group routines on the same 30 social actors, with no new traffic or automated guilt.
+- Retain garage, police specialization, manual graphics, performance parity, measured siren audio/roof flash, save and exact same-key Android static gates. Physical Android remains pending.
+
 ## 1.6.0-rc.6 (Android Test, code 64) · Choice stays with the player
 
 - Fixed the Android startup/resume policy that forced a low session limit and collapsed normal Low into Ultra Low. Manual default is honored and persisted. Adaptive is a separate opt-in with explicit Low or Medium floor; it never selects Ultra Low.

@@ -21,7 +21,7 @@ func already_completed(key: int,shift: int) -> bool:
 	if shift==completed_shift:
 		return completed_keys.has(key)
 	for row in history:
-		if int(row["key"])==key and int(row["shift"])==shift:
+		if int(row["key"])==key and int(row["shift"])==shift and row.get("transfer","")!="abandoned":
 			return true
 	return false
 

@@ -8,6 +8,7 @@ const LOG_STAGES := ["Подобран резервом","Погружен в р
 var g
 var owner
 var incident:=""
+var incident_track:=""
 var consumed: Dictionary={}
 var loaded:=false
 var finished:=false
@@ -42,8 +43,8 @@ func setup(game,radio) -> void:
 	tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	marker.hide()
 
-func token(role: String,kind: String) -> String:
-	return kind+":"+str(g.taxi.medical_jobs if role=="medical" else g.taxi.fire_jobs)
+func token(role: String,kind: String,transfer:=false) -> String:
+	return ("primary_"+kind if transfer else kind)+":"+str(g.taxi.emergency_serial(role))
 
 func can_take(role: String,kind: String) -> bool:
 	if not kind in EMERGENCY: return true
@@ -61,23 +62,30 @@ func primary_visual_factor() -> float:
 func store(cfg: ConfigFile) -> void:
 	cfg.set_value("service_radio","completed_reserve",consumed.duplicate())
 	if loaded: cfg.set_value("service_radio","pending_second_patient",incident)
+	if owner.handoff_live():
+		cfg.set_value("service_radio","pending_primary_handoff",owner.handoff_role+":"+str(owner.handoff_serial))
 
 func restore(cfg: ConfigFile) -> void:
 	var rows: Variant=cfg.get_value("service_radio","completed_reserve",{})
 	consumed.clear()
 	if rows is Dictionary:
-		for kind in EMERGENCY:
+		for kind in EMERGENCY+["primary_medical","primary_fire_help"]:
 			if rows.get(kind) is int and int(rows[kind])>=0:
 				consumed[kind]=clampi(int(rows[kind]),0,1000000000000)
+	var handoff: Variant=cfg.get_value("service_radio","pending_primary_handoff","")
+	if handoff is String and handoff.get_slice_count(":")==2 and handoff.get_slice(":",0) in ["police","medical","fire"] and handoff.get_slice(":",1).is_valid_int():
+		if not owner.history.any(func(row): return row.get("incident","")==("primary_"+handoff) and row.status in ["Передан экипажу","Передача прервана"]):
+			owner.record(handoff.get_slice(":",0),"Передача прервана","Приложение перезапущено до подтверждения; начислений нет","primary_"+handoff)
 	var pending: Variant=cfg.get_value("service_radio","pending_second_patient","")
-	if loaded or pending is not String or not pending.begins_with("medical:") or not pending.get_slice(":",1).is_valid_int(): return
+	if loaded or pending is not String or not (pending.begins_with("medical:") or pending.begins_with("primary_medical:")) or not pending.get_slice(":",1).is_valid_int(): return
 	var number:=int(pending.get_slice(":",1))
-	if number<0 or number>1000000000000 or int(consumed.get("medical",-1))>=number: return
+	if number<0 or number>1000000000000 or int(consumed.get(pending.get_slice(":",0),-1))>=number: return
 	if not owner.history.any(func(row): return row.get("incident","")==pending and row.status=="Перевозка прервана"):
 		owner.record("medical","Перевозка прервана","Сессия закрылась в пути; резерв можно вызвать снова",pending)
 
 func begin(role: String,kind: String) -> void:
-	incident=token(role,kind) if kind in EMERGENCY else ""
+	incident=token(role,kind,owner.handoff_role==role) if kind in EMERGENCY else ""
+	incident_track=incident.get_slice(":",0)
 	loaded=false
 	finished=false
 	transport_until=0.0
@@ -89,7 +97,7 @@ func fire_target() -> Vector3:
 
 func request_live() -> bool:
 	if incident.is_empty() or owner.aid_role!=g.profession or not g.taxi.allowed(g): return false
-	if incident!=token(owner.aid_role,owner.aid_kind): return false
+	if incident!=token(owner.aid_role,owner.aid_kind,owner.handoff_role==owner.aid_role): return false
 	if owner.aid_kind=="medical": return g.taxi.phase in ["pickup","onboard"]
 	return g.taxi.phase in ["pickup","working"]
 
@@ -219,7 +227,7 @@ func carry() -> void:
 func complete() -> bool:
 	if finished or incident.is_empty(): return false
 	finished=true
-	consumed[owner.aid_kind]=int(incident.get_slice(":",1))
+	consumed[incident_track]=int(incident.get_slice(":",1))
 	owner.assistance_count+=1
 	owner.patient_transferred=true
 	return true

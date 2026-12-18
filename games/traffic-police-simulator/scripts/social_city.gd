@@ -1,6 +1,7 @@
 extends RefCounted
 # Ambient plaza guests are separate from the original 70 crossing walkers.
 # No plazas intersect the driveable envelope or alter the traffic/crossing index.
+const Hangouts = preload("res://scripts/social_hangouts.gd")
 const ZONES := [
 	{"id":"park","name":"Западный парк","center":Vector3(-126,0.16,63),"inside":Rect2(-146,54,40,20)},
 	{"id":"stop","name":"Остановка «Причал»","center":Vector3(10.8,0.16,39),"inside":Rect2(9.55,34,3.0,11)},
@@ -71,6 +72,8 @@ func build_geometry(g) -> void:
 	for j in range(3):
 		art.cube(g,Vector3(-12.45,0.31,-69.8+j*0.30),Vector3(0.30,0.34,0.26),timber)
 		art.oval(g,Vector3(-12.49,0.50,-69.8+j*0.30),Vector3(0.20,0.14,0.17),amber)
+
+	Hangouts.accents(g)
 
 func public_walkable(p: Vector3) -> bool:
 	var plane:=Vector2(p.x,p.z)
@@ -150,6 +153,8 @@ func build(g) -> void:
 			p.merge({"id":i,"key":210000+i,"zone":z,"slot":j,"role":definition[0],"home":definition[1],"homeless":shelter,
 				"state":"", "hidden":"clean","until":0.0,"cycle":0,"checked":-1,"away_until":0.0,"motion":0.0,"viewing":false})
 			people.append(p)
+			p["activity"]=Hangouts.activity(p,false)
+			(p.node as Node3D).position=p.home
 			set_pose(p,role_state(p,false))
 			(p.node as Node3D).visible=false
 	sync_shift(1)
@@ -171,7 +176,7 @@ func role_state(p: Dictionary,night: bool) -> String:
 	var role: String=p.role
 	var phase:=posmod(int(p.cycle),4)
 	match role:
-		"bench": return "walking" if not night and phase==3 else "sitting"
+		"bench": return "sitting"
 		"path": return "standing" if not night and phase==3 else "walking"
 		"talk": return "talking" if not night or phase<2 else "standing"
 		"platform": return "standing" if phase==3 else "waiting"
@@ -185,7 +190,6 @@ func set_pose(p: Dictionary,state: String) -> void:
 	var shape: Node3D=p.rig
 	var node: Node3D=p.node
 	var pos: Vector3=p.home
-	node.position=pos
 	node.rotation.y=PI*0.5 if pos.x>0.0 else -PI*0.5
 	shape.position=Vector3.ZERO
 	shape.rotation=Vector3.ZERO
@@ -196,16 +200,19 @@ func set_pose(p: Dictionary,state: String) -> void:
 		(p.knees[i] as Node3D).rotation=Vector3.ZERO
 	(p.eyes as Node3D).visible=state!="sleeping"
 	(p.closed as Node3D).visible=state=="sleeping"
-	(p.phone as Node3D).visible=state=="standing" and not p.homeless and p.id%3==0
-	if (p.phone as Node3D).visible: (p.arms[0] as Node3D).rotation.x=-0.91
+	var reader: bool=p.activity in ["quiet_read","route_check"] and state in ["standing","sitting","loitering","waiting"]
+	(p.phone as Node3D).visible=reader or (state=="standing" and not p.homeless and p.id%3==0)
+	(p.phone as Node3D).scale=Vector3(1.42,1.0,1.17) if reader else Vector3.ONE
+	if (p.phone as Node3D).visible: (p.arms[0] as Node3D).rotation.x=0.91
 	match state:
 		"sitting":
 			shape.position.y=-0.29 if p.role=="bench" else -0.41
+			shape.position.z=-0.14 if p.role=="bench" else 0.0
 			if p.zone==0 and p.role=="bench": node.rotation.y=0
 			for i in range(2):
-				(p.legs[i] as Node3D).rotation.x=-1.66
-				(p.knees[i] as Node3D).rotation.x=1.55
-				(p.arms[i] as Node3D).rotation.x=-0.52
+				(p.legs[i] as Node3D).rotation.x=1.58
+				(p.knees[i] as Node3D).rotation.x=-1.50
+				(p.arms[i] as Node3D).rotation.x=0.82 if i==0 and reader else 0.49
 		"sleeping":
 			shape.rotation=Vector3(0,0,PI*0.5)
 			shape.position=Vector3(0.75,0.23,0)
@@ -220,6 +227,9 @@ func set_pose(p: Dictionary,state: String) -> void:
 			(p.head as Node3D).rotation.y=0.42
 			(p.arms[0] as Node3D).rotation.x=-0.34
 
+	var face_point:=Hangouts.facing(p)
+	if face_point!=pos and state!="sleeping": face(node,face_point)
+
 func face(node: Node3D,point: Vector3) -> void:
 	var d:=point-node.position
 	if d.length_squared()>0.001: node.rotation.y=atan2(-d.x,-d.z)
@@ -229,8 +239,21 @@ func talk_partner(p: Dictionary) -> Dictionary:
 		if other.zone==p.zone and other.id!=p.id and other.role=="talk": return other
 	return {}
 
+func step_allowed(p: Dictionary,next: Vector3) -> bool:
+	if not (ZONES[int(p.zone)].inside as Rect2).grow(0.42).has_point(Vector2(next.x,next.z)): return false
+	if game.RoadNetwork.corridor(Vector2(next.x,next.z),-0.15): return false
+	var node: Node3D=p.node
+	# Use the six local contacts directly as well as the game's broad phase.
+	# This also catches a peer who became visible in the current social tick.
+	for id in range(int(p.zone)*6,int(p.zone)*6+6):
+		var other: Node3D=people[id].node
+		if other==node or not other.visible: continue
+		var depth:=other.position.distance_squared_to(next)
+		if depth<0.56*0.56 and depth<=other.position.distance_squared_to(node.position)+0.00001: return false
+	return game.guest_step(node,next)
+
 func begin_gathering(zone: int,kind: String) -> int:
-	if gatherings.has(zone): return 0
+	if zone<0 or zone>=ZONES.size() or gatherings.has(zone): return 0
 	var members: Dictionary={}
 	var focus: Vector3=ZONES[zone].center
 	var visitor_ids: Array=[2,3,5] if zone==1 else ([1,2,3,4] if zone==2 else [2,3,4])
@@ -238,10 +261,10 @@ func begin_gathering(zone: int,kind: String) -> int:
 		if int(p.zone)!=zone or not visitor_ids.has(int(p.slot)) or p.key==held_key or pins.has(p.key) or p.away_until>clock_acc: continue
 		for shift in [-1.45,-0.68,0.12,1.0,1.72,-2.13,2.42]:
 			var spot:=focus+Vector3(-0.25 if kind!="alley" else 0.05,0,shift)
-			if not game.walkable(spot) or members.values().any(func(q): return Vector3(q).distance_squared_to(spot)<0.65*0.65): continue
+			if game.RoadNetwork.corridor(Vector2(spot.x,spot.z),-0.15) or not game.walkable(spot) or members.values().any(func(q): return Vector3(q).distance_squared_to(spot)<0.65*0.65): continue
 			members[p.key]=spot
 			break
-	if members.size()>=2: gatherings[zone]={"targets":members,"disperse":false,"until":INF}
+	if members.size()>=2: gatherings[zone]={"targets":members,"disperse":false,"until":clock_acc+56.0}
 	return members.size()
 
 func end_gathering(zone: int) -> void:
@@ -264,7 +287,7 @@ func gathering_step(p: Dictionary,near: bool,step: float) -> bool:
 		node.position=original
 	if moving:
 		var proposal:=node.position.move_toward(spot,step*1.3)
-		if game.guest_step(node,proposal): node.position=proposal
+		if step_allowed(p,proposal): node.position=proposal
 		face(node,spot)
 		for i in range(2): (p.legs[i] as Node3D).rotation.x=0.46*sin(clock_acc*6.0+i*PI)
 	else:
@@ -295,7 +318,7 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 			if near:
 				var lane: Vector3=p.get("leave_direction",Vector3.BACK)
 				var step_target:=node.position+lane*(step*1.38)
-				if game.guest_step(node,step_target) and not game.RoadNetwork.corridor(Vector2(step_target.x,step_target.z),-0.15):
+				if step_allowed(p,step_target):
 					node.position=step_target
 					face(node,step_target+lane)
 				for i in range(2): (p.legs[i] as Node3D).rotation.x=0.48*sin(clock_acc*7.0)*(-1.0 if i==0 else 1.0)
@@ -310,34 +333,72 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 			continue
 		if police_approaching and p.homeless and p.state in ["sitting","loitering"] and p.key!=held_key and not pins.has(p.key) and posmod(int(p.id)+int(p.cycle),3)==0 and viewer.distance_squared_to(node.position)<20.0:
 			set_pose(p,"walking")
+			p["settle"]="walking"
 			p.until=clock_acc+13.0
-		if p.key!=held_key and not pins.has(p.key) and (p.until<=clock_acc or night!=last_night):
+		var mutable: bool=p.key!=held_key and not pins.has(p.key)
+		if mutable and (p.until<=clock_acc or night!=last_night):
 			if p.until<=clock_acc and p.until>0.1: p.cycle+=1
 			p.until=clock_acc+22.0+float(posmod(int(p.id)*9,23))
-			set_pose(p,role_state(p,night))
+			p.activity=Hangouts.activity(p,night)
+			p["settle"]=role_state(p,night)
+			if p.settle=="walking":
+				set_pose(p,"walking")
 		p["private_behavior"]="suspicious" if p.state=="loitering" and p.hidden!="clean" else ""
 		if not near: continue
 		active_count+=1
 		if int(p.key)==held_key or viewer.distance_squared_to(node.position)>ANIMATE_RANGE*ANIMATE_RANGE: continue
 		nearby_animators+=1
-		if p.state=="walking":
-			p.motion+=step*1.42
-			var home: Vector3=p.home
-			var direction:=Vector3(1,0,0) if p.zone==0 else Vector3(0,0,1)
-			var step_target:=home+direction*(sin(float(p.motion))*1.18)
-			if game.guest_step(node,step_target): node.position=step_target
-			face(node,node.position+direction*signf(cos(float(p.motion))))
-			for k in range(2):
-				var swing:=0.48*sin(clock_acc*6.0+float(p.id))*(-1.0 if k==0 else 1.0)
-				(p.legs[k] as Node3D).rotation.x=swing
-				(p.arms[k] as Node3D).rotation.x=-swing*0.54
-		elif p.state=="talking":
-			(p.arms[1] as Node3D).rotation.x=-0.40+0.25*sin(clock_acc*3.4+float(p.id))
-		if p.hidden=="drunk" and p.state in ["walking","standing","loitering"]:
-			(p.rig as Node3D).rotation.z=0.115*sin(clock_acc*3.25+float(p.id))
-		elif p.state=="waiting" or p.state=="standing":
-			(p.head as Node3D).rotation.y=0.28*sin(clock_acc*1.4+float(p.id))
+		var home: Vector3=p.home
+		var desired: String=p.get("settle",p.state)
+		if mutable and desired!="walking" and node.position.distance_squared_to(home)>0.16:
+			if p.state!="walking": set_pose(p,"walking")
+			move_activity(p,home,step,1.28)
+			continue
+		if mutable and desired!=p.state: set_pose(p,desired)
+		animate_activity(p,step)
 	last_night=night
+
+func move_activity(p: Dictionary,target: Vector3,step: float,speed: float) -> void:
+	var node: Node3D=p.node
+	var next:=node.position.move_toward(target,step*speed)
+	if step_allowed(p,next): node.position=next
+	face(node,target)
+	var phase:=clock_acc*(8.5 if p.activity=="jog" else 6.0)+float(p.id)
+	for k in range(2):
+		var swing: float=(0.66 if p.activity=="jog" else 0.43)*sin(phase)*(-1.0 if k==0 else 1.0)
+		(p.legs[k] as Node3D).rotation.x=swing
+		(p.arms[k] as Node3D).rotation.x=-swing*0.70
+
+func animate_activity(p: Dictionary,step: float) -> void:
+	var node: Node3D=p.node
+	var phase:=clock_acc+float(p.id)*0.42
+	var arm: Node3D=p.arms[1]
+	var head: Node3D=p.head
+	if p.state=="walking":
+		p.motion+=step*(0.72 if p.activity=="jog" else 1.42)
+		move_activity(p,Hangouts.movable(p,float(p.motion)),step,Hangouts.pace(p))
+	elif p.state not in ["sleeping","sitting"]:
+		match String(p.activity):
+			"park_chat","bus_chat","yard_chat":
+				if p.state=="talking": arm.rotation.x=0.38+0.28*sin(phase*3.2)
+			"stretch":
+				arm.rotation.z=-0.30-0.56*maxf(0.0,sin(phase*1.9))
+				(p.arms[0] as Node3D).rotation.z=-arm.rotation.z
+			"yard_game":
+				arm.rotation.x=0.48+0.35*maxf(0.0,sin(phase*3.2))
+				(p.rig as Node3D).rotation.x=0.14*maxf(0.0,sin(phase*3.2))
+			"stall_sell":
+				arm.rotation.x=0.60+0.26*sin(phase*2.5)
+			"stall_queue","bus_wait":
+				head.rotation.y=0.33*sin(phase*1.3)
+			"route_check","quiet_read":
+				head.rotation.x=-0.26+0.08*sin(phase*1.6)
+			_:
+				if p.state=="talking": arm.rotation.x=-0.26+0.18*sin(phase*2.8)
+	elif p.state=="sitting" and p.activity=="quiet_read":
+		head.rotation.x=-0.27+0.04*sin(phase*1.4)
+	if p.hidden=="drunk" and p.state in ["walking","standing","loitering"]:
+		(p.rig as Node3D).rotation.z=0.115*sin(clock_acc*3.25+float(p.id))
 
 func by_key(key: int) -> Dictionary:
 	var id:=key-210000
@@ -357,6 +418,7 @@ func near_key(viewer: Vector3, shift: int) -> int:
 func wake(p: Dictionary) -> void:
 	if p.state=="sleeping":
 		set_pose(p,"standing")
+		p["settle"]="standing"
 		p.until=clock_acc+18.0
 
 func startle(key: int,origin: Vector3) -> void:
@@ -386,4 +448,5 @@ func depart(key: int, shift: int, action: String) -> void:
 		p.until=p.away_until
 	else:
 		set_pose(p,"walking")
+		p["settle"]="walking"
 		p.until=clock_acc+13.0

@@ -1,3 +1,7 @@
+## 1.6.0-rc.7 candidate: immediate duty flow
+
+Retest stopped exit/end/resignation independently, literal zero fuel and reserve rearming, five social venues, all three actual radio handoffs and interrupted cases on a physical phone. Keep physical 16 KiB launch, 20–30 minute heat and frame pacing, and future production AAB/Play readiness as explicit separate acceptance gates.
+
 ## 1.6.0-rc.6 candidate: ownership, specialization, graphics and Android packaging
 
 - Verify garage entry, owning/switching/delivering/reselling, independent fuel/parts, and exact migration without cash duplication.

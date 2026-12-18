@@ -262,21 +262,21 @@ func plan_specialty(index: int) -> bool:
 	specialty=index
 	return true
 
-func settlement_stats() -> Dictionary:
+func settlement_stats(early:=false) -> Dictionary:
 	var next: Dictionary=service_stats.duplicate()
 	if active:
-		next["shifts"]=int(next["shifts"])+1
+		if not early: next["shifts"]=int(next["shifts"])+1
 		if mistakes==0 and correct_cases+calls_done+chases_done+traffic_jobs>=2:
 			next["clean"]=int(next["clean"])+1
 		if objective_bonus()>0:
 			next["objectives"]=int(next["objectives"])+1
 	return next
 
-func pending_awards() -> Array[String]:
+func pending_awards(early:=false) -> Array[String]:
 	var ids: Array[String]=[]
 	if not active:
 		return ids
-	var progress:=settlement_stats()
+	var progress:=settlement_stats(early)
 	for award in AWARDS:
 		var id:=String(award["id"])
 		if not earned_awards.has(id) and int(progress.get(award["stat"],0))>=int(award["target"]):
@@ -297,22 +297,24 @@ func tick(dt: float) -> void:
 	if active and player_on_duty:
 		elapsed=minf(SHIFT_SECONDS,elapsed+maxf(0.0,dt))
 
-func settle(no_open_cases: bool) -> Dictionary:
-	if not due() or not no_open_cases:
+func settle(no_open_cases: bool,early:=false) -> Dictionary:
+	if not active or not player_on_duty or (not due() and not early) or not no_open_cases:
 		return {}
 	var quality:=quality_bonus()
 	var objective:=objective_bonus()
-	var medals:=pending_awards()
+	var medals:=pending_awards(early)
 	var medal_bonus:=award_value(medals)
 	var profile_pay:=specialty_premium()
-	var amount:=shift_salary+quality+pending_rewards+objective+shift_allowance+profile_pay+medal_bonus
-	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":shift_allowance,"specialty":shift_specialty,"specialty_premium":profile_pay,"specialty_jobs":specialty_claims.size(),"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes,"traffic":traffic_jobs}
-	service_stats=settlement_stats()
+	var salary:=0 if early else shift_salary
+	var allowance:=0 if early else shift_allowance
+	var amount:=salary+quality+pending_rewards+objective+allowance+profile_pay+medal_bonus
+	var row: Dictionary={"shift":shift_number,"salary":salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":allowance,"early":early,"specialty":shift_specialty,"specialty_premium":profile_pay,"specialty_jobs":specialty_claims.size(),"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes,"traffic":traffic_jobs}
+	service_stats=settlement_stats(early)
 	service_stats["income"]=int(service_stats["income"])+amount
 	earned_awards.append_array(medals)
 	balance+=amount
-	record_wallet("income",amount,"Расчёт смены")
-	shifts_completed+=1
+	if amount>0: record_wallet("income",amount,"Расчёт смены")
+	if not early: shifts_completed+=1
 	active=false
 	statements.append(row)
 	if statements.size()>12:

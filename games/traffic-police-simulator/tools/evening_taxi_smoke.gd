@@ -39,6 +39,7 @@ func choose(role: String) -> void:
 	if g.profession!="none":
 		go_to_base(g.profession)
 		tap(g.workplace_button)
+		if g.profession in ["police","medical","fire"]: tap(g.workplace_button)
 		check(g.profession=="none","returns to unemployment before another job")
 	go_to_base(role)
 	tap(g.workplace_button)
@@ -212,11 +213,12 @@ func run():
 	tap(g.taxi_button)
 	check(g.taxi.phase=="onboard" and g.taxi.medical_jobs==0,"takes patient, no premature result")
 	tap(g.enter_button)
-	check(g.taxi.phase=="onboard","a single accidental press cannot abandon passenger")
+	check(g.taxi.phase=="onboard" and not g.driving,"stopped exit preserves the patient")
+	tap(g.enter_button)
 	if not arrive("medical delivery",all_roads): quit(8); return
 	tap(g.taxi_button)
 	check(g.taxi.medical_jobs==1 and g.taxi.phase=="awaiting","medical completed and repeatable")
-	tap(g.enter_button)
+	tap(g.handback_button)
 	if not arrive("return ambulance"): quit(9); return
 	tap(g.taxi_button)
 	check(not g.driving and g.taxi.public_services.stands["medical"].visible,"returns ambulance")
@@ -238,7 +240,7 @@ func run():
 	g.update_hud()
 	tap(g.taxi_button)
 	check(g.taxi.fire_jobs==1 and g.taxi.phase=="awaiting","fire dispatch completed and repeatable")
-	tap(g.enter_button)
+	tap(g.handback_button)
 	if not arrive("fire station return",all_roads): quit(11); return
 	tap(g.taxi_button)
 	check(not g.driving and not g.taxi.active() and not g.taxi.public_services.smoke.visible,"returns fire vehicle")

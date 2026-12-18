@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.7 · Quick duty controls and case handoff
+
+Separate Android Test candidate, code 65, based on RC6 source abfc050fc3d96df3331136277220b377764a000e and immutable Android Test publication 0ce5a8cb7674f98445463aacf1b0eeeb856ee3ee. Preserves the Android 7+ package, same Test signing identity and strict target API 36 / native 16 KiB checks. Android 5/6 still use RC5. Main and prior candidates not modified.
+
+[Duty controls](docs/SERVICE_DUTY_FLOW_QA.md) · [Radio and handoff](docs/RADIO_HANDOFF_QA.md) · [Fuel at zero](docs/FUEL_RECOVERY_QA.md) · [Social venues](docs/SOCIAL_HANGOUTS_QA.md). Phone installation, heat and a physical 16 KiB run remain unverified. No Google Play action.
+
+---
+
 # Traffic Police 1.6.0-rc.6 · Garage, specializations and manual graphics
 
 Separate Android Test candidate, code 64, based on RC5 source 77150dbe7c8d4fe05d902147757e53a6e21b4d00 and immutable Test APK 44381d89def499deb17911f04e199b1a2a8b6119. Direct GitHub branch, no pull request or production operation. Keeps the Test package/certificate. The candidate moves to the API24+ Godot 4.8 line; **RC5 remains available for older Android 5/6**. Target API 36 and static 16 KiB gates are measured from the exact signed output; a real 16 KiB device and a phone thermal run have not been tested.

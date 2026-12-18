@@ -158,7 +158,10 @@ func activate(id: String) -> void:
 			g.notice="Зеркало включено." if mirror_enabled else "Зеркало отключено для плавности."
 			save=true
 		"fill":
-			g.fuel_stops.action()
+			if settings and g.fuel_stops.dashboard_action():
+				settings=false
+				g.clear_touches()
+			g.update_hud()
 			return
 	if save and not g.test_mode and not g.preview_mode:
 		g.save_profile()
@@ -441,11 +444,14 @@ func information() -> void:
 
 func preferences() -> void:
 	box(panel_rect,Color("#081522ff"),16,EDGE)
-	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),g.fuel_stops.quote(),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово","Сирена: %d%%"%siren_mix]
+	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),g.fuel_stops.dashboard_fuel_text(),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово","Сирена: %d%%"%siren_mix]
 	for i in range(OPTIONS.size()):
 		var r:=area(OPTIONS[i])
 		box(r,Color("#1d5367") if OPTIONS[i]=="close" else Color("#182e40"),9,ICE if OPTIONS[i]=="close" else EDGE)
-		caption(r,texts[i],17)
+		caption(r,texts[i],16 if OPTIONS[i]=="fill" else 17)
+	var hint:=Rect2(panel_rect.position.x,panel_rect.end.y+4.0,panel_rect.size.x,48.0)
+	box(hint,Color("#081522f7"),10,EDGE)
+	draw_multiline_string(ThemeDB.fallback_font,hint.position+Vector2(10,18),g.fuel_stops.dashboard_fuel_hint(),HORIZONTAL_ALIGNMENT_LEFT,hint.size.x-20,15,2,DIM)
 
 func pedal(id:String,depth:float,ink:Color,label:String) -> void:
 	var r:=area(id)

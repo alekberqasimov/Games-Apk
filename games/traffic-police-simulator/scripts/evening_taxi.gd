@@ -21,6 +21,8 @@ var earned := 0
 var legacy_order := -1
 var medical_jobs := 0
 var fire_jobs := 0
+var medical_handoffs := 0
+var fire_handoffs := 0
 var work_remaining := FIRE_WORK_SECONDS
 var vehicle_checked_out := false
 var return_prompt_at := -999.0
@@ -48,9 +50,23 @@ func order() -> Array:
 	var delta:=1+posmod(n/count,count-1)
 	var to:=posmod(from+delta,count)
 	return [from,to,START_ROUTES[0 if from==4 or to==4 else (2 if from==3 or to==3 else 1)][2]]
+func emergency_serial(which: String) -> int:
+	return medical_jobs+medical_handoffs if which=="medical" else fire_jobs+fire_handoffs
+
+func finish_primary_handoff(g,which: String,serial: int) -> bool:
+	if not allowed(g) or role!=which or role not in ["medical","fire"] or emergency_serial(role)!=serial or phase not in ["pickup","working"]:
+		return false
+	if role=="medical": medical_handoffs+=1
+	else: fire_handoffs+=1
+	phase="awaiting"
+	work_remaining=FIRE_WORK_SECONDS
+	g.notice="Резерв завершил переданный вызов. Следующий выезд ждёт в рации."
+	sync_target(g)
+	return true
+
 func stop_index() -> int:
-	if role=="medical": return MEDICAL_STOPS[posmod(medical_jobs,MEDICAL_STOPS.size())]
-	if role=="fire": return FIRE_STOPS[posmod(fire_jobs,FIRE_STOPS.size())]
+	if role=="medical": return MEDICAL_STOPS[posmod(emergency_serial(role),MEDICAL_STOPS.size())]
+	if role=="fire": return FIRE_STOPS[posmod(emergency_serial(role),FIRE_STOPS.size())]
 	return int(order()[0 if phase=="pickup" else 1])
 func base_for(which: String) -> Vector3:
 	return DEPOT if which=="taxi" else public_services.base(which)
@@ -66,13 +82,15 @@ func target() -> Vector3:
 func place_name() -> String:
 	return base_name() if destination_is_base() else String(STOPS[stop_index()]["name"])
 func saved() -> Dictionary:
-	return {"v":2,"jobs":jobs,"earned":earned,"phase":phase,"role":role,"medical":medical_jobs,"fire":fire_jobs,"legacy_order":legacy_order}
+	return {"v":2,"jobs":jobs,"earned":earned,"phase":phase,"role":role,"medical":medical_jobs,"fire":fire_jobs,"medical_handoffs":medical_handoffs,"fire_handoffs":fire_handoffs,"legacy_order":legacy_order}
 
 func restore(d: Dictionary, on_police_duty: bool) -> void:
 	jobs=clampi(int(d.get("jobs",0)),0,1000000000000)
 	earned=clampi(int(d.get("earned",0)),0,100000000000000)
 	medical_jobs=clampi(int(d.get("medical",0)),0,1000000000000)
 	fire_jobs=clampi(int(d.get("fire",0)),0,1000000000000)
+	medical_handoffs=clampi(int(d.get("medical_handoffs",0)),0,1000000000000-medical_jobs)
+	fire_handoffs=clampi(int(d.get("fire_handoffs",0)),0,1000000000000-fire_jobs)
 	var saved_role:=String(d.get("role","taxi"))
 	role=saved_role if saved_role in ["taxi","medical","fire"] else "taxi"
 	var p:=String(d.get("phase","off"))
@@ -190,7 +208,7 @@ func refresh_live(g) -> void:
 func tick(g, dt: float) -> void:
 	refresh_live(g)
 	if not allowed(g) or role!="fire": return
-	if phase=="working" and not g.tablet_open and not g.history_open and not g.dash.settings and ready_at(g):
+	if phase=="working" and not g.service_radio.handoff_live(role) and not g.tablet_open and not g.history_open and not g.dash.settings and ready_at(g):
 		work_remaining=maxf(0.0,work_remaining-dt)
 	update_fire_smoke(g)
 
@@ -204,12 +222,12 @@ func sync_target(g) -> void:
 	target_node.visible=allowed(g) and phase!="awaiting"
 	placard.text=place_name()
 	beacon.material_override=marker_materials[role]
-	passenger.visible=allowed(g) and phase=="pickup" and role!="fire"
+	passenger.visible=allowed(g) and phase=="pickup" and role!="fire" and not (g.service_radio.handoff_live(role) and is_instance_valid(g.service_radio.reserve.board))
 	if passenger.visible: passenger.position=STOPS[stop_index()]["wait"]
 	cached_goal={}
 	public_services.sync(g,self)
 	update_fire_smoke(g)
-	if allowed(g) and phase!="awaiting":
+	if allowed(g) and phase!="awaiting" and not g.service_radio.handoff_live(role):
 		var best:=INF
 		for e in g.roads.edges:
 			var dir: Vector3=g.roads.direction_vector(int(e["dir"]))
@@ -354,7 +372,7 @@ func ready_at(g) -> bool:
 	return allowed(g) and g.driving and not g.navigation.active and absf(g.patrol_car.speed)<0.48 and absf(p.y-dest.y)<1.0 and p.distance_to(dest)<5.9
 
 func action_available(g) -> bool:
-	return phase!="awaiting" and ready_at(g) and not g.tablet_open and not g.history_open and not g.dash.settings and (phase!="working" or work_remaining<=0.0)
+	return not g.service_radio.handoff_live(role) and phase!="awaiting" and ready_at(g) and not g.tablet_open and not g.history_open and not g.dash.settings and (phase!="working" or work_remaining<=0.0)
 
 func service(g) -> void:
 	if not action_available(g): return
@@ -402,6 +420,10 @@ func service(g) -> void:
 
 func request_home(g) -> void:
 	if not allowed(g) or phase=="home": return
+	if g.service_radio.handoff_live(role):
+		g.notice="Этот выезд уже у резерва. Статус в рации; смену можно завершить отдельно."
+		g.update_hud()
+		return
 	if phase=="onboard":
 		var since: float=g.clock-return_prompt_at
 		if since<0.25 or since>5.0:
@@ -428,7 +450,7 @@ func finish(g) -> void:
 	g.update_hud()
 	persist(g)
 
-func detach(g) -> void:
+func detach(g, relocate_player:=true) -> void:
 	g.cancel_navigation(true)
 	g.clear_touches()
 	g.driving=false
@@ -441,8 +463,9 @@ func detach(g) -> void:
 	phase="off"
 	g.apply_fleet()
 	g.patrol_car.set_beacon_role("police")
-	g.officer.position=base_for(role)
-	g.yaw=PI/2 if role=="taxi" else -PI/2
+	if relocate_player:
+		g.officer.position=base_for(role)
+		g.yaw=PI/2 if role=="taxi" else -PI/2
 	g.next_dispatch_at=g.clock+8.0
 	standby.visible=true
 	sync_target(g)

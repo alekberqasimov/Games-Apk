@@ -57,8 +57,8 @@ jobs:
           python3 "$GAME/tools/version_preflight.py" "$GAME" "$GITHUB_ENV" "$BUILD_CHANNEL"
           (cd "$GAME/tools" && python3 -m unittest -v test_android_release_readiness test_android_align_unsigned)
           if [ "$BUILD_CHANNEL" = test ]; then
-            PREVIOUS_TEST_RELEASE="44381d89def499deb17911f04e199b1a2a8b6119"
-            PREVIOUS_TEST_PATH="$GAME/builds/v1.6.0-rc.5"
+            PREVIOUS_TEST_RELEASE="0ce5a8cb7674f98445463aacf1b0eeeb856ee3ee"
+            PREVIOUS_TEST_PATH="$GAME/builds/v1.6.0-rc.6"
             git fetch --no-tags --depth=1 --filter=blob:none origin "$PREVIOUS_TEST_RELEASE"
             previous_code="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/version.code")"
             previous_cert="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/certificate.sha256")"
@@ -179,7 +179,7 @@ jobs:
             test "$actual" != "$test_cert" || { echo "::error::Official package cannot use the public test key"; exit 1; }
           else
             expected="$test_cert"
-            test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from pinned RC5"; exit 1; }
+            test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from pinned RC6"; exit 1; }
             package="az.demo.trafficpolice.test"
           fi
           [[ "$actual" =~ ^[0-9a-f]{64}$ ]]
@@ -216,7 +216,7 @@ jobs:
           grep -E '^lib/arm64-v8a/libgodot.*\.so$' entries.txt
           grep -E '^lib/armeabi-v7a/libgodot.*\.so$' entries.txt
           grep -Fx 'assets/assets.sparsepck' entries.txt
-          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc scripts/public_services.gdc scripts/profession_select.gdc scripts/profession_art.gdc scripts/city_employment.gdc scripts/personal_garage.gdc scripts/social_city.gdc scripts/social_dispatch.gdc scripts/city_space.gdc scripts/city_parking.gdc scripts/service_radio.gdc scripts/service_reserve_scene.gdc scripts/zone_events.gdc scripts/service_interiors.gdc scripts/service_door_transition.gdc scripts/fuel_stops.gdc scripts/impulse_marker.gdc scripts/profile_store.gdc; do
+          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc scripts/public_services.gdc scripts/profession_select.gdc scripts/profession_art.gdc scripts/city_employment.gdc scripts/personal_garage.gdc scripts/social_city.gdc scripts/social_hangouts.gdc scripts/social_dispatch.gdc scripts/city_space.gdc scripts/city_parking.gdc scripts/service_radio.gdc scripts/service_reserve_scene.gdc scripts/zone_events.gdc scripts/service_interiors.gdc scripts/service_door_transition.gdc scripts/fuel_stops.gdc scripts/impulse_marker.gdc scripts/profile_store.gdc; do
             grep -Fx "assets/$resource" entries.txt
           done
           ZIP_NAME="${APK_NAME%.apk}.zip"
@@ -287,6 +287,9 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/traffic-social-world"
           timeout 100 "$GODOT" --headless --path "$GAME" --script res://tools/social_city_smoke.gd -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^SOCIAL_WORLD_OK zones=5 slots=30 cases=6' "$RUNNER_TEMP/smoke.log"
+          export XDG_DATA_HOME="$RUNNER_TEMP/social-hangouts"
+          timeout 100 "$GODOT" --headless --path "$GAME" --script res://tools/social_hangouts_smoke.gd -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^SOCIAL_HANGOUTS_OK zones=5 slots=30 traffic=48/70' "$RUNNER_TEMP/smoke.log"
           export XDG_DATA_HOME="$RUNNER_TEMP/city-space-profile"
           timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/city_space_smoke.gd -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^CITY_SPACE_OK geometry=true yard=true arch=true reciprocal=true bays=12 handback=tight' "$RUNNER_TEMP/smoke.log"
@@ -368,6 +371,23 @@ jobs:
               grep "^FUEL_SERVICE_OK role=$scenario live_job=true cashless_pump_recovery=true same_car=true" "$RUNNER_TEMP/smoke.log"
             fi
           done
+          for mode in paid cashless police taxi medical fire; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/fuel-recovery-$mode"
+            timeout 110 "$GODOT" --headless --path "$GAME" --script res://tools/fuel_recovery_smoke.gd -- "$mode" 2>&1 | tee "$RUNNER_TEMP/fuel-rc7-$mode.log"
+            grep -E '^FUEL_RECOVERY_(PAID|FREE|SERVICE)_OK' "$RUNNER_TEMP/fuel-rc7-$mode.log"
+            cat "$RUNNER_TEMP/fuel-rc7-$mode.log" >> "$RUNNER_TEMP/smoke.log"
+          done
+          for role in police medical fire; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/quick-duty-$role"
+            timeout 110 "$GODOT" --headless --path "$GAME" --script res://tools/service_duty_flow_smoke.gd -- "$role" 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+            grep "^DUTY_FLOW_OK role=$role " "$RUNNER_TEMP/smoke.log"
+            export XDG_DATA_HOME="$RUNNER_TEMP/case-handoff-$role"
+            timeout 140 "$GODOT" --headless --path "$GAME" --script res://tools/service_handoff_smoke.gd -- "$role" 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+            grep "^SERVICE_HANDOFF_OK role=$role " "$RUNNER_TEMP/smoke.log"
+          done
+          export XDG_DATA_HOME="$RUNNER_TEMP/case-handoff-interruption"
+          timeout 105 "$GODOT" --headless --path "$GAME" --script res://tools/service_handoff_smoke.gd -- medical interrupt 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^SERVICE_HANDOFF_INTERRUPT_OK role=medical ' "$RUNNER_TEMP/smoke.log"
           unset TRAFFIC_QA_PROFILE XDG_DATA_HOME
           for rate in 20 60; do
             extra=()
@@ -548,7 +568,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.6.0-rc.6' && env.BUILD_CHANNEL == 'test')
+        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.6.0-rc.7' && env.BUILD_CHANNEL == 'test')
         shell: bash
         run: |
           set -euo pipefail
@@ -572,7 +592,7 @@ jobs:
           if [ -s dist/zipalign-16k.txt ]; then cp dist/zipalign-16k.txt "$TARGET/"; fi
           if [ -s dist/siren-av/siren-av.log ]; then cp dist/siren-av/siren-av.log "$TARGET/"; fi
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.6.0-rc.6" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.6.0-rc.7" ]; then
             printf 'Godot 4.8 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -583,7 +603,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.6.0-rc.6" && test "$BUILD_CHANNEL" = "test"; }
+          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.6.0-rc.7" && test "$BUILD_CHANNEL" = "test"; }
           # Never publish stale binaries on a branch that advanced during CI.
           published=0
           for attempt in 1 2 3 4; do

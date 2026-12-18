@@ -7,7 +7,7 @@ const PatrolDoors=preload("res://scripts/patrol_doors.gd")
 const BOARD_SECONDS:=2.6
 const INTAKE_SECONDS:=5.0
 const ACTIVE:=["queued","inbound","boarding","enroute","intake"]
-const NAMES:={"queued":"Ожидает машину","inbound":"К месту","boarding":"Посадка","enroute":"В участок","intake":"Оформление","delivered":"Доставлен"}
+const NAMES:={"queued":"Ожидает машину","inbound":"К месту","boarding":"Посадка","enroute":"В участок","intake":"Оформление","delivered":"Доставлен","abandoned":"Перевозка прекращена"}
 var waiting: Array[Dictionary]=[]
 var jobs: Dictionary={}
 
