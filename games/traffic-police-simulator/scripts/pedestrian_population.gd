@@ -18,6 +18,12 @@ var active_nodes: Dictionary={}
 const WALK_CELL:=8.0
 const WALK_RADIUS:=3.2 # exceeds sqrt(10), the exact coarse test below
 var walker_grid: Dictionary={}
+# The broad-phase membership survives between passes. A stationary pedestrian
+# is already indexed, and only changed cells are written during a live move.
+var indexed_bodies: Array[Node3D]=[]
+var indexed_regions: Array[Rect2i]=[]
+var indexed_poses:=PackedVector3Array()
+var indexed_visible:=PackedByteArray()
 var grid_active:=false
 var grid_lookups:=0
 var grid_candidates:=0
@@ -105,27 +111,65 @@ func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D,veh
 
 # Freeze the lookup only between the pedestrian and vehicle passes. Outside
 # that interval the callers see the live positions, including scene restores.
-func begin_vehicle_pass() -> void:
+func reset_walker_index() -> void:
 	walker_grid.clear()
-	for body in bodies:
-		if not body.visible:
+	indexed_bodies.assign(bodies)
+	indexed_regions.resize(bodies.size())
+	indexed_regions.fill(Rect2i())
+	indexed_poses.resize(bodies.size())
+	indexed_visible.resize(bodies.size())
+	indexed_visible.fill(0)
+
+func walker_region(p: Vector3) -> Rect2i:
+	var from:=Vector2i(floori((p.x-WALK_RADIUS)/WALK_CELL),floori((p.z-WALK_RADIUS)/WALK_CELL))
+	var to:=Vector2i(floori((p.x+WALK_RADIUS)/WALK_CELL),floori((p.z+WALK_RADIUS)/WALK_CELL))
+	return Rect2i(from,to-from+Vector2i.ONE)
+
+func remove_walker(body: Node3D,region: Rect2i) -> void:
+	for x in range(region.position.x,region.end.x):
+		for z in range(region.position.y,region.end.y):
+			var key:=Vector2i(x,z)
+			var bucket: Array=walker_grid[key]
+			bucket.erase(body)
+			if bucket.is_empty(): walker_grid.erase(key)
+
+func add_walker(body: Node3D,region: Rect2i) -> void:
+	for x in range(region.position.x,region.end.x):
+		for z in range(region.position.y,region.end.y):
+			var key:=Vector2i(x,z)
+			if not walker_grid.has(key): walker_grid[key]=[]
+			walker_grid[key].append(body)
+
+func begin_vehicle_pass() -> void:
+	if indexed_bodies.size()!=bodies.size(): reset_walker_index()
+	for i in range(bodies.size()):
+		var body:=bodies[i]
+		if indexed_bodies[i]!=body:
+			# Uncommon replacement/reordering; rebuild before publishing this pass.
+			reset_walker_index()
+			begin_vehicle_pass()
+			return
+		var was_visible:=indexed_visible[i]!=0
+		var visible:=is_instance_valid(body) and body.visible
+		if not visible:
+			if was_visible: remove_walker(body,indexed_regions[i])
+			indexed_visible[i]=0
 			continue
 		var p:=body.position
-		var x0:=floori((p.x-WALK_RADIUS)/WALK_CELL)
-		var z0:=floori((p.z-WALK_RADIUS)/WALK_CELL)
-		var x1:=floori((p.x+WALK_RADIUS)/WALK_CELL)
-		var z1:=floori((p.z+WALK_RADIUS)/WALK_CELL)
-		for x in range(x0,x1+1):
-			for z in range(z0,z1+1):
-				var key:=Vector2i(x,z)
-				if not walker_grid.has(key):
-					walker_grid[key]=[]
-				walker_grid[key].append(body)
+		if was_visible and p==indexed_poses[i]: continue
+		var previous:=indexed_regions[i]
+		var next:=walker_region(p)
+		if not was_visible or previous!=next:
+			if was_visible: remove_walker(body,previous)
+			add_walker(body,next)
+		indexed_regions[i]=next
+		indexed_poses[i]=p
+		indexed_visible[i]=1
 	grid_active=true
 
 func end_vehicle_pass() -> void:
+	# Unindexed calls deliberately use live actors, e.g. after profile restore.
 	grid_active=false
-	walker_grid.clear()
 
 func blocks_vehicle(pos: Vector3,angle: float) -> bool:
 	var candidates: Array=bodies

@@ -50,6 +50,7 @@ var parking:=CityParking.new()
 const ServiceRadio=preload("res://scripts/service_radio.gd")
 var service_radio:=ServiceRadio.new()
 var service_radio_controls: Array[Button]=[]
+var specialty_radio_button: Button
 var service_command_buttons: Dictionary={}
 var parked_bodies: Array[Node3D]=[]
 var moving_contacts: Array[Node3D]=[]
@@ -282,7 +283,10 @@ var traffic_index: TrafficIndex=TrafficIndex.new()
 # Scratch containers are reused; the ordered snapshot is refreshed every tick.
 var traffic_order: Array[Dictionary]=[]
 var traffic_priority_units: Array[Node3D]=[]
-var signal_mask_cache:=PackedInt32Array()
+var signal_last_mask:=PackedInt32Array()
+var signal_axis_lenses: Array=[]
+var signal_green_material: Material
+var signal_red_material: Material
 var sky_day := -2.0
 var sky_condition := -1
 var sky_sun_step := -999
@@ -386,12 +390,15 @@ var ambient_audio_density := 0.0
 var sprint_enabled := false
 var quality := 1
 var ultra_low := false
+var graphics_auto:=false
+var graphics_floor:=0
 var sun_light: DirectionalLight3D
 var overlay: MobileOverlay
 var hud_panel: ColorRect
 var view_button: Button
 var sensitivity_button: Button
 var quality_button: Button
+var quality_mode_button: Button
 var sprint_button: Button
 var reset_button: Button
 var action_buttons: Array[Button] = []
@@ -479,9 +486,7 @@ func _ready() -> void:
 		notice="Последнее сохранение повреждено. Загружена предыдущая контрольная точка."
 	elif profile_load_state=="damaged":
 		notice="Не удалось прочитать сохранение. Данные будут сохранены отдельно для восстановления."
-	if OS.get_name()=="Android" and not route_qa and not test_mode and not preview_mode:
-		frame_budget.start_mobile()
-	apply_quality()
+	initialize_graphics()
 	apply_climate()
 	layout_hud()
 	get_viewport().size_changed.connect(layout_hud)
@@ -589,6 +594,12 @@ func build_world() -> void:
 						art.road_mark(self,Vector3(seg+k,0.118,axis+side*9.65),Vector3(7.5,0.022,0.17),Color("#e4e6e0"))
 	# One signal and stop line per approach, shared by its parallel lanes.
 	var mounts: Dictionary={}
+	signal_last_mask.resize(roads.nodes.size())
+	signal_last_mask.fill(-1)
+	signal_axis_lenses.resize(roads.nodes.size()*2)
+	for i in range(signal_axis_lenses.size()): signal_axis_lenses[i]=[]
+	signal_green_material=art.material(Color("#6cdb96"),0.25,0.0,0.75)
+	signal_red_material=art.material(Color("#e45445"),0.25,0.0,0.75)
 	for edge in roads.edges:
 		if int(edge["lane"])!=0:
 			continue
@@ -616,6 +627,7 @@ func build_world() -> void:
 		mounts[node_id].append(lamp.transform)
 		var lens:=art.oval(lamp,Vector3(0,3.73,0.25),Vector3(0.26,0.26,0.085),art.material(Color.RED,0.25,0.0,0.65))
 		traffic_signals.append({"node":node_id,"dir":d,"lens":lens})
+		signal_axis_lenses[node_id*2+d%2].append(lens)
 
 	art.signal_hardware(self,mounts,mat(Color("#586168")),mat(Color("#253038")))
 	# Varied masonry blocks, inset facades, shop fronts and rooftop details.
@@ -716,6 +728,9 @@ func build_street_lighting() -> void:
 					var head_offset:=6.4 if wide else 3.9
 					var pole:=Vector3(axis+lamp_side*pole_offset,0,along) if direction==0 else Vector3(along,0,axis+lamp_side*pole_offset)
 					var head:=Vector3(axis+lamp_side*head_offset,5.50,along) if direction==0 else Vector3(along,5.50,axis+lamp_side*head_offset)
+					var garage_shift:=parking.private_lamp_offset(pole)
+					pole.z+=garage_shift
+					head.z+=garage_shift
 					if parking.infrastructure(pole):
 						pole.z+=8.0
 						if parking.infrastructure(pole): continue
@@ -764,7 +779,7 @@ func build_street_lighting() -> void:
 
 func update_street_lighting(enabled: bool) -> void:
 	lamp_surface.emission_energy_multiplier=2.3 if enabled else 0.0
-	var count:=mini(2 if ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0) else [4,6,8][effective_quality()],street_light_sites.size()) if enabled and not indoors else 0
+	var count:=mini(2 if effective_ultra() else [4,6,8][effective_quality()],street_light_sites.size()) if enabled and not indoors else 0
 	var nearest: Array[Vector3]=[]
 	if count>0:
 		nearest.assign(street_light_sites)
@@ -1340,22 +1355,7 @@ func advance_traffic(dt: float) -> void:
 	update_escort_duty()
 	update_dispatched_alerts()
 	traffic_ticks+=1
-	# Opposing signal heads share an axis. Recompute once per junction per tick,
-	# after pedestrians and vehicles have updated; never cache across ticks.
-	if signal_mask_cache.size()!=roads.nodes.size():
-		signal_mask_cache.resize(roads.nodes.size())
-	signal_mask_cache.fill(-1)
-	for item in traffic_signals:
-		var node_id:=int(item["node"])
-		if signal_mask_cache[node_id]<0:
-			signal_mask_cache[node_id]=traffic_signal_mask(node_id,clock)
-		var green_now: bool=(signal_mask_cache[node_id] & (1 << (int(item["dir"])%2)))!=0
-		if item.has("green") and bool(item["green"])==green_now:
-			continue
-		item["green"]=green_now
-		var lens:=item["lens"] as MeshInstance3D
-		lens.material_override=art.material(Color("#6cdb96") if green_now else Color("#e45445"),0.25,0.0,0.75)
-		signal_updates+=1
+	update_signal_lenses(clock)
 	patrol_car.doors.tick(dt,absf(patrol_car.speed)>0.55)
 	transfers.tick(self,dt)
 	update_response(dt)
@@ -1372,24 +1372,46 @@ func advance_traffic(dt: float) -> void:
 	if elapsed_usec>16667:
 		perf_slow_ticks+=1
 
+# Recalculate the authoritative logical mask every tick (after the pedestrian
+# pass); the previous mask is used for render changes only, never for traffic.
+func update_signal_lenses(at: float) -> void:
+	for node_id in range(signal_last_mask.size()):
+		var now:=traffic_signal_mask(node_id,at)
+		var previous:=signal_last_mask[node_id]
+		if now==previous: continue
+		signal_last_mask[node_id]=now
+		var changed: int=3 if previous<0 else now^previous
+		var base:=node_id*2
+		if changed&1:
+			for lens: MeshInstance3D in signal_axis_lenses[base]:
+				lens.material_override=signal_green_material if (now&1)!=0 else signal_red_material
+				signal_updates+=1
+		if changed&2:
+			for lens: MeshInstance3D in signal_axis_lenses[base+1]:
+				lens.material_override=signal_green_material if (now&2)!=0 else signal_red_material
+				signal_updates+=1
+
 # Two bits represent the NS and EW phases; pedestrian priority still wins.
 func traffic_signal_mask(node_id: int,at: float) -> int:
-	if population.junction_blocked(node_id):
-		return 0
-	var mask:=0
-	if roads.green(node_id,0,at):
-		mask|=1
-	if roads.green(node_id,1,at):
-		mask|=2
-	return mask
+	return 0 if population.junction_blocked(node_id) else roads.green_mask(node_id,at)
 
 func effective_quality() -> int:
-	return mini(clampi(quality,0,2),frame_budget.limit)
+	return frame_budget.limit if graphics_auto else clampi(quality,0,2)
+
+func effective_ultra() -> bool:
+	return not graphics_auto and ultra_low
+
+func initialize_graphics() -> void:
+	# Same startup path on mobile and desktop. A saved manual profile wins
+	# before the first frame; the adaptive cap starts at High only if enabled.
+	frame_budget.configure(graphics_auto,graphics_floor)
+	frame_stamp_usec=0
+	apply_quality()
 
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
 	var render_quality:=effective_quality()
-	var ultra:=ultra_low or (OS.get_name()=="Android" and render_quality==0)
+	var ultra:=effective_ultra()
 	sun_light.shadow_enabled=render_quality>0
 	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][render_quality]
 	camera.far=75.0 if ultra else [100.0,140.0,180.0][render_quality]
@@ -1402,7 +1424,10 @@ func apply_quality() -> void:
 			art.set_civilian_range(c["node"],18.0 if ultra else [28.0,40.0,55.0][render_quality])
 
 func cycle_quality() -> void:
-	if ultra_low:
+	if graphics_auto:
+		graphics_auto=false
+		notice="Ручная графика: сохранённое качество восстановлено."
+	elif ultra_low:
 		ultra_low=false
 		quality=0
 	elif quality==2:
@@ -1410,13 +1435,33 @@ func cycle_quality() -> void:
 		quality=0
 	else:
 		quality+=1
-	frame_budget.reset()
-	frame_stamp_usec=0
+	commit_graphics_choice()
+
+func cycle_graphics_mode() -> void:
+	if not graphics_auto:
+		graphics_auto=true
+		graphics_floor=0
+		notice="Автографика включена · минимум Low."
+	elif graphics_floor==0:
+		graphics_floor=1
+		notice="Автографика · минимум Med."
+	else:
+		graphics_auto=false
+		notice="Ручная графика: сохранённое качество восстановлено."
+	commit_graphics_choice()
+
+func commit_graphics_choice() -> void:
+	initialize_graphics()
+	apply_climate()
+	if not test_mode and not preview_mode: save_profile()
+	update_hud()
+
+func observe_graphics_frame(seconds: float) -> bool:
+	if not graphics_auto or not frame_budget.observe(seconds): return false
 	apply_quality()
 	apply_climate()
-	if not test_mode:
-		save_profile()
 	update_hud()
+	return true
 
 func cycle_sensitivity() -> void:
 	sensitivity=1.0 if sensitivity<0.85 else (1.4 if sensitivity<1.2 else 0.7)
@@ -1476,13 +1521,10 @@ func _notification(what: int) -> void:
 
 func _process(dt: float) -> void:
 	service_door.advance(dt)
-	if OS.get_name()!="Android" or test_mode or preview_mode or application_suspended or not is_instance_valid(dash):
+	if not graphics_auto or test_mode or preview_mode or application_suspended or not is_instance_valid(dash):
 		return
 	var now:=Time.get_ticks_usec()
-	if frame_stamp_usec>0 and frame_budget.observe(float(now-frame_stamp_usec)/1000000.0,quality):
-		apply_quality()
-		apply_climate()
-		update_hud()
+	if frame_stamp_usec>0: observe_graphics_frame(float(now-frame_stamp_usec)/1000000.0)
 	frame_stamp_usec=now
 
 func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
@@ -1494,7 +1536,7 @@ func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
 
 func hit_button(pos: Vector2) -> Button:
 	if profession_select.visible:
-		for role_button in profession_select.actions:
+		for role_button in profession_select.input_actions():
 			if button_hit_at(role_button,pos): return role_button
 		return null
 	if is_instance_valid(radio_panel) and radio_panel.visible:
@@ -2229,8 +2271,10 @@ func finish_pursuit(outcome: String) -> void:
 	if outcome=="surrender":
 		pursuits_resolved+=1
 		career.register_event("pursuit_complete")
+		var profile_pay:=career.award_specialty("pursuit",driver_key(c))
 		park_target(index)
 		notice="Подозреваемый остановился. Проверьте базу и оформите решение."
+		if profile_pay>0: notice+=" Профиль: +%d AZN к расчёту."%profile_pay
 	else:
 		pursuits_lost+=1
 		career.register_event("pursuit_lost")
@@ -2488,7 +2532,7 @@ func resolve_case(action: String) -> void:
 	update_hud()
 
 
-func save_profile() -> void:
+func save_profile() -> Error:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
@@ -2521,10 +2565,13 @@ func save_profile() -> void:
 	dash.write_settings(cfg)
 	cfg.set_value("graphics","quality",quality)
 	cfg.set_value("graphics","ultra_low",ultra_low)
+	cfg.set_value("graphics","mode","auto" if graphics_auto else "manual")
+	cfg.set_value("graphics","auto_floor",graphics_floor)
 	var result:=ProfileStore.save(cfg)
 	if result!=OK:
 		push_warning("Profile checkpoint could not be saved: "+error_string(result))
 		notice="Не удалось сохранить прогресс. Предыдущее сохранение не изменено."
+	return result
 
 func load_profile() -> void:
 	var cfg:=ConfigFile.new()
@@ -2614,6 +2661,8 @@ func load_profile() -> void:
 		dash.read_settings(cfg)
 		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
 		ultra_low=bool(cfg.get_value("graphics","ultra_low",false))
+		graphics_auto=cfg.get_value("graphics","mode","manual")=="auto"
+		graphics_floor=clampi(int(cfg.get_value("graphics","auto_floor",0)),0,1)
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
 	var l:=Label.new()
@@ -2696,6 +2745,9 @@ func build_hud() -> void:
 	view_button=button_at("Вид",Rect2(0,0,140,48),toggle_view)
 	sensitivity_button=button_at("Камера",Rect2(0,0,145,48),cycle_sensitivity)
 	quality_button=button_at("Графика",Rect2(0,0,145,48),cycle_quality)
+	quality_mode_button=button_at("Графика: вручную",Rect2(0,0,148,48),cycle_graphics_mode)
+	quality_mode_button.add_theme_font_size_override("font_size",16)
+	quality_mode_button.tooltip_text="Режим графики: вручную → авто (мин. Low) → авто (мин. Med)"
 	reset_button=button_at("Центр",Rect2(0,0,125,46),reset_view)
 	sprint_button=button_at("Бег",Rect2(0,0,136,66),func(): sprint_enabled=not sprint_enabled; update_hud())
 	target_button=button_at("Выбрать авто",Rect2(0,0,244,60),pick_target)
@@ -2814,13 +2866,14 @@ func apply_layout(size: Vector2) -> void:
 	overlay.joy_center=joy_center
 	overlay.joy_radius=JOY_RADIUS
 	overlay.map_rect=Rect2(w-164,82,144,144)
-	var info_width:=minf(668.0,w-470.0)
+	var info_width:=minf(668.0,w-632.0)
 	place_control(hud_panel,Rect2(16,14,info_width,124))
 	place_control(status,Rect2(29,21,info_width-25,30))
 	place_control(evidence,Rect2(29,55,info_width-25,77))
 	place_control(view_button,Rect2(w-452,16,126,50))
 	place_control(sensitivity_button,Rect2(w-317,16,145,50))
 	place_control(quality_button,Rect2(w-164,16,148,50))
+	place_control(quality_mode_button,Rect2(w-610,16,148,50))
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
@@ -3176,7 +3229,10 @@ func update_hud() -> void:
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
 	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
 	sensitivity_button.text="Камера x%.1f"%sensitivity
-	quality_button.text="Ultra Low · 30" if ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0) else (("Авто · " if effective_quality()<quality else "")+["Low · 30","Med · 45","High · 60"][effective_quality()])
+	quality_button.text="Ultra Low · 30" if effective_ultra() else ["Low · 30","Med · 45","High · 60"][effective_quality()]
+	quality_button.tooltip_text="Нажмите для ручной графики" if graphics_auto else "Переключить ручное качество (сохраняется)"
+	quality_mode_button.text=("Авто · мин. "+["Low","Med"][graphics_floor]) if graphics_auto else "Графика: вручную"
+	quality_mode_button.visible=not driving and not tablet_open and not history_open and not profession_select.visible and not radio_panel.visible
 	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
 	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
 	overlay.player_yaw=yaw
@@ -5535,6 +5591,12 @@ func build_radio_panel() -> void:
 	radio_buttons.append(radio_units)
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
 	radio_menu_button(stack,"Принять / запросить вызов",service_radio.accept_dispatch)
+	specialty_radio_button=Button.new()
+	specialty_radio_button.custom_minimum_size=Vector2(0,48)
+	hud_button_style(specialty_radio_button,"radio")
+	specialty_radio_button.pressed.connect(request_specialty_work)
+	stack.add_child(specialty_radio_button)
+	radio_buttons.append(specialty_radio_button)
 	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
 	radio_menu_button(stack,"Вызов: устранить пробку",func(): close_radio_for_action(); request_traffic_job())
 	radio_menu_button(stack,"Экипаж к моей позиции",func(): radio_backup_here(); refresh_radio_panel())
@@ -5621,6 +5683,9 @@ func refresh_radio_panel() -> void:
 	radio_service_info.visible=police
 	if police: radio_service_info.text=service_radio.summary()
 	for action in radio_menu_actions: action.visible=police
+	specialty_radio_button.visible=police and career.shift_specialty>0 and career.active and service_radio.enabled()
+	specialty_radio_button.disabled=not career.can_accept()
+	specialty_radio_button.text="Профиль: "+String(CareerState.SPECIALTY_WORK[career.shift_specialty])
 	for i in range(service_radio_controls.size()):
 		service_radio_controls[i].visible=not police or i in [1,2]
 	service_radio_controls[0].disabled=not service_radio.enabled() or taxi.phase!="awaiting"
@@ -5721,6 +5786,42 @@ func recall_radio_unit() -> void:
 	else:
 		notice="У выбранного экипажа нет задания для отзыва."
 	refresh_radio_panel()
+
+func request_specialty_work() -> void:
+	if profession!="police" or employment.personal_driving or not service_radio.enabled() or not career.can_accept() or career.shift_specialty==0:
+		return
+	close_radio_for_action()
+	if career.shift_specialty==3:
+		if not field_stop_allowed():
+			notice="Перехват: завершите текущую работу или снизьте скорость."
+		else:
+			var observed:=target_candidates(true)
+			if observed.is_empty():
+				notice="Перехват: в радиусе радара нет зафиксированных нарушений."
+			else:
+				# Requesting a marker neither starts a chase nor implies hidden guilt.
+				var next:=posmod(observed.find(selected)+1,observed.size())
+				selected=observed[next]
+				var car: Dictionary=cars[selected]
+				var reason: String="превышение скорости" if Rulebook.offense(car,"speed") else "проезд на красный"
+				notice="Перехват: %s · %s. Запросите остановку обычной кнопкой."%[String(car.plate),reason]
+		update_hud()
+		return
+	if dispatch.active():
+		notice="Профильный запрос: сначала примите или отклоните текущий вызов." if dispatch.phase=="offered" else "Профильный запрос: завершите текущий вызов."
+		update_hud()
+		return
+	if not dispatch_available():
+		notice="Профильный запрос недоступен, пока открыто другое дело."
+		update_hud()
+		return
+	for kind in career.specialty_calls():
+		if offer_dispatch(kind):
+			career.specialty_offered(kind)
+			if not test_mode and not preview_mode: save_profile()
+			return
+	notice="Диспетчер: сейчас нет подходящего профильного выезда."
+	update_hud()
 
 func radio_request() -> void:
 	if dispatch.active() and dispatch.phase=="offered":
@@ -6090,6 +6191,7 @@ func finish_dispatch(outcome: String) -> void:
 		reward=int(scenario["bonus"])
 		dispatch_bonus+=reward
 		career.register_event("dispatch_complete",reward)
+		var profile_pay:=career.award_specialty("dispatch",dispatch.serial,dispatch.kind)
 		score+=int(scenario["points"])
 		result_name="Выполнен"
 		if dispatch.kind in [2,3,DispatchMission.ROADWORKS]:
@@ -6100,6 +6202,7 @@ func finish_dispatch(outcome: String) -> void:
 			# Fast game service: abstract clearance after the fixed five-second report timer.
 			impound_vehicle(c)
 		notice="Вызов выполнен. +%d очков, +%d AZN бонус."%[int(scenario["points"]),reward]
+		if profile_pay>0: notice+=" Профиль: +%d AZN к расчёту."%profile_pay
 	else:
 		c["state"]="drive"
 		c["speed"]=0.0
@@ -6113,7 +6216,7 @@ func finish_dispatch(outcome: String) -> void:
 		else:
 			result_name="Отклонён"
 			notice="Диспетчер: вызов передан другой смене."
-	dispatch_log.append({"id":dispatch.serial,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
+	dispatch_log.append({"id":dispatch.serial,"kind_id":dispatch.kind,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
 	dispatch_log.back()["decision"]=dispatch.decision_text
 	dispatch_log.back()["priority"]=dispatch.priority_name()
 	dispatch_log.back()["service"]=response_name(dispatch.service_role())
@@ -6533,9 +6636,10 @@ func refresh_career() -> void:
 		"Задание смены: "+career.objective_text(),
 		"Направление: %s → %s · Надбавка %d AZN"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"],career.shift_allowance]
 	]
+	if career.active and career.shift_specialty>0: lines.append(career.specialty_progress_text())
 	if not career.statements.is_empty():
 		var last: Dictionary=career.statements.back()
-		lines.append("Последняя выплата: смена %d · %d AZN (надбавка %d · награды %d)"%[last["shift"],last["total"],int(last.get("allowance",0)),int(last.get("medal_bonus",0))])
+		lines.append("Последняя выплата: смена %d · %d AZN (надбавка %d · профиль %d · награды %d)"%[last["shift"],last["total"],int(last.get("allowance",0)),int(last.get("specialty_premium",0)),int(last.get("medal_bonus",0))])
 	lines.append("Штрафы не являются личным доходом. Все суммы игровые.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
@@ -7991,7 +8095,7 @@ func apply_fleet() -> void:
 	patrol_car.acceleration=fleet.acceleration()
 	patrol_car.brake_power=fleet.braking()
 	patrol_car.steering_response=fleet.steering_response()
-	patrol_car.traction=climate.grip() if employment.personal_driving or taxi.allowed(self) else fleet.grip(climate.grip())
+	patrol_car.traction=employment.personal_grip(climate.grip()) if employment.personal_driving else (climate.grip() if taxi.allowed(self) else fleet.grip(climate.grip()))
 	if int(patrol_car.get_meta("fleet_index",-1))!=fleet.selected:
 		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]),Color(String(info.get("paint","#e7e9e8"))))
 		patrol_car.set_meta("fleet_index",fleet.selected)
@@ -8025,7 +8129,8 @@ func refresh_garage() -> void:
 		var b:=fleet_buttons[i]
 		b.visible=true
 		b.disabled=not access or not available or i==fleet.selected
-		b.text=String(info["name"])+(" ✓" if i==fleet.selected else (" · ур. %d"%(int(info["rank"])+1) if not available else ""))
+		var badge: String=" ✓" if i==fleet.selected else (" · ур. %d"%(int(info["rank"])+1) if not available else "")
+		b.text="%s%s\n%.0f км/ч · %.1f м/с²"%[String(info["name"]),badge,float(info["speed"])*3.6,float(info["accel"])]
 		if i==fleet.selected:
 			lines.append("Макс. скорость: %.0f км/ч · Базовый разгон: %.1f м/с²"%[float(info["speed"])*3.6,float(info["accel"])])
 	for i in range(upgrade_buttons.size()):
@@ -8059,7 +8164,7 @@ func toggle_career_extra(view: String) -> void:
 	refresh_tablet()
 
 func select_specialty(index: int) -> void:
-	if not career_view or career_extra_view!="specialty" or not no_open_cases() or not career.plan_specialty(index):
+	if profession!="police" or employment.personal_driving or not career_view or career_extra_view!="specialty" or not no_open_cases() or not career.plan_specialty(index):
 		return
 	if not test_mode and not preview_mode:
 		save_profile()
@@ -8090,9 +8195,10 @@ func refresh_specialty_view() -> void:
 		terminal_style(b,"selected" if i==career.specialty else "default")
 		var required: Dictionary=CareerState.RANKS[int(spec["rank"])]
 		var missing: String="Доступно" if career.specialty_available(i) else ("Нужно: %s, %d XP, реп. %d"%[required["name"],required["xp"],spec["rep"]])
-		lines.append("%s · %s · +%d AZN"%[spec["name"],missing,spec["allowance"]])
-	lines.append("Задания меняются по сменам: проверки, вызовы, перехват, регулировка.")
-	lines.append("С лейтенанта: назначение района свободному экипажу.")
+		lines.append("%s · %s · надбавка %d AZN"%[spec["name"],missing,spec["allowance"]])
+	lines.append("Текущий профиль: "+String(CareerState.SPECIALTY_DETAIL[career.shift_specialty]))
+	if career.specialty!=career.shift_specialty: lines.append("Следующий профиль: "+String(CareerState.SPECIALTY_DETAIL[career.specialty]))
+	if career.shift_specialty>0: lines.append(career.specialty_progress_text())
 	lines.append("При снижении репутации ниже порога следующая смена начинается в общем патруле.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Текущее: %s · Следующая смена: %s"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"]]
@@ -9075,7 +9181,7 @@ func station_smoke() -> int:
 
 func update_climate(dt: float) -> void:
 	climate.tick(dt)
-	patrol_car.traction=climate.grip() if employment.personal_driving or taxi.allowed(self) else fleet.grip(climate.grip())
+	patrol_car.traction=employment.personal_grip(climate.grip()) if employment.personal_driving else (climate.grip() if taxi.allowed(self) else fleet.grip(climate.grip()))
 	navigation.speed_factor=climate.visibility_factor()
 	climate_acc+=dt
 	if climate_acc>=(1.5 if OS.get_name()=="Android" and effective_quality()==0 else 0.65) or sky_condition!=climate.condition():
@@ -9120,7 +9226,7 @@ func apply_climate() -> void:
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
 	world_env.fog_density=0.024 if condition==WorldClimate.FOG else (0.006 if condition==WorldClimate.RAIN else 0.0)
 	art.update_road_surface(day,climate.wetness)
-	patrol_car.traction=climate.grip() if employment.personal_driving or taxi.allowed(self) else fleet.grip(climate.grip())
+	patrol_car.traction=employment.personal_grip(climate.grip()) if employment.personal_driving else (climate.grip() if taxi.allowed(self) else fleet.grip(climate.grip()))
 	navigation.speed_factor=climate.visibility_factor()
 	var lamps_needed:=climate.lights_needed()
 	update_street_lighting(lamps_needed)
@@ -9138,8 +9244,8 @@ func apply_climate() -> void:
 			var shell:=body.get_meta("chassis",body) as Node3D
 			set_model_lamps(shell,lamps_needed and bool(c.get("lights",true)))
 	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
-	overlay.rain_count=10 if ultra_low else [20,32,48][effective_quality()]
-	overlay.rain_redraw_rate=15.0 if ultra_low else [24.0,30.0,45.0][effective_quality()]
+	overlay.rain_count=10 if effective_ultra() else [20,32,48][effective_quality()]
+	overlay.rain_redraw_rate=15.0 if effective_ultra() else [24.0,30.0,45.0][effective_quality()]
 	overlay.queue_redraw()
 
 func cycle_weather() -> void:
@@ -9792,7 +9898,9 @@ func finish_traffic_control(evaluate: bool) -> void:
 	if evaluate and cleared: zone_events.relieve(node)
 	if evaluate and cleared and career.claim_reputation(node,"traffic_junction",1)>0:
 		career.register_event("traffic_clear")
+		var profile_pay:=career.award_specialty("junction",node)
 		notice="Пробка уменьшилась. +20 XP, +2 репутации."
+		if profile_pay>0: notice+=" Профиль: +%d AZN к расчёту."%profile_pay
 		if not test_mode and not preview_mode:
 			save_profile()
 	else:

@@ -7,6 +7,8 @@ import struct
 import zipfile
 from pathlib import Path
 
+from android_align_unsigned import header_offset
+
 PAGE = 16384
 PUBLIC_TEST_CERT = "447813540af0c5f5841f51d819ca0dba679d2f6fd4e1548f33e2d77efe72eef5"
 PLAY_TARGET = 36  # Official Play policy checked 2026-12-18; recheck at release.
@@ -80,14 +82,10 @@ def inspect_native(apk):
             if item.filename in libraries:
                 raise ValueError(f"duplicate library: {item.filename}")
             result = {"abi": abi, "stored": item.compress_type == zipfile.ZIP_STORED}
-            if result["stored"]:
-                raw.seek(item.header_offset)
-                header = raw.read(30)
-                if header[:4] != b"PK\x03\x04" or len(header) != 30:
-                    raise ValueError(f"{item.filename}: invalid ZIP local header")
-                name_size, extra_size = struct.unpack_from("<HH", header, 26)
-                data_offset = item.header_offset + 30 + name_size + extra_size
-                result["zip_offset_16k"] = data_offset % PAGE == 0
+            offset = header_offset(raw, item)
+            result["apk_data_offset"] = offset
+            result["zip_offset_16k"] = offset % PAGE == 0
+            result["load_mode"] = "stored" if result["stored"] else "extracted"
             if abi in {"arm64-v8a", "x86_64"}:
                 result["load_segments_16k"], result["elf_loads"] = elf_16k(arc, item)
             libraries[item.filename] = result
@@ -105,7 +103,7 @@ def report(manifest, apk, certificate):
     native = inspect_native(apk)
     for path, lib in native.items():
         if (lib.get("load_segments_16k") is False or
-                (lib["abi"] in {"arm64-v8a", "x86_64"} and lib.get("zip_offset_16k") is False)):
+                (lib["abi"] in {"arm64-v8a", "x86_64"} and lib["stored"] and lib.get("zip_offset_16k") is False)):
             opens.append("NATIVE_16KB_FIX_REQUIRED:" + path)
     opens.extend([
         "STORE_AAB_AND_SPLIT_APK_NOT_VERIFIED",
@@ -119,8 +117,30 @@ def report(manifest, apk, certificate):
         "manifest": manifest,
         "signer_sha256_from_ci": certificate,
         "libraries": native,
+        "android_16k_runtime": "PENDING_NO_16K_DEVICE_RUN",
         "open": opens,
     }
+
+
+def require_static_16k(result, xml_tree):
+    arm64 = {p: row for p, row in result["libraries"].items() if row["abi"] == "arm64-v8a"}
+    if len(arm64) < 2:
+        raise ValueError("Godot and C++ arm64 libraries must both be verified")
+    for path, row in arm64.items():
+        if not row["load_segments_16k"] or not row["zip_offset_16k"]:
+            raise ValueError(f"16 KiB static ELF/ZIP requirement failed: {path}")
+    # The official prebuilt templates may retain deflate plus APK install-time
+    # extraction. Reject any explicit conflict between the manifest and compression.
+    extraction = re.search(r"extractNativeLibs[^=\n]*=([^\n]+)", xml_tree)
+    if extraction and any(not row["stored"] for row in arm64.values()):
+        value = extraction[1].strip().lower()
+        if value in {"false", '"false"'} or re.search(r"\b0x0+\b", value):
+            raise ValueError("Compressed libraries conflict with extractNativeLibs=false")
+    manifest = result["manifest"]
+    if manifest["min_sdk"] != 24 or manifest["target_sdk"] != PLAY_TARGET:
+        raise ValueError("New APK must actually report the agreed minSdk 24 / targetSdk 36")
+    result["android_16k_static"] = "ELF_AND_ACTUAL_ZIP_OFFSETS_PASS"
+    result["manifest_extract_native_libs"] = extraction[1].strip() if extraction else "template_default"
 
 
 def main():
@@ -129,12 +149,18 @@ def main():
     p.add_argument("--manifest", type=Path, required=True, help="aapt dump badging text for the same APK")
     p.add_argument("--certificate", type=Path, required=True, help="CI-verified certificate.sha256")
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--require-static-16k", action="store_true")
+    p.add_argument("--manifest-tree", type=Path, help="aapt dump xmltree for the final signed APK")
     a = p.parse_args()
     certificate = a.certificate.read_text(encoding="ascii").strip().lower()
     if re.fullmatch("[a-f0-9]{64}", certificate) is None:
         p.error("invalid certificate digest evidence")
     try:
         result = report(parse_badging(a.manifest.read_text()), a.apk, certificate)
+        if a.require_static_16k:
+            if a.manifest_tree is None:
+                p.error("--require-static-16k requires --manifest-tree")
+            require_static_16k(result, a.manifest_tree.read_text())
     except (ValueError, struct.error, zipfile.BadZipFile) as exc:
         p.error(str(exc))
     a.output.write_text(json.dumps(result, indent=2) + "\n")

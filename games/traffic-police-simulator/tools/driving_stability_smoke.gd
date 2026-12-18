@@ -55,18 +55,21 @@ func probe() -> void:
 	roads.prepare()
 	assert(roads.lane_choices.size()==roads.edges.size())
 	var budget:=FrameBudget.new()
-	budget.start_mobile()
-	assert(budget.limit==0)
+	budget.configure(false,0)
+	assert(budget.limit==2)
 	budget.reset()
 	assert(budget.limit==2)
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
 	assert(g.test_mode and g.cars.size()==48 and g.population.people.size()==70)
 	g.quality=2
-	g.frame_budget.start_mobile()
-	g.apply_quality()
-	assert(g.quality==2 and g.effective_quality()==0 and Engine.max_fps==30)
-	assert(not g.sun_light.shadow_enabled)
+	g.initialize_graphics()
+	assert(g.quality==2 and g.effective_quality()==2 and Engine.max_fps==60)
+	assert(g.sun_light.shadow_enabled and not g.effective_ultra())
+	# The original mirror benchmark intentionally uses the 4 Hz Low profile,
+	# now selected explicitly rather than appearing via an Android startup cap.
+	g.quality=0
+	g.initialize_graphics()
 	g.officer.position=g.patrol_car.position+Vector3(2,0,0)
 	g.enter_exit_vehicle()
 	assert(g.driving)
@@ -92,13 +95,14 @@ func probe() -> void:
 	g.dash.mirror_enabled=true
 	g.dash.read_settings(cfg)
 	assert(not g.dash.mirror_enabled)
-	g.frame_budget.reset()
-	g.apply_quality()
+	g.quality=2
+	g.initialize_graphics()
 	assert(g.quality==2 and Engine.max_fps==60)
 	# Native 60 Hz manual-drive soak, with real traffic, steering, camera,
 	# console, lights and mirrors (headless does not measure GPU or FPS).
-	g.frame_budget.start_mobile()
-	g.apply_quality()
+	g.quality=0
+	g.initialize_graphics()
+	assert(g.effective_quality()==0 and not g.effective_ultra())
 	var dt:=1.0/60.0
 	var moved:=0.0
 	var car=g.patrol_car
@@ -137,5 +141,5 @@ func probe() -> void:
 		assert(g.cars.size()==48 and g.population.people.size()==70)
 	g.clear_touches()
 	assert(moved>50.0)
-	print("DRIVING_STABILITY_SMOKE_OK routes=",routes," ticks=7200 distance=",moved," mirror_opt_in=true low_start=true traffic=48/70")
+	print("DRIVING_STABILITY_SMOKE_OK routes=",routes," ticks=7200 distance=",moved," mirror_opt_in=true manual_start=true traffic=48/70")
 	quit()

@@ -259,6 +259,16 @@ func green(node: int,d: int,clock: float) -> bool:
 	var phase:=signal_phase(node,clock)
 	return (d%2==0 and phase<NS_END) or (d%2==1 and phase>=EW_START and phase<EW_END)
 
+# Pair of light axes for renderer. Keep green() for movement decisions
+# and use the same phase inequalities, including manual/all-red holds.
+func green_mask(node: int,clock: float) -> int:
+	if node==manual_node:
+		return (1 << manual_axis) if manual_axis>=0 and clock>=manual_ready else 0
+	var phase:=signal_phase(node,clock)
+	if phase<NS_END: return 1
+	if phase>=EW_START and phase<EW_END: return 2
+	return 0
+
 func seconds_to_green(node: int,d: int,clock: float) -> float:
 	if node==manual_node:
 		return maxf(0.0,manual_ready-clock) if d%2==manual_axis else SIGNAL_CYCLE

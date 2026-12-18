@@ -46,12 +46,26 @@ const AWARDS := [
 	{"id":"shifts10","name":"За выслугу смен","stat":"shifts","target":10,"bonus":250}
 ]
 const DUTY_ROTATIONS := [[0,1,2,6],[3,6,7],[4,8],[5,9]]
+# DispatchMission catalogue indices. The quick radio remains separate from ordinary calls.
+const SPECIALTY_CALLS := [[],[6,0,5],[3,4,2],[]]
+const SPECIALTY_RATES := [0,14,18,22]
+const SPECIALTY_LIMIT := 3
+const SPECIALTY_WORK := ["Общая рация","Дорожный выезд","Оперативный выезд","Найти нарушение"]
+const SPECIALTY_DETAIL := [
+	"Все обычные вызовы и проверки доступны.",
+	"Дорожные работы, ДТП и подтверждённая разгрузка затора.",
+	"Помощь водителю, медицинский вызов и задымление.",
+	"Радар находит зафиксированное нарушение; премия за завершённый перехват."
+]
 var review_enabled := false
 var last_review_shift := 0
 var traffic_jobs := 0
 var specialty := 0
 var shift_specialty := 0
 var shift_allowance := 0
+var specialty_premium_enabled := false # never changes terms of an imported active shift
+var specialty_cursor := 0
+var specialty_claims: Dictionary={}
 var service_stats: Dictionary={"cases":0,"calls":0,"chases":0,"mistakes":0,"clean":0,"objectives":0,"shifts":0,"income":0,"expenses":0}
 var earned_awards: Array[String]=[]
 const WALLET_HISTORY_LIMIT := 24
@@ -186,6 +200,37 @@ func objective_text() -> String:
 	parts.append("Премия +%d AZN%s"%[task["bonus"]," ✓" if objective_bonus()>0 else ""])
 	return " · ".join(parts)
 
+func specialty_calls() -> Array[int]:
+	var playlist: Array=SPECIALTY_CALLS[shift_specialty]
+	var ordered: Array[int]=[]
+	if playlist.is_empty(): return ordered
+	for offset in range(playlist.size()):
+		ordered.append(int(playlist[posmod(specialty_cursor+offset,playlist.size())]))
+	return ordered
+
+func specialty_offered(kind: int) -> void:
+	var playlist: Array=SPECIALTY_CALLS[shift_specialty]
+	var index: int=playlist.find(kind)
+	if index>=0: specialty_cursor=posmod(index+1,playlist.size())
+
+func award_specialty(task: String,id: int,dispatch_kind: int=-1) -> int:
+	if not player_on_duty or not active or not specialty_premium_enabled or id<0 or specialty_claims.size()>=SPECIALTY_LIMIT:
+		return 0
+	var qualifies: bool=(task=="dispatch" and SPECIALTY_CALLS[shift_specialty].has(dispatch_kind)) or (task=="junction" and shift_specialty==1) or (task=="pursuit" and shift_specialty==3)
+	if not qualifies: return 0
+	var claim: String="%s:%d"%[task,id]
+	if specialty_claims.has(claim): return 0
+	specialty_claims[claim]=true
+	return int(SPECIALTY_RATES[shift_specialty])
+
+func specialty_premium() -> int:
+	return specialty_claims.size()*int(SPECIALTY_RATES[shift_specialty]) if specialty_premium_enabled else 0
+
+func specialty_progress_text() -> String:
+	if shift_specialty==0: return ""
+	if not specialty_premium_enabled: return "Новая профильная премия действует со следующей смены."
+	return "Профильная премия при расчёте: %d/%d · +%d AZN"%[specialty_claims.size(),SPECIALTY_LIMIT,specialty_premium()]
+
 func record_wallet(kind: String,amount: int,description: String) -> void:
 	wallet_history.append({"shift":shift_number,"kind":kind,"amount":amount,"description":description,"balance":balance})
 	while wallet_history.size()>WALLET_HISTORY_LIMIT:
@@ -246,7 +291,7 @@ func award_value(ids: Array[String]) -> int:
 	return total
 
 func projected_pay() -> int:
-	return shift_salary+quality_bonus()+pending_rewards+objective_bonus()+shift_allowance+award_value(pending_awards())
+	return shift_salary+quality_bonus()+pending_rewards+objective_bonus()+shift_allowance+specialty_premium()+award_value(pending_awards())
 
 func tick(dt: float) -> void:
 	if active and player_on_duty:
@@ -259,8 +304,9 @@ func settle(no_open_cases: bool) -> Dictionary:
 	var objective:=objective_bonus()
 	var medals:=pending_awards()
 	var medal_bonus:=award_value(medals)
-	var amount:=shift_salary+quality+pending_rewards+objective+shift_allowance+medal_bonus
-	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":shift_allowance,"specialty":shift_specialty,"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes,"traffic":traffic_jobs}
+	var profile_pay:=specialty_premium()
+	var amount:=shift_salary+quality+pending_rewards+objective+shift_allowance+profile_pay+medal_bonus
+	var row: Dictionary={"shift":shift_number,"salary":shift_salary,"quality":quality,"rewards":pending_rewards,"objective":objective,"objective_kind":objective_kind,"allowance":shift_allowance,"specialty":shift_specialty,"specialty_premium":profile_pay,"specialty_jobs":specialty_claims.size(),"medal_bonus":medal_bonus,"medals":medals.duplicate(),"total":amount,"cases":correct_cases,"calls":calls_done,"chases":chases_done,"mistakes":mistakes,"traffic":traffic_jobs}
 	service_stats=settlement_stats()
 	service_stats["income"]=int(service_stats["income"])+amount
 	earned_awards.append_array(medals)
@@ -282,6 +328,9 @@ func start_shift() -> bool:
 		specialty=0
 	shift_specialty=specialty
 	shift_allowance=int(SPECIALTIES[shift_specialty]["allowance"])
+	specialty_premium_enabled=true
+	specialty_cursor=0
+	specialty_claims.clear()
 	objective_kind=posmod(shift_number-1,3) if shift_specialty==0 else 2+shift_specialty
 	if review_enabled:
 		var rotation: Array=DUTY_ROTATIONS[shift_specialty]
@@ -299,7 +348,7 @@ func start_shift() -> bool:
 	return true
 
 func serialize() -> Dictionary:
-	return {"review_enabled":review_enabled,"last_review_shift":last_review_shift,"traffic_jobs":traffic_jobs,"rank_schema":3,"economy_schema":3,"shift_pay_rank":shift_pay_rank,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
+	return {"review_enabled":review_enabled,"last_review_shift":last_review_shift,"traffic_jobs":traffic_jobs,"rank_schema":3,"economy_schema":3,"shift_pay_rank":shift_pay_rank,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"specialty_premium_v":1 if specialty_premium_enabled else 0,"specialty_cursor":specialty_cursor,"specialty_claims":specialty_claims.keys(),"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
 	review_enabled=review_enabled or bool(data.get("review_enabled",false))
@@ -325,6 +374,19 @@ func restore(data: Dictionary) -> void:
 	specialty=clampi(int(data.get("specialty",0)),0,SPECIALTIES.size()-1)
 	shift_specialty=clampi(int(data.get("shift_specialty",0)),0,SPECIALTIES.size()-1)
 	shift_allowance=clampi(int(data.get("shift_allowance",0)),0,int(SPECIALTIES[shift_specialty]["allowance"]))
+	specialty_premium_enabled=int(data.get("specialty_premium_v",0))==1
+	var playlist: Array=SPECIALTY_CALLS[shift_specialty]
+	specialty_cursor=posmod(int(data.get("specialty_cursor",0)),playlist.size()) if not playlist.is_empty() else 0
+	specialty_claims.clear()
+	var tasks: Variant=data.get("specialty_claims",[])
+	if specialty_premium_enabled and tasks is Array:
+		for token in tasks:
+			if specialty_claims.size()>=SPECIALTY_LIMIT: break
+			if not token is String: continue
+			var pieces: PackedStringArray=token.split(":")
+			if pieces.size()!=2 or not pieces[1].is_valid_int() or int(pieces[1])<0: continue
+			if (pieces[0]=="dispatch" and shift_specialty in [1,2]) or (pieces[0]=="junction" and shift_specialty==1) or (pieces[0]=="pursuit" and shift_specialty==3):
+				specialty_claims[token]=true
 	var stats: Variant=data.get("service_stats",{})
 	for key in service_stats.keys():
 		service_stats[key]=maxi(0,int(stats.get(key,0))) if stats is Dictionary else 0

@@ -5,7 +5,8 @@ import tempfile
 import unittest
 import zipfile
 
-from android_release_readiness import PUBLIC_TEST_CERT, parse_badging, report
+from android_align_unsigned import align
+from android_release_readiness import PUBLIC_TEST_CERT, parse_badging, report, require_static_16k
 
 
 def synthetic_elf(alignment):
@@ -48,6 +49,22 @@ class AndroidEvidenceTests(unittest.TestCase):
         self.assertNotIn("NATIVE_16KB_FIX_REQUIRED:lib/arm64-v8a/libfictional.so", r["open"])
         self.assertIn("STORE_AAB_AND_SPLIT_APK_NOT_VERIFIED", r["open"])
         self.assertEqual(["com.example.FICTIONAL"], r["manifest"]["permissions"])
+
+    def test_checked_alignment_offsets_and_manifest_extraction(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d) / "mock.zip", Path(d) / "aligned.zip"
+            with zipfile.ZipFile(src, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("lib/arm64-v8a/libgodot_android.so", synthetic_elf(16384))
+                archive.writestr("lib/arm64-v8a/libc++_shared.so", synthetic_elf(16384))
+            align(src, out)
+            fields = manifest("az.demo.trafficpolice.test", 36)
+            fields["min_sdk"] = 24
+            evidence = report(fields, out, PUBLIC_TEST_CERT)
+            require_static_16k(evidence, "A: android:extractNativeLibs=(type 0x12)0xffffffff")
+            self.assertEqual("ELF_AND_ACTUAL_ZIP_OFFSETS_PASS", evidence["android_16k_static"])
+            self.assertTrue(all(row["zip_offset_16k"] for row in evidence["libraries"].values()))
+            with self.assertRaisesRegex(ValueError, "extractNativeLibs=false"):
+                require_static_16k(evidence, "A: android:extractNativeLibs=(type 0x12)0x0")
 
     def test_incomplete_badging_rejected(self):
         with self.assertRaises(ValueError):

@@ -1,3 +1,10 @@
+## 1.6.0-rc.6 candidate: ownership, specialization, graphics and Android packaging
+
+- Verify garage entry, owning/switching/delivering/reselling, independent fuel/parts, and exact migration without cash duplication.
+- Preserve manual graphics during launch/resume/slow frames. Compare old and new CPU hot paths on the same fixture; do not claim whole-game FPS or phone temperatures from subsystem timing.
+- Verify three real police profile routes and ordinary work/pay without restrictions or retroactive bonuses.
+- Separate recent Android compatibility (signed APK Static ELF/ZIP/manifest checks) from actual 16 KiB runtime and Play requirements. Legacy RC5 stays immutable; do not uninstall existing Test data.
+
 ## 1.6.0-rc.5 candidate: service handovers, district accident and release evidence
 
 - Complete the existing playable service loops at the visible gameplay layer, not by a state-only message: actual receiving staff and patient load/unload, observable fire response, live station dispatch and safe doors. Keep modeled response non-graphic and readily testable.

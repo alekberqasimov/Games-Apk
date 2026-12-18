@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.6 · Garage, specializations and manual graphics
+
+Separate Android Test candidate, code 64, based on RC5 source 77150dbe7c8d4fe05d902147757e53a6e21b4d00 and immutable Test APK 44381d89def499deb17911f04e199b1a2a8b6119. Direct GitHub branch, no pull request or production operation. Keeps the Test package/certificate. The candidate moves to the API24+ Godot 4.8 line; **RC5 remains available for older Android 5/6**. Target API 36 and static 16 KiB gates are measured from the exact signed output; a real 16 KiB device and a phone thermal run have not been tested.
+
+[Personal garage](docs/PERSONAL_GARAGE_QA.md) · [Police specialist work](docs/POLICE_SPECIALTIES_QA.md) · [Graphics and measured CPU passes](docs/GRAPHICS_POLICY_QA.md) · [Android compatibility and exact limits](docs/RC6_ANDROID_QA.md).
+
+---
+
 # Traffic Police 1.6.0-rc.5 · Emergency handovers and release preparation
 
 Separate **Android Test candidate**, versionCode 63. Based on verified 1.6.0-rc.4 source `f022b3ff4d0bf14baf10c4e49e9472e494352cf0` (immutable Android Test publication `49633eee9972ba5fa542d922c8159fb80aaee824`), with the verified source-only CI checkout retained. Adds genuine second-patient collection, loading, transport and hospital handover; actual fire assistance progress; a live dispatch board, visible door transitions; and a bounded, naturally triggered two-car district incident. Same test package and public Test signer; not production and no Play account action.

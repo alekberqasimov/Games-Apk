@@ -9,21 +9,22 @@ func _initialize() -> void:
 
 func probe() -> void:
 	var budget:=FrameBudget.new()
+	budget.configure(true,0)
 	for i in range(360):
-		assert(not budget.observe(1.0/60.0,2))
+		assert(not budget.observe(1.0/60.0))
 	assert(budget.limit==2)
-	budget.observe(0.240,2)
+	budget.observe(0.240)
 	for i in range(360):
-		assert(not budget.observe(1.0/60.0,2))
+		assert(not budget.observe(1.0/60.0))
 	assert(budget.limit==2)
 	for i in range(140):
-		budget.observe(1.0/30.0,2)
+		budget.observe(1.0/30.0)
 	assert(budget.limit==1 and budget.changes==1)
 	for i in range(100):
-		budget.observe(1.0/20.0,2)
+		budget.observe(1.0/20.0)
 	assert(budget.limit==0 and budget.changes==2)
 	for i in range(180):
-		assert(not budget.observe(1.0/30.0,2))
+		assert(not budget.observe(1.0/30.0))
 	assert(budget.limit==0)
 	budget.reset()
 	assert(budget.limit==2)
@@ -31,6 +32,8 @@ func probe() -> void:
 	root.add_child(g)
 	assert(g.test_mode and g.cars.size()==48 and g.population.people.size()==70)
 	g.quality=2
+	g.graphics_auto=true
+	g.initialize_graphics()
 	g.frame_budget.limit=0
 	g.apply_quality()
 	g.apply_climate()
@@ -78,5 +81,5 @@ func probe() -> void:
 	assert(g.tablet_panel.visible)
 	g.history_open=false
 	g.refresh_tablet()
-	print("STABILITY_SMOKE_OK exact_queries=",samples," fallback=2->1->0"," focus_resume=true modal_reopen=true traffic=48/70")
+	print("STABILITY_SMOKE_OK exact_queries=",samples," opt_in_auto=2->1->0"," focus_resume=true modal_reopen=true traffic=48/70")
 	quit()

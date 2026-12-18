@@ -1,4 +1,9 @@
 extends RefCounted
+const PersonalGarage=preload("res://scripts/personal_garage.gd")
+var private_garage:=PersonalGarage.new()
+var parked_skin:=""
+var parked_visual: Node3D
+var world
 const Vehicle=preload("res://scripts/patrol_vehicle.gd")
 const ROLES := ["police","taxi","medical","fire"]
 const SHOP := Vector3(-8.4,0.16,23.5)
@@ -44,7 +49,7 @@ func saved(g) -> Dictionary:
 	var progress: Dictionary={"police":{"xp":g.career.xp,"rep":g.career.reputation,"rank":g.career.rank_index}}
 	for role in ["taxi","medical","fire"]: progress[role]=civilian_progress(g,role)
 	return {"v":1,"employed":g.profession!="none","role":g.profession,"history":history.duplicate(true),"personal":own_car,
-		"park":personal_pos,"yaw":personal_yaw,"upgrades":upgrades.duplicate(),"progress":progress}
+		"park":personal_pos,"yaw":personal_yaw,"upgrades":upgrades.duplicate(),"progress":progress,"private_garage":private_garage.saved()}
 
 func restore(g,d: Dictionary) -> void:
 	history.clear()
@@ -58,13 +63,18 @@ func restore(g,d: Dictionary) -> void:
 	if previous is Dictionary:
 		for key in ["taxi","medical","fire"]:
 			if previous.get(key,false)==true: upgrades[key]=true
-	own_car=d.get("personal",false)==true
-	var park: Variant=d.get("park",PERSONAL_BAY)
-	var heading:=float(d.get("yaw",PI))
-	var legal: bool=park is Vector3 and is_finite(heading) and (curb_valid(g,park,heading) or public_park_save(g,park,heading))
-	personal_pos=park if legal else PERSONAL_BAY
-	personal_yaw=heading if legal else PI
+	private_garage.restore(g,self,d)
+	read_active_car()
 	personal_driving=false
+
+func read_active_car() -> void:
+	var current: Dictionary=private_garage.car()
+	own_car=not current.is_empty()
+	personal_pos=current.get("park",PERSONAL_BAY)
+	personal_yaw=float(current.get("yaw",PI))
+
+func personal_grip(raw: float) -> float:
+	return private_garage.wet_grip(raw)
 
 func blocked_cases(g) -> bool:
 	return g.service_radio.active() or not g.no_open_cases() or not g.crew_radio_jobs.is_empty() or not g.transfers.jobs.is_empty() or g.field_support.active() or g.escort_unit_id>=0 or (g.response_id>=0 and g.response_role!="return")
@@ -100,12 +110,17 @@ func can_shop(g) -> bool:
 
 func offered(g,key: String) -> bool:
 	if not can_shop(g): return false
-	if key=="personal": return at(g,"shop")
+	if key=="personal": return at(g,"shop") and private_garage.ids().is_empty()
 	return key==g.profession
 
 func purchase(g,key: String) -> void:
 	if not g.profession_select.visible or not g.profession_select.shop or not GOODS.has(key) or not offered(g,key): return
-	if (own_car if key=="personal" else upgrades.get(key,false)):
+	if key=="personal":
+		private_garage.apply(g,self,"quick_buy","hatch")
+		g.profession_select.refresh()
+		g.update_hud()
+		return
+	if upgrades.get(key,false):
 		g.notice="Уже куплено."
 		return
 	var row: Dictionary=GOODS[key]
@@ -113,13 +128,7 @@ func purchase(g,key: String) -> void:
 		g.notice="Недостаточно игровых денег."
 		g.profession_select.refresh()
 		return
-	if key=="personal":
-		own_car=true
-		personal_pos=PERSONAL_BAY
-		personal_yaw=PI
-		sync_park()
-	else:
-		upgrades[key]=true
+	upgrades[key]=true
 	g.notice="Куплено: "+String(row.name)+". "+String(row.effect)
 	g.save_profile()
 	g.profession_select.refresh()
@@ -156,23 +165,26 @@ func near_personal(g) -> bool:
 
 func drive_personal(g) -> void:
 	if g.driving or g.taxi.active() or not near_personal(g) or blocked_cases(g) or not visible_controls(g): return
-	if not g.patrol_car.move_clear(personal_pos,personal_yaw,g.drive_obstacles,g.population.bodies,false):
+	if not private_garage.pose_free(g,self,personal_pos,personal_yaw,true,false):
 		g.notice="Место у машины занято. Подождите, пока проезд освободится."
 		g.update_hud()
 		return
 	work_vehicle_pose=g.patrol_car.transform
-	g.patrol_car.rebuild_shell(g.art,0,"PRIVATE",Color("#47728c"),false,true)
+	var model: Dictionary=private_garage.model()
+	g.patrol_car.rebuild_shell(g.art,int(model.style),private_garage.licence(),model.paint,false,true)
+	private_garage.dressing(g,g.patrol_car.chassis)
 	g.patrol_car.set_meta("fleet_index",-1)
 	g.patrol_car.set_siren(false,false)
 	g.patrol_car.silent_beacons=false
 	g.patrol_car.speed=0.0
 	g.patrol_car.position=personal_pos
 	g.patrol_car.rotation.y=personal_yaw
-	g.patrol_car.max_forward=19.5
-	g.patrol_car.acceleration=3.95
-	g.patrol_car.brake_power=12.0
-	g.patrol_car.steering_response=5.3
-	g.patrol_car.traction=g.climate.grip()
+	var stats:=private_garage.stats()
+	g.patrol_car.max_forward=float(stats.speed)
+	g.patrol_car.acceleration=float(stats.accel)
+	g.patrol_car.brake_power=float(stats.brake)
+	g.patrol_car.steering_response=float(stats.steer)
+	g.patrol_car.traction=personal_grip(g.climate.grip())
 	personal_driving=true
 	g.career.player_on_duty=false
 	g.driving=true
@@ -192,19 +204,20 @@ func drive_personal(g) -> void:
 func park_personal(g) -> void:
 	if not personal_driving or not g.driving: return
 	var c=g.patrol_car
-	if absf(c.speed)>0.45 or (not curb_valid(g,c.position,c.rotation.y) and not g.parking.parked("market",c) and not g.parking.parked("cinema",c)):
+	if absf(c.speed)>0.45 or (not curb_valid(g,c.position,c.rotation.y) and not g.parking.parked("market",c) and not g.parking.parked("cinema",c) and not g.parking.private_parked(c)):
 		g.notice="Остановитесь вдоль обочины, не на перекрёстке."
 		g.update_hud()
 		return
 	var shift:=Vector3(1.7,0.08,0).rotated(Vector3.UP,c.rotation.y)
 	var access: Vector3=c.position+shift
-	if not g.walkable(access): access=c.position-shift
-	if not g.walkable(access):
+	if not g.foot_body_clear(access,access): access=c.position-shift
+	if not g.foot_body_clear(access,access):
 		g.notice="Нет безопасного места для выхода."
 		g.update_hud()
 		return
 	personal_pos=c.position
 	personal_yaw=c.rotation.y
+	private_garage.update_park(personal_pos,personal_yaw)
 	g.cancel_navigation(true)
 	g.clear_touches()
 	g.driving=false
@@ -224,6 +237,18 @@ func park_personal(g) -> void:
 
 func sync_park() -> void:
 	if not is_instance_valid(personal_stand): return
+	if parked_skin!=private_garage.active:
+		if is_instance_valid(parked_visual):
+			personal_stand.remove_child(parked_visual)
+			parked_visual.queue_free()
+		parked_skin=private_garage.active
+		if own_car:
+			parked_visual=Node3D.new()
+			personal_stand.add_child(parked_visual)
+			var row:=private_garage.model()
+			world.art.make_vehicle(parked_visual,row.paint,int(row.style),false,private_garage.licence())
+			private_garage.dressing(world,parked_visual)
+			world.art.optimize_civilian(parked_visual)
 	personal_stand.position=personal_pos
 	personal_stand.rotation.y=personal_yaw
 	personal_stand.visible=own_car and not personal_driving
@@ -243,6 +268,7 @@ func build_shop(g) -> void:
 	g.taxi.label3(g,"МАСТЕРСКАЯ  •  МАЯК",Vector3(-12.72,4.44,24.0),0.0105,ACCENTS["shop"],PI/2)
 
 func build(g) -> void:
+	world=g
 	for role in ["police","taxi","medical","fire","shop"]:
 		var p: Vector3=g.STATION_POINT if role=="police" else (SHOP if role=="shop" else g.taxi.base_for(role))
 		var k:=Node3D.new()
@@ -259,7 +285,5 @@ func build(g) -> void:
 		label.visibility_range_end=22.0
 	personal_stand=Node3D.new()
 	g.add_child(personal_stand)
-	g.art.make_vehicle(personal_stand,Color("#47728c"),0,false,"PRIVATE")
-	g.art.optimize_civilian(personal_stand)
 	g.parked_bodies.append(personal_stand)
 	sync_park()

@@ -1,3 +1,11 @@
+## 1.6.0-rc.6 (Android Test, code 64) · Choice stays with the player
+
+- Fixed the Android startup/resume policy that forced a low session limit and collapsed normal Low into Ultra Low. Manual default is honored and persisted. Adaptive is a separate opt-in with explicit Low or Medium floor; it never selects Ultra Low.
+- Cut CPU work in matched traffic-signal rendering and persistent pedestrian broad-phase memberships, keeping exact crossing and traffic behavior. Reported timings are subsystem A/B measurements, not claims about whole-game Android FPS or heat.
+- Added the physical «Маяк» catalog with five fictional models and up to 20 owned vehicles. Buy without selling, select one independent live car, deliver to a clear bay, upgrade or resell with confirmation, and maintain independent tanks, parts, legal parking and exact paid receipts. Older personal hatchbacks migrate without a new charge.
+- Added real specialty radio work for Traffic, Response and Intercept using existing lawful success paths and capped premiums at regular shift settlement, without changing general work or historic pay. Seven police choices show speed/acceleration in their existing rank-based garage.
+- Tests use pinned Godot 4.8/Android tools, verify actual target/min SDK, both arm64 ELF/native ZIP offsets, same signer and byte-equivalent publication. Android 5/6 remain on RC5. Device compatibility and Play publication are separate, not inferred from static 16 KiB verification.
+
 ## 1.6.0-rc.5 (Android Test, code 63) · Complete visible dispatch loops
 
 - The second EMS crew now walks to, carries, loads, transports and delivers the same second patient prop at a marked hospital handover. Only actual hospital acceptance closes the route; timeouts and restarts cannot fake completion or pay, and repeated requests cannot duplicate a result.

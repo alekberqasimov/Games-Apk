@@ -12,6 +12,20 @@ var statement: Label
 var sub: Label
 var back: Button
 var stock: Dictionary={}
+var garage_open:=false
+var catalog:=false
+var garage_selected:=""
+var garage_page:=0
+var garage_pending:=""
+var garage_pending_id:=""
+var garage_controls: Dictionary={}
+var garage_rows: Array[Button]=[]
+var garage_targets: Dictionary={}
+var garage_buttons: Array[Button]=[]
+var garage_title: Label
+var garage_details: Label
+var garage_footer: Label
+const PAGE_SIZE:=5
 
 func label_for(text_value: String,px: int,c: Color) -> Label:
 	var l:=Label.new()
@@ -34,7 +48,7 @@ func setup(game) -> void:
 	back.text="Назад"
 	back.focus_mode=Control.FOCUS_NONE
 	g.hud_button_style(back,"default")
-	back.pressed.connect(g.close_professions)
+	back.pressed.connect(leave_view)
 	add_child(back)
 	actions.append(back)
 	for id in CityEmployment.GOODS:
@@ -48,6 +62,15 @@ func setup(game) -> void:
 		add_child(b)
 		stock[key]=b
 		actions.append(b)
+	garage_title=label_for("",25,Color("#f5f8fe"))
+	garage_details=label_for("",20,Color("#b7d8e8"))
+	garage_footer=label_for("",18,Color("#f0d39a"))
+	for id in ["open","owned","catalog","prev","next","buy","pick","deliver","sell","brakes","tyres","power","cancel","confirm"]:
+		var key: String=id
+		garage_controls[key]=garage_button("Private_"+key,func(): garage_action(key))
+	for i in range(PAGE_SIZE):
+		var pos:=i
+		garage_rows.append(garage_button("Private_Row"+str(pos),func(): garage_action("row"+str(pos))))
 	hide()
 
 func layout(bounds: Vector2) -> void:
@@ -57,6 +80,9 @@ func layout(bounds: Vector2) -> void:
 
 func present(as_shop: bool) -> void:
 	shop=as_shop
+	garage_open=false
+	garage_pending=""
+	garage_pending_id=""
 	show()
 	refresh()
 	queue_redraw()
@@ -72,6 +98,11 @@ func refresh() -> void:
 	g.place_control(statement,Rect2(x+20,top+151,w-40,170))
 	g.place_control(sub,Rect2(x+20,top+491,w-40,92))
 	for b in stock.values(): b.hide()
+	for b in garage_buttons: b.hide()
+	for l in [garage_title,garage_details,garage_footer]: l.hide()
+	if shop and garage_open:
+		refresh_garage(w,x,top)
+		return
 	var role: String=g.profession
 	if shop:
 		header.text="МАСТЕРСКАЯ / СНАРЯЖЕНИЕ"
@@ -85,8 +116,13 @@ func refresh() -> void:
 			b.disabled=(g.employment.own_car if key=="personal" else g.employment.upgrades.get(key,false)) or g.career.balance<int(row.price)
 			b.text="%s  ·  %d AZN\n%s"%[row.name,row.price,row.effect]
 			if b.visible:
-				g.place_control(b,Rect2(x+20,top+245+n*95,w-40,79))
+				g.place_control(b,Rect2(x+20,top+245+n*82,w-40,70))
 				n+=1
+		if g.employment.at(g,"shop"):
+			var open: Button=garage_controls.open
+			open.text="Личный гараж и каталог  ·  %d машин"%g.employment.private_garage.ids().size()
+			open.visible=true
+			g.place_control(open,Rect2(x+20,top+245+n*82,w-40,70))
 		return
 	header.text="РАБОТА"
 	if role=="none":
@@ -100,6 +136,171 @@ func refresh() -> void:
 		var last: Dictionary=g.employment.history.back()
 		sub.text+="\nПоследняя запись: %s · %s"%[{"hired":"Трудоустройство","resigned":"Увольнение","legacy":"Перенос профиля"}[last.action],NAMES[last.role]]
 
+func garage_button(node_name: String,action: Callable) -> Button:
+	var b:=Button.new()
+	b.name=node_name
+	b.focus_mode=Control.FOCUS_NONE
+	b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	g.hud_button_style(b,"access")
+	b.add_theme_font_size_override("font_size",19)
+	b.pressed.connect(action)
+	add_child(b)
+	b.hide()
+	garage_buttons.append(b)
+	return b
+
+func input_actions() -> Array[Button]:
+	return actions+garage_buttons if shop else actions
+
+func leave_view() -> void:
+	if shop and garage_open:
+		garage_open=false
+		garage_pending=""
+		garage_pending_id=""
+		refresh()
+		queue_redraw()
+	else: g.close_professions()
+
+func garage_list() -> Array:
+	return g.employment.private_garage.MODELS.keys() if catalog else g.employment.private_garage.ids()
+
+func garage_action(key: String) -> void:
+	if not visible or not shop or not g.employment.can_shop(g) or not g.employment.at(g,"shop") or g.fuel_stops.foot_recovery: return
+	var garage=g.employment.private_garage
+	if key=="open":
+		garage_open=true
+		catalog=garage.ids().is_empty()
+		garage_page=0
+		garage_selected=""
+	elif not garage_open:
+		return
+	elif key in ["owned","catalog"]:
+		catalog=key=="catalog"
+		garage_page=0
+		garage_selected=""
+	elif key in ["prev","next"]:
+		garage_page+=1 if key=="next" else -1
+		garage_selected=""
+	elif key.begins_with("row"):
+		var row:=int(key.trim_prefix("row"))
+		if not garage_targets.has(row): return
+		garage_selected=garage_targets[row]
+	elif key=="cancel":
+		pass
+	elif key=="confirm":
+		if garage_pending.is_empty() or garage_pending_id!=garage_selected: return
+		var action:=garage_pending
+		var item:=garage_pending_id
+		garage_pending=""
+		garage_pending_id=""
+		if garage.apply(g,g.employment,action,item,true) and action=="buy":
+			catalog=false
+			garage_selected=String(garage.ids().back())
+			garage_page=floori(float(garage.ids().size()-1)/PAGE_SIZE)
+		refresh()
+		g.update_hud()
+		return
+	elif key=="pick":
+		garage.apply(g,g.employment,"select",garage_selected)
+		refresh()
+		g.update_hud()
+		return
+	elif key in ["buy","deliver","sell","brakes","tyres","power"]:
+		if (catalog and key!="buy") or (not catalog and key=="buy"): return
+		if not garage.reason(g,g.employment,key,garage_selected).is_empty(): return
+		garage_pending=key
+		garage_pending_id=garage_selected
+		refresh()
+		return
+	else: return
+	garage_pending=""
+	garage_pending_id=""
+	refresh()
+	queue_redraw()
+
+func place_garage(key: String,caption: String,rect: Rect2,disabled:=false) -> void:
+	var b: Button=garage_controls[key]
+	b.text=caption
+	b.disabled=disabled
+	b.show()
+	g.place_control(b,rect)
+
+func refresh_garage(w: float,x: float,top: float) -> void:
+	var garage=g.employment.private_garage
+	header.text="ЛИЧНЫЙ ГАРАЖ «МАЯК»"
+	statement.text=""
+	sub.text=""
+	var entries:=garage_list()
+	var pages:=maxi(1,ceili(float(entries.size())/PAGE_SIZE))
+	garage_page=clampi(garage_page,0,pages-1)
+	var page_start:=garage_page*PAGE_SIZE
+	if not entries.has(garage_selected):
+		garage_selected=String(entries[page_start]) if entries.size()>page_start else ""
+	var left:=floorf((w-65.0)*.42)
+	var gx:=x+20.0+left+24.0
+	var right:=x+w-18.0-gx
+	place_garage("owned","Мои машины (%d)"%garage.ids().size(),Rect2(x+20,top+119,left*.50-5,48),not catalog)
+	place_garage("catalog","Каталог",Rect2(x+20+left*.50,top+119,left*.50,48),catalog)
+	garage_targets.clear()
+	for i in range(PAGE_SIZE):
+		if page_start+i>=entries.size(): break
+		var id:=String(entries[page_start+i])
+		garage_targets[i]=id
+		var b:=garage_rows[i]
+		var item: Dictionary=garage.MODELS[id] if catalog else garage.model(id)
+		b.text=("%s%s   ·   %s"%["› " if garage_selected==id else "",item.name,("%d AZN"%int(item.price) if catalog else garage.licence(id))])+("   ✓" if not catalog and garage.active==id else "")
+		b.show()
+		b.disabled=false
+		g.place_control(b,Rect2(x+20,top+179+i*59,left,51))
+	if pages>1:
+		place_garage("prev","‹  %d / %d"%[garage_page+1,pages],Rect2(x+20,top+484,left*.5-5,48),garage_page==0)
+		place_garage("next","Далее  ›",Rect2(x+20+left*.5,top+484,left*.5,48),garage_page+1>=pages)
+	for l in [garage_title,garage_details,garage_footer]: l.show()
+	g.place_control(garage_title,Rect2(gx,top+129,right,48))
+	g.place_control(garage_details,Rect2(gx,top+177,right,151))
+	g.place_control(garage_footer,Rect2(x+19,top+544,w-38,52))
+	garage_footer.text=g.notice
+	if garage_selected.is_empty():
+		garage_title.text="В гараже пока нет машин"
+		garage_details.text="Баланс: %d AZN
+Выберите модель в каталоге.
+Покупки оплачиваются только игровыми деньгами."%g.career.balance
+		return
+	var row: Dictionary=garage.MODELS[garage_selected] if catalog else garage.model(garage_selected)
+	var stats: Dictionary=garage.stats(garage_selected) if not catalog else row
+	garage_title.text="%s  /  %s"%[row.name,row.kind]
+	var base: float=float(row.wear)
+	garage_details.text="Баланс %d AZN  ·  Скорость до %d км/ч
+Разгон %.1f  ·  Тормоза %.1f  ·  Руль %.1f
+Расход %.1f л/км · игровой масштаб"%[g.career.balance,roundi(float(stats.speed)*3.6),float(stats.accel),float(stats.brake),float(stats.steer),base*3.0]
+	if catalog:
+		garage_details.text+="
+Цена: %d AZN · хранение без обязательной продажи"%int(row.price)
+		if garage_pending.is_empty():
+			place_garage("buy","Купить %s"%row.name,Rect2(gx,top+334,right,52),not garage.reason(g,g.employment,"buy",garage_selected).is_empty())
+	else:
+		garage_details.text+="
+Топливо %.1f л  ·  %s"%[g.fuel_stops.level(garage_selected),"в городе" if garage.active==garage_selected else "в гараже"]
+		garage_details.text+="
+"+garage.part_description(garage_selected)
+		if garage_pending.is_empty():
+			var half: float=right*.5
+			place_garage("pick","Вывести в город",Rect2(gx,top+332,half-4,48),not garage.reason(g,g.employment,"select",garage_selected).is_empty())
+			place_garage("deliver","На выдачу у Маяка",Rect2(gx+half+4,top+332,half-4,48),not garage.reason(g,g.employment,"deliver",garage_selected).is_empty())
+			var i:=0
+			for part in garage.PARTS:
+				var label: String=garage.PARTS[part].name
+				var width:=right/3.0
+				place_garage(part,"%s · %d"%[label,int(garage.PARTS[part].price)],Rect2(gx+width*i,top+386,width-5,45),not garage.reason(g,g.employment,part,garage_selected).is_empty())
+				i+=1
+			place_garage("sell","Продать · +%d AZN"%int(row.sale),Rect2(gx,top+442,right,48))
+	if not garage_pending.is_empty():
+		var half: float=right*.5
+		place_garage("cancel","Не менять",Rect2(gx,top+422,half-4,51))
+		place_garage("confirm",garage.purchase_text(g,garage_pending,garage_pending_id),Rect2(gx,top+355,right,54),not garage.reason(g,g.employment,garage_pending,garage_pending_id).is_empty())
+		garage_footer.text="Проверьте автомобиль и цену. Операция сохранится только целиком."
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("#0d1826"))
 	var w:=minf(1100.0,size.x-90.0)
@@ -108,5 +309,6 @@ func _draw() -> void:
 	for step in range(0,19):
 		var offset:=float(step)*80.0
 		draw_line(Vector2(offset,0),Vector2(offset+330,size.y),Color("#17273b"),1)
-	draw_rect(Rect2(x,top+126,w,324),Color("#192a40"))
-	draw_rect(Rect2(x,top+126,5,324),Color("#70daca"))
+	var panel_height:=418.0 if garage_open else 324.0
+	draw_rect(Rect2(x,top+126,w,panel_height),Color("#192a40"))
+	draw_rect(Rect2(x,top+126,5,panel_height),Color("#70daca"))

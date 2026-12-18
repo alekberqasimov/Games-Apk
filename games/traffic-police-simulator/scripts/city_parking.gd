@@ -1,5 +1,6 @@
 extends RefCounted
 const CitySpace=preload("res://scripts/city_space.gd")
+const PatrolVehicle=preload("res://scripts/patrol_vehicle.gd")
 const CENTERS := {
 	"police":[Vector3(11.13,0.08,-19),Vector3(11.13,0.08,-26)],
 	"taxi":[Vector3(-11.13,0.08,-23),Vector3(-11.13,0.08,-32.4)],
@@ -16,6 +17,8 @@ const APRONS := {
 	"cinema":Rect2(-12.8,-58.0,6.6,19.3),
 	"market":Rect2(6.2,-78.9,6.6,16.7)
 }
+const PRIVATE_BAYS := [Vector3(-11.13,.08,19.7),Vector3(-11.13,.08,27.4)]
+const PRIVATE_APRON := Rect2(-12.8,15.9,6.6,15.1)
 const SLOT_HALF:=Vector2(1.48,2.99)
 const LABELS := {"police":"ДПС","taxi":"ТАКСИ","medical":"СКОРАЯ","fire":"ПОЖАРНЫЕ","market":"РЫНОК","cinema":"КИНО"}
 var g
@@ -25,12 +28,23 @@ var signs: Dictionary={}
 func setup(game) -> void:
 	g=game
 	for rect in APRONS.values(): g.city_space.add_forecourt(rect)
+	g.city_space.add_forecourt(PRIVATE_APRON)
 
 func infrastructure(pos: Vector3,margin:=0.36) -> bool:
 	var p:=Vector2(pos.x,pos.z)
+	if PRIVATE_APRON.grow(margin).has_point(p): return true
 	for rect in APRONS.values():
 		if (rect as Rect2).grow(margin).has_point(p): return true
 	return false
+
+func private_lamp_offset(pole: Vector3) -> float:
+	if not PRIVATE_APRON.grow(.36).has_point(Vector2(pole.x,pole.z)): return 0.0
+	var before:=PRIVATE_APRON.position.y-.70-pole.z
+	var after:=PRIVATE_APRON.end.y+.70-pole.z
+	for dz in ([before,after] if absf(before)<absf(after) else [after,before]):
+		var p:=pole+Vector3(0,0,float(dz))
+		if not infrastructure(p) and g.RoadNetwork.roadside_clear(p,.15): return float(dz)
+	return 0.0
 
 func pose(role: String, index:=0) -> Vector3:
 	return CENTERS[role][index]
@@ -43,7 +57,7 @@ func build() -> void:
 	var surface: Material=art.material(Color("#243847"),0.93)
 	var paint: Material=art.material(Color("#a6d7e4"),0.55,0,0.24)
 	var stop_mark: Material=art.material(Color("#ffe49b"),0.55,0,0.32)
-	for rect in APRONS.values():
+	for rect in APRONS.values()+[PRIVATE_APRON]:
 		var q: Rect2=rect
 		var p:=q.get_center()
 		art.cube(g,Vector3(p.x,0.103,p.y),Vector3(q.size.x,0.10,q.size.y),surface)
@@ -61,6 +75,25 @@ func build() -> void:
 		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		marker.visibility_range_end=52.0
 		signs[role]=marker
+
+	for p in PRIVATE_BAYS:
+		for direction in [-1,1]:
+			art.cube(g,p+Vector3(direction*SLOT_HALF.x,0.106,0),Vector3(.085,.02,SLOT_HALF.y*2),paint)
+			art.cube(g,p+Vector3(0,.106,direction*SLOT_HALF.y),Vector3(SLOT_HALF.x*2,.02,.098),paint)
+		art.cube(g,p+Vector3(0,.107,1.89),Vector3(1.08,.019,.11),stop_mark)
+	var tag: Label3D=g.taxi.label3(g,"P · ВЫДАЧА",Vector3(-11.42,2.44,24.9),.0048,Color("#dec2ff"))
+	tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	tag.visibility_range_end=34.0
+
+func fits_private_pose(p: Vector3,angle: float) -> bool:
+	for point in PRIVATE_BAYS:
+		if fits_pose(p,angle,PatrolVehicle.HALF_WIDTH,PatrolVehicle.HALF_LENGTH,point): return true
+	return false
+
+func private_parked(car) -> bool:
+	for point in PRIVATE_BAYS:
+		if fits(car,point): return true
+	return false
 
 func fits_pose(p: Vector3,angle: float,w: float,l: float,center: Vector3) -> bool:
 	if not p.is_finite() or not is_finite(angle) or absf(p.y-center.y)>0.45: return false

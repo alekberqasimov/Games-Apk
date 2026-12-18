@@ -25,7 +25,7 @@ func setup(game) -> void:
 
 func key() -> String:
 	if foot_recovery and not stranded_key.is_empty(): return stranded_key
-	if g.employment.personal_driving: return "personal"
+	if g.employment.personal_driving: return g.employment.private_garage.active if not g.employment.private_garage.active.is_empty() else "personal"
 	if g.taxi.allowed(g): return String(g.taxi.role)
 	return "police"+str(clampi(int(g.fleet.selected),0,3))
 
@@ -43,7 +43,7 @@ func finite_amount(raw: Variant,limit: float, fallback: float) -> float:
 
 func set_level(amount: float, vehicle: String="") -> void:
 	var id:=key() if vehicle.is_empty() else vehicle
-	if id in VEHICLES: levels[id]=finite_amount(amount,CAPACITY,CAPACITY)
+	if id in VEHICLES or g.employment.private_garage.owns_id(id): levels[id]=finite_amount(amount,CAPACITY,CAPACITY)
 
 func write_cfg(cfg: ConfigFile) -> void:
 	cfg.set_value("fuel_stops","schema",1)
@@ -61,7 +61,7 @@ func read_cfg(cfg: ConfigFile) -> void:
 	if version==1:
 		var tanks: Variant=cfg.get_value("fuel_stops","tanks",{})
 		var saved_cans: Variant=cfg.get_value("fuel_stops","cans",{})
-		for id in VEHICLES:
+		for id in Array(VEHICLES)+g.employment.private_garage.ids():
 			if tanks is Dictionary and tanks.has(id): levels[id]=finite_amount(tanks[id],CAPACITY,CAPACITY)
 			if saved_cans is Dictionary and saved_cans.has(id): cans[id]=finite_amount(saved_cans[id],CAN_LITRES,0.0)
 	elif not cfg.has_section_key("fuel_stops","schema"):
@@ -76,7 +76,8 @@ func motion(previous: Vector3, throttle: float) -> void:
 	var moved:=previous.distance_to(g.patrol_car.position)
 	if moved<=0.0001: return
 	var was:=level()
-	set_level(maxf(0.0,was-moved*LITRES_PER_METRE*(0.85+0.20*clampf(absf(throttle),0.0,1.0))))
+	var wear: float=g.employment.private_garage.consumption() if g.employment.personal_driving else 1.0
+	set_level(maxf(0.0,was-moved*LITRES_PER_METRE*wear*(0.85+0.20*clampf(absf(throttle),0.0,1.0))))
 	if was>0.0001 and empty():
 		block_drive(true)
 		if not g.test_mode and not g.preview_mode: g.save_profile()
@@ -238,13 +239,34 @@ func purchase(index: int) -> void:
 	var receipt:=bill(index)
 	var fee:=int(receipt.fee)
 	var added:=float(receipt.litres)
-	if fee<=0 or added<0.1 or not g.career.spend(fee,"АЗС "+String(SITES[index].name)+" · %.1f л"%added):
+	if fee<=0 or added<0.1 or g.career.balance<fee:
 		g.notice="Недостаточно средств на топливо. Оплата не списана."
 		return
+	var private: bool=g.employment.personal_driving
+	var description:="АЗС "+String(SITES[index].name)+" · %.1f л"%added
+	if private: description+=" · "+g.employment.private_garage.licence()
+	var cash: int=g.career.balance
+	var old_expenses: int=g.career.service_stats["expenses"]
+	var prior_tank:=level()
+	var prior_receipts: Array[Dictionary]=[]
+	if private: prior_receipts=g.career.wallet_history.duplicate(true)
+	if not g.career.spend(fee,description): return
 	g.cancel_navigation(true)
-	set_level(level()+added)
-	g.notice="Топливо +%.1f л · оплачено %d AZN."%[added,fee]
-	save_and_refresh()
+	set_level(prior_tank+added)
+	if private and not g.test_mode and not g.preview_mode:
+		if g.save_profile()!=OK:
+			set_level(prior_tank)
+			g.career.balance=cash
+			g.career.service_stats["expenses"]=old_expenses
+			g.career.wallet_history=prior_receipts
+			g.notice="Сохранение не удалось. Заправка и оплата отменены."
+			g.update_hud()
+			return
+		g.notice="Топливо +%.1f л · оплачено %d AZN."%[added,fee]
+		g.update_hud()
+	else:
+		g.notice="Топливо +%.1f л · оплачено %d AZN."%[added,fee]
+		save_and_refresh()
 
 func safe_step_out() -> Vector3:
 	var c=g.patrol_car
