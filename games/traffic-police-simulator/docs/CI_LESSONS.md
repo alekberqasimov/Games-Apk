@@ -30,3 +30,6 @@ In v0.24.4, _physics_process advanced only civilian traffic while radio was visi
 
 ## v0.26.0 release discipline
 Prefer operationally minimal changes on actual 0.24.5 source: direct recall must restore patrol route and free the frozen case, selected-unit ordering must fall back if busy, dispatch menu closes all radio overlays. Add deterministic headless smoke for arrival, cancellation and emergency red-light policy. Do not claim unbuilt binary or physical Android acceptance; retain prior signed package identity and increment versionCode.
+
+## v0.28.0 automatic patrol stability
+Only real offense evidence may trigger a bounded autonomous task, never random civilians. Reuse traffic slots and patrol routing, clean up incident state and restore police goals. Distinguish the headless police cases from the in-device pursuit playtest. Require native and Android CI, preserve signing and increment versionCode before presenting exact APK.

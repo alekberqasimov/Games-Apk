@@ -1,3 +1,8 @@
+## v0.28.0 — combined v0.27 and v0.28 source update
+- v0.27: three resistance profiles for traffic pursuits based on civilian profile flags; preserve existing five-second backup and immediate safe capture at close proximity.
+- v0.28: autonomous evidence-based road enforcement with at most one live case, a 55-second scan budget and existing police vehicles. Police radio shows ongoing autonomous stops and total results, plus a lieutenant-ranked toggle.
+- Preserved existing manual backup, custody, route network, collision and test fixtures. Native regression covers pursuit compliance and candidate guards. Real-phone QA and advanced roadblock/foot arrest animations remain future work.
+
 ## v0.26.0 - combined v0.25/v0.26 crew and intelligent-driver batch
 - Radio menu lifecycle and live squad status: fixed close-radio behavior when requesting an incident or congestion job; selected patrol preferred but fallback to any free one, and dispatch counters for completion/failed/recall.
 - Job cancellation no longer changes the timestamp and waits for update; it restores assignments immediately and releases frozen incident targets.

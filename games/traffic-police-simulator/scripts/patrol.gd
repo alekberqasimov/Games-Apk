@@ -66,6 +66,7 @@ var citizen_detain_button: Button
 var citizen_log_button: Button
 var citizen_log_view := false
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
+const AutonomousPatrol = preload("res://scripts/autonomous_patrol.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
 const WorldClimate = preload("res://scripts/world_climate.gd")
@@ -155,6 +156,11 @@ var crew_radio_jobs: Dictionary={}
 var crew_radio_completed:=0
 var crew_radio_failed:=0
 var crew_radio_recalled:=0
+var autonomous_patrol_enabled:=true
+var autonomous_patrol_next:=65.0
+var autonomous_patrol_cursor:=0
+var autonomous_patrol_cases:=0
+var autonomous_patrol_completed:=0
 var crew_order_button: Button
 var crew_escort_button: Button
 var crew_recall_button: Button
@@ -1067,7 +1073,8 @@ func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor:
 	var s: float=c["s"]
 	var limit: float=c["desired"]
 	if c.get("fleeing",false):
-		limit=maxf(limit,19.0)
+		var escape_speed: float=19.0+float(pursuit.behavior)*0.65 if pursuit.active() and int(pursuit.target)==int(c["id"]) else 19.0
+		limit=maxf(limit,escape_speed)
 	limit*=traffic_factor if traffic_factor>=0.0 else climate.traffic_factor()
 	if not c.has("service_role") and not c.get("fleeing",false):
 		limit*=flow_factor if flow_factor>=0.0 else climate.flow_factor()
@@ -1909,8 +1916,9 @@ func request_stop() -> void:
 		c["refused_once"]=true
 		c["refusal"]=true
 		c["fleeing"]=true
-		pursuit.start(selected)
-		notice="Отказ остановиться. Приблизьтесь пешком или на машине; сирена не обязательна."
+		var threat: int=2 if c.get("wanted",false) or c.get("stolen",false) else (1 if int(c.get("driver_style",1))==2 else 0)
+		pursuit.start(selected,threat)
+		notice="%s. Отказ остановиться. Подкрепление ускоряет сдачу; сирена не обязательна."%pursuit.behavior_title()
 		update_hud()
 		return
 	park_target(selected)
@@ -2765,6 +2773,7 @@ func smoke_test() -> void:
 	checks+=traffic_hotpath_smoke()
 	checks+=radio_traffic_smoke()
 	checks+=crew_driver_026_smoke()
+	checks+=autonomous_pursuit_028_smoke()
 	checks+=pedestrian_grid_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
@@ -4649,6 +4658,7 @@ func build_radio_panel() -> void:
 	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
 	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
 	radio_menu_button(stack,"Отозвать экипаж",recall_radio_unit)
+	radio_menu_button(stack,"Автопатруль: вкл/выкл",toggle_autonomous_patrol)
 	radio_close_button=radio_menu_button(stack,"Закрыть",toggle_radio_panel)
 	radio_close_float=Button.new()
 	radio_close_float.text="✕ Закрыть рацию"
@@ -4687,11 +4697,22 @@ func toggle_radio_panel() -> void:
 	radio_close_float.show()
 	refresh_radio_panel()
 
+func toggle_autonomous_patrol() -> void:
+	if career.rank_index<7 or not career.can_accept():
+		notice="Управление автопатрулем доступно с лейтенанта во время смены."
+		refresh_radio_panel()
+		return
+	autonomous_patrol_enabled=not autonomous_patrol_enabled
+	if autonomous_patrol_enabled:
+		autonomous_patrol_next=clock+5.0
+	notice="Самостоятельное патрулирование: включено." if autonomous_patrol_enabled else "Самостоятельное патрулирование: новые задания отключены."
+	refresh_radio_panel()
+
 func refresh_radio_panel() -> void:
 	radio_info.text="РАЦИЯ | Вызовы: %d | Назначены: %d\n%s"%[radio_pending.size(),crew_radio_jobs.size(),notice]
 	radio_units.clear()
 	for id in ambient_patrol_ids:
-		var state: String="На вызове" if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
+		var state: String=("Самостоятельная проверка" if bool((crew_radio_jobs[id] as Dictionary).get("autonomous",false)) else "На вызове") if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
 		var distance: float=officer.position.distance_to((cars[id]["node"] as Node3D).position)
 		radio_units.add_item("ДПС-%02d · %s · %.0f м"%[radio_units.item_count+1,state,distance],id)
 		if id==radio_selected_unit:
@@ -4709,7 +4730,9 @@ func refresh_radio_panel() -> void:
 	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
 	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
 	radio_menu_actions[5].disabled=not controls_available or career.rank_index<9 or radio_units.item_count==0
-	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
+	radio_menu_actions[7].disabled=not controls_available or career.rank_index<7
+	radio_menu_actions[7].text="Автопатруль: выключить" if autonomous_patrol_enabled else "Автопатруль: включить"
+	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\nАвтопатруль: %s, проверок: %d / %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"ВКЛ" if autonomous_patrol_enabled else "ВЫКЛ",autonomous_patrol_completed,autonomous_patrol_cases,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
@@ -4826,6 +4849,48 @@ func restore_radio_unit(id: int,job: Dictionary) -> void:
 	if not car["turning"] and int(car.get("change_to",-1))<0:
 		car["next_edge"]=-1
 
+func update_autonomous_patrol() -> void:
+	if test_mode or preview_mode or indoors or not career.can_accept() or pursuit.active() or dispatch.active() or stopped_car>=0:
+		return
+	var active_auto:=false
+	for job in crew_radio_jobs.values():
+		if bool((job as Dictionary).get("autonomous",false)):
+			active_auto=true
+			break
+	if not AutonomousPatrol.should_launch(autonomous_patrol_enabled,clock,autonomous_patrol_next,not no_open_cases(),active_auto):
+		return
+	autonomous_patrol_next=clock+AutonomousPatrol.SCAN_SECONDS
+	var selected_unit: int=-1
+	var target: int=-1
+	for offset in range(cars.size()):
+		var index: int=posmod(autonomous_patrol_cursor+offset,cars.size())
+		var candidate: Dictionary=cars[index]
+		if AutonomousPatrol.violation(candidate,clock)=="" or not incident_candidate(index):
+			continue
+		for id in ambient_patrol_ids:
+			var car: Dictionary=cars[id]
+			if not AutonomousPatrol.free_patrol(car,crew_radio_jobs.has(id),id==escort_unit_id,transfers.jobs.has(id)) or int(car["edge"])==int(candidate["edge"]):
+				continue
+			selected_unit=id
+			target=index
+			break
+		if target>=0:
+			break
+	if target<0:
+		return
+	var patrol: Dictionary=cars[selected_unit]
+	var offender: Dictionary=cars[target]
+	var offense: String=AutonomousPatrol.violation(offender,clock)
+	crew_radio_jobs[selected_unit]={"target":target,"goals":(patrol["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-2,"status":"enroute","autonomous":true,"offense":offense}
+	offender["state"]="incident"
+	offender["speed"]=0.0
+	patrol["patrol_goals"]=[int(offender["edge"])]
+	patrol["patrol_goal_index"]=0
+	patrol["next_edge"]=-1
+	autonomous_patrol_cases+=1
+	autonomous_patrol_cursor=posmod(target+1,cars.size())
+	notice="Рация: экипаж самостоятельно выявил нарушение (%s)."%offense
+
 func update_radio_jobs() -> void:
 	for id in crew_radio_jobs.keys():
 		var job: Dictionary=crew_radio_jobs[id]
@@ -4870,6 +4935,18 @@ func update_radio_jobs() -> void:
 			if not job.has("arrival"):
 				job["arrival"]=clock
 			if clock-float(job["arrival"])<5.0:
+				continue
+			if bool(job.get("autonomous",false)):
+				victim["state"]="drive"
+				victim["speed"]=0.0
+				victim["recheck_after"]=clock+AutonomousPatrol.RECHECK_SECONDS
+				victim["red_light"]=false
+				victim["peak"]=0.0
+				restore_radio_unit(int(id),job)
+				crew_radio_jobs.erase(id)
+				crew_radio_completed+=1
+				autonomous_patrol_completed+=1
+				notice="Рация: экипаж оформил нарушение (%s) и вернулся к патрулю."%String(job.get("offense","Проверка"))
 				continue
 			if not job.has("delivery") and car.get("unit_kind","car")!="motorcycle" and PoliceRecords.detention_required(victim) and not custody.unavailable(driver_key(victim),career.shift_number):
 				var goal: int=-1
@@ -5131,6 +5208,7 @@ func finish_dispatch(outcome: String) -> void:
 
 func update_dispatch(dt: float) -> void:
 	update_radio_jobs()
+	update_autonomous_patrol()
 	if not test_mode and not preview_mode and career.can_accept() and clock>=radio_next_at:
 		radio_next_at=clock+25.0
 		if not dispatch_available() and radio_pending.size()<3:
@@ -8789,6 +8867,40 @@ func crew_driver_026_smoke() -> int:
 	assert(not may_run_red({"service_role":"ambient_patrol","personality":2,"id":15,"hops":0}))
 	checks+=1
 	print("CREW_DRIVER_026_SMOKE_OK selected_fallback=true arrival=true recall=true red_light_guard=true")
+	return checks
+
+func autonomous_pursuit_028_smoke() -> int:
+	var checks:=0
+	var normal:=PursuitSession.new()
+	var risky:=PursuitSession.new()
+	normal.start(2)
+	risky.start(2,2)
+	assert(normal.behavior==0 and risky.behavior_title()=="Разыскиваемый")
+	for k in range(4):
+		assert(normal.tick(1.0,18.0,false,true)=="")
+		assert(risky.tick(1.0,18.0,false,true)=="")
+	assert(normal.compliance>risky.compliance and risky.active())
+	assert(risky.tick(0.05,8.0,false,true)=="surrender")
+	checks+=4
+	var offender: Dictionary={"state":"drive","turning":false,"peak":85.0,"recheck_after":0.0}
+	assert(AutonomousPatrol.violation(offender,clock)=="Скорость")
+	offender["red_light"]=true
+	assert(AutonomousPatrol.violation(offender,clock)=="Красный свет")
+	offender["wanted"]=true
+	assert(AutonomousPatrol.violation(offender,clock)=="Розыск")
+	offender["service_role"]="ambient_patrol"
+	assert(AutonomousPatrol.violation(offender,clock)=="")
+	offender.erase("service_role")
+	offender["state"]="incident"
+	assert(AutonomousPatrol.violation(offender,clock)=="")
+	checks+=5
+	assert(not AutonomousPatrol.should_launch(false,200.0,80.0,false,false))
+	assert(AutonomousPatrol.should_launch(true,200.0,80.0,false,false))
+	assert(not AutonomousPatrol.should_launch(true,200.0,80.0,false,true))
+	assert(not AutonomousPatrol.free_patrol({"state":"drive","turning":false},true,false,false))
+	assert(AutonomousPatrol.free_patrol({"state":"drive","turning":false},false,false,false))
+	checks+=5
+	print("AUTONOMOUS_PURSUIT_028_SMOKE_OK profiles=3 offense_priority=true rate_limit=true active_case_guard=true")
 	return checks
 
 func career_traffic_batch_smoke() -> int:
