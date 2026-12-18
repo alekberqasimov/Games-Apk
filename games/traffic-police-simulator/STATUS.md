@@ -1,3 +1,9 @@
+# Traffic Police 1.6.0-rc.3 · Siren and roof-flash hotfix
+
+Separate Android Test candidate, code 61, based on verified 1.6.0-rc.2 source `4081d32971ee152cd0dab75ec2fac25303d79274`. Corrects missing/weak siren cues only: unoccluded rooftop lenses on Low/Ultra Low, audible player and routed spatial mixes, and service HUD availability at checkout. Prior branches and unrelated mechanics unchanged. [Audio, rendered-pixel evidence and phone steps](docs/SIREN_AV_QA.md). Physical Android follow-up pending.
+
+---
+
 # Traffic Police 1.6.0-rc.2 · District events and emergency priority
 
 Separate Android Test branch, code 60, based on verified 1.6.0-rc.1 source `c9380e8034237f25a5758cf219d561c8105b2823`. Prior builds and main stay unchanged. Covers points 4, 5, 6, 6.1 and associated checks in 13. Includes district events, expanded road-routed reserves and role-colored, adjustable sirens with safety-first yielding. Additions for points 7–10 are deferred. [Full 15-point report and manual acceptance](docs/INCIDENTS_AND_RESPONSE_QA.md). Physical device acceptance remains open, not stable.

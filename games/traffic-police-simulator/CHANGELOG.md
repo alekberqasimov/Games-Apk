@@ -1,5 +1,12 @@
 # 1.5.0-rc.2 • Park and plaza camera clearance (Android Test)
 
+## 1.6.0-rc.3 (Android Test, code 61)
+
+- Raised and widened role-colored roof lenses above finished EMS, fire and patrol bodies. Unshaded lenses remain visible without dynamic lighting.
+- Clarified service HUD availability and made the player’s siren directly audible in both views; kept adjustable, directional dispatched sirens and saved mute.
+- Added measured mixer and daytime rendered-pixel gates; no unrelated gameplay changes.
+
+
 ## 1.6.0-rc.2 (Android Test, code 60)
 
 - Added finite district queues, market/stop and alley gatherings, and a moving police patrol event.

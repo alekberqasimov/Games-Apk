@@ -22,6 +22,11 @@ var siren_on := false
 var siren_audible := true
 var siren_volume := 40
 var beacon_role := "police"
+var local_siren := false
+var cabin_siren: AudioStreamPlayer
+var beacon_mount: MeshInstance3D
+var beacon_stock_height:=1.74
+var beacon_nonsvc:=false
 var silent_beacons := false
 var high_beam := false
 var indicator := 0 # -1 left, +1 right, 2 hazard
@@ -257,6 +262,8 @@ func make_motorcycle(art,paint: Color,plate: String) -> void:
 	shell.set_meta("vehicle_plate",plate)
 
 func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8"),taxi_livery: bool=false,private_livery: bool=false) -> void:
+	beacon_nonsvc=taxi_livery or private_livery
+	beacon_stock_height=1.74+(0.23 if style==1 else 0.0)
 	if is_instance_valid(shell):
 		remove_child(shell)
 		shell.queue_free()
@@ -279,16 +286,21 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8"),ta
 	body_roll=0.0
 	blue_material=StandardMaterial3D.new()
 	blue_material.albedo_color=Color("#2048a0")
+	blue_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	blue_material.emission_enabled=true
 	blue_material.emission=Color("#307aff")
 	red_material=StandardMaterial3D.new()
 	red_material.albedo_color=Color("#9d2535")
+	red_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	red_material.emission_enabled=true
 	red_material.emission=Color("#ff3344")
 	blue=shell.get_meta("blue_lens") as MeshInstance3D
 	red=shell.get_meta("red_lens") as MeshInstance3D
 	blue.material_override=blue_material
 	red.material_override=red_material
+	blue.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	red.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beacon_mount=art.cube(chassis,Vector3.ZERO,Vector3(1.21,0.075,0.43),art.material(Color("#14222c"),0.72))
 	set_beacon_role(beacon_role)
 	brake_material=StandardMaterial3D.new()
 	brake_material.albedo_color=Color("#8f2934")
@@ -345,9 +357,13 @@ func setup_visuals(art) -> void:
 	siren_audio=AudioStreamPlayer3D.new()
 	siren_audio.stream=make_siren()
 	set_siren_volume(siren_volume)
-	siren_audio.unit_size=5.0
-	siren_audio.max_distance=60.0
+	siren_audio.unit_size=13.0
+	siren_audio.max_distance=77.0
 	add_child(siren_audio)
+	cabin_siren=AudioStreamPlayer.new()
+	cabin_siren.stream=siren_audio.stream
+	add_child(cabin_siren)
+	set_siren_volume(siren_volume)
 	engine_audio=make_spatial_loop(0,8.0)
 	tire_audio=make_spatial_loop(1,6.0)
 	impact_audio=AudioStreamPlayer3D.new()
@@ -549,41 +565,78 @@ func play_impact() -> void:
 
 func set_beacon_role(role: String) -> void:
 	beacon_role=role
-	if is_instance_valid(blue_material):
-		blue_material.albedo_color=Color("#9d2535") if role=="medical" else Color("#2048a0")
-		blue_material.emission=Color("#ff3344") if role=="medical" else Color("#307aff")
+	if not is_instance_valid(blue) or not is_instance_valid(red): return
+	var usable:=role in ["police","medical","fire"] and not beacon_nonsvc
+	var tall:=role in ["medical","fire"]
+	var y:=2.43 if tall else beacon_stock_height+0.075
+	if bike_mode: y=1.41
+	var z:=0.76 if tall else (0.12 if not bike_mode else -0.66)
+	var x:=0.295 if not bike_mode else 0.16
+	var size:=Vector3(0.59,0.20,0.39) if not bike_mode else Vector3(0.30,0.15,0.20)
+	for lens in [blue,red]:
+		var lens_mesh:=BoxMesh.new()
+		lens_mesh.size=size
+		lens.mesh=lens_mesh
+		lens.position=Vector3(-x if lens==blue else x,y,z)
+		lens.visible=usable
+	if is_instance_valid(beacon_mount):
+		beacon_mount.position=Vector3(0,y-0.13,z)
+		beacon_mount.visible=usable and not bike_mode
+	if is_instance_valid(beacon_light): beacon_light.position=Vector3(0,y+0.12,z)
 	update_lights(0.0)
+
+static func siren_gain(volume: int) -> float:
+	return -80.0 if volume<=0 else -1.5+linear_to_db(float(volume)/100.0)
+
+func use_local_siren(enabled: bool) -> void:
+	local_siren=enabled
+	update_siren_playback()
+
+func update_siren_playback() -> void:
+	var play:=siren_on and siren_audible and siren_volume>0
+	if is_instance_valid(siren_audio):
+		if play and not local_siren:
+			if not siren_audio.playing: siren_audio.play()
+		elif siren_audio.playing: siren_audio.stop()
+	if is_instance_valid(cabin_siren):
+		if play and local_siren:
+			if not cabin_siren.playing: cabin_siren.play()
+		elif cabin_siren.playing: cabin_siren.stop()
 
 func set_siren_volume(volume: int) -> void:
 	siren_volume=clampi(volume,0,100)
-	if is_instance_valid(siren_audio):
-		siren_audio.volume_db=-80.0 if siren_volume==0 else -11.0+linear_to_db(float(siren_volume)/100.0)
-		if siren_audible and siren_on and siren_volume>0 and not siren_audio.playing: siren_audio.play()
-		elif siren_volume==0: siren_audio.stop()
+	if is_instance_valid(siren_audio): siren_audio.volume_db=siren_gain(siren_volume)
+	if is_instance_valid(cabin_siren): cabin_siren.volume_db=siren_gain(siren_volume)
+	update_siren_playback()
 
 func set_siren(enabled: bool,audible: bool=true) -> void:
 	siren_on=enabled
 	siren_audible=audible
-	if is_instance_valid(siren_audio):
-		if enabled and audible and siren_volume>0:
-			if not siren_audio.playing: siren_audio.play()
-		else: siren_audio.stop()
+	update_siren_playback()
 	update_lights(0.0)
+
+static func paint_lens(m: StandardMaterial3D,color: Color,active: bool) -> void:
+	m.albedo_color=color if active else color.darkened(0.83)
+	m.emission=color
+	m.emission_energy_multiplier=1.68 if active else 0.0
 
 func update_lights(dt: float) -> void:
 	flash_phase=fmod(flash_phase+dt,0.8)
 	blink_time=fmod(blink_time+dt,0.86)
 	for i in range(blinkers.size()):
 		blinkers[i].emission_energy_multiplier=3.0 if blink_time<0.43 and (indicator==2 or indicator==i*2-1) else 0.0
-	var flash:=siren_on or silent_beacons
+	var flash: bool=(siren_on or silent_beacons) and not beacon_nonsvc
+	# Wide, unshaded lenses remain readable at Android half resolution, even
+	# without dynamic lights in daylight/Low. Distinct left and right pulses.
+	var side_a:=flash_phase<0.4
+	var pulse_on:=fposmod(flash_phase,0.2)<0.14
 	if is_instance_valid(blue_material):
-		var pulse:=3.5 if fposmod(flash_phase,0.2)<0.10 else 1.4
-		blue_material.emission_energy_multiplier=pulse if flash and flash_phase<0.4 else 0.0
-		red_material.emission_energy_multiplier=pulse if flash and flash_phase>=0.4 else 0.0
+		paint_lens(blue_material,Color("#0876ff") if beacon_role!="medical" else Color("#ff222c"),flash and side_a and pulse_on)
+		paint_lens(red_material,Color("#ff222c"),flash and not side_a and pulse_on)
 	if is_instance_valid(beacon_light):
-		beacon_light.visible=flash and beacon_enabled
-		beacon_light.light_color=Color("#3779ff") if flash_phase<0.4 and beacon_role!="medical" else Color("#ff3448")
-		beacon_light.light_energy=0.65 if fposmod(flash_phase,0.2)<0.10 else 0.22
+		beacon_light.visible=flash and beacon_enabled and pulse_on
+		beacon_light.light_color=Color("#3779ff") if side_a and beacon_role!="medical" else Color("#ff3448")
+		beacon_light.light_energy=0.9 if pulse_on else 0.0
 
 func set_inside(inside: bool) -> void:
 	shell.visible=not inside

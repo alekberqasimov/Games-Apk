@@ -341,6 +341,8 @@ var brake_button: Button
 var reverse_button: Button
 var siren_button: Button
 var response_alarm: AudioStreamPlayer3D
+var response_roof: Dictionary={}
+var dispatched_alerts: Dictionary={}
 var recover_button: Button
 var last_recovery_at := -100.0
 const RECOVERY_RADIUS := 38.0
@@ -652,6 +654,7 @@ func build_world() -> void:
 	patrol_car.position=parking.pose("police")
 	patrol_car.rotation.y=0.0
 	patrol_car.setup_visuals(art)
+	patrol_car.use_local_siren(true)
 	patrol_car.city_space=city_space
 
 # Every road segment has three fixtures; actual lights are recycled near the player.
@@ -1311,6 +1314,7 @@ func advance_traffic(dt: float) -> void:
 	traffic_index.finish()
 	population.end_vehicle_pass()
 	update_escort_duty()
+	update_dispatched_alerts()
 	traffic_ticks+=1
 	# Opposing signal heads share an axis. Recompute once per junction per tick,
 	# after pedestrians and vehicles have updated; never cache across ticks.
@@ -1847,13 +1851,18 @@ func enter_exit_vehicle() -> void:
 func can_use_siren() -> bool:
 	if not driving or indoors or employment.personal_driving: return false
 	if profession=="police": return (career.active and career.player_on_duty) or route_qa or test_mode or preview_mode
-	return profession in ["medical","fire"] and taxi.allowed(self) and taxi.phase in ["pickup","onboard","working"]
+	return profession in ["medical","fire"] and taxi.allowed(self) and taxi.phase in ["awaiting","pickup","onboard","working"]
 
 func apply_siren_volume(volume: int) -> void:
 	patrol_car.set_siren_volume(volume)
 	if is_instance_valid(service_radio.car): service_radio.car.set_siren_volume(volume)
+	for alert in dispatched_alerts.values():
+		var sound: AudioStreamPlayer3D=alert.audio
+		if is_instance_valid(sound):
+			sound.volume_db=PatrolVehicle.siren_gain(volume)
+			if volume<=0: sound.stop()
 	if is_instance_valid(response_alarm):
-		response_alarm.volume_db=-80.0 if volume<=0 else -11.0+linear_to_db(float(volume)/100.0)
+		response_alarm.volume_db=PatrolVehicle.siren_gain(volume)
 		if volume<=0: response_alarm.stop()
 		elif is_instance_valid(active_emergency_body()) and not test_mode and not preview_mode and not response_alarm.playing: response_alarm.play()
 
@@ -8242,19 +8251,51 @@ func make_emergency_unit(role: String) -> Node3D:
 		else:
 			for j in range(5):
 				art.cube(node,Vector3(float(side)*0.936,1.61,0.50+float(j)*0.24),Vector3(0.035,0.48,0.035),art.material(Color("#8b9195"),0.45,0.4))
-	var beacon:=Node3D.new()
-	node.add_child(beacon)
-	art.cube(beacon,Vector3(-0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#ff464d") if medical else Color("#3988ff"),0.32,0.0,2.3))
-	art.cube(beacon,Vector3(0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#ff464d"),0.32,0.0,2.3))
-	response_beacon=beacon
-	var label:=Label3D.new()
-	label.text=response_name(role).to_upper()
-	label.font_size=34
-	label.pixel_size=0.008
-	label.position=Vector3(0,2.58,0)
-	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	node.add_child(label)
+	response_roof=attach_response_alert(node,"medical" if medical else "fire",2.37,0.74)
+	response_beacon=response_roof.rig
+	response_alarm=response_roof.audio
 	return node
+
+func attach_response_alert(vehicle: Node3D,role: String,height: float,z: float) -> Dictionary:
+	var rig:=Node3D.new()
+	rig.name="RoofEmergencyBar"
+	rig.position=Vector3(0,height,z)
+	vehicle.add_child(rig)
+	art.cube(rig,Vector3(0,-0.13,0),Vector3(1.18,0.075,0.43),art.material(Color("#14222c"),0.72))
+	var left:=StandardMaterial3D.new()
+	left.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	left.emission_enabled=true
+	var right: StandardMaterial3D=left.duplicate() as StandardMaterial3D
+	art.cube(rig,Vector3(-0.30,0,0),Vector3(0.57,0.20,0.39),left).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	art.cube(rig,Vector3(0.30,0,0),Vector3(0.57,0.20,0.39),right).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var alarm:=AudioStreamPlayer3D.new()
+	alarm.stream=patrol_car.siren_audio.stream
+	alarm.unit_size=13.0
+	alarm.max_distance=77.0
+	alarm.volume_db=PatrolVehicle.siren_gain(dash.siren_mix)
+	vehicle.add_child(alarm)
+	return {"rig":rig,"left":left,"right":right,"audio":alarm,"role":role,"active":false}
+
+func sync_response_alert(alert: Dictionary,active: bool) -> void:
+	if alert.is_empty() or not is_instance_valid(alert.rig): return
+	var phase:=fposmod(clock,0.8)
+	var pulse:=active and fposmod(phase,0.2)<0.14
+	PatrolVehicle.paint_lens(alert.left,Color("#ff222c") if alert.role=="medical" else Color("#0876ff"),pulse and phase<0.4)
+	PatrolVehicle.paint_lens(alert.right,Color("#ff222c"),pulse and phase>=0.4)
+	alert["active"]=active
+	var alarm: AudioStreamPlayer3D=alert.audio
+	if active and dash.siren_mix>0 and not test_mode and not preview_mode and alarm.global_position.distance_squared_to(camera.global_position)<77.0*77.0:
+		if not alarm.playing: alarm.play()
+	elif alarm.playing: alarm.stop()
+
+func update_dispatched_alerts() -> void:
+	for id in ambient_patrol_ids:
+		if id<0 or id>=cars.size(): continue
+		var job: Dictionary=crew_radio_jobs.get(id,{})
+		var active: bool=not job.is_empty() and not job.has("arrival") and cars[id].state=="drive"
+		if active and not dispatched_alerts.has(id):
+			dispatched_alerts[id]=attach_response_alert(cars[id].node,"police",2.04,0.12)
+		if dispatched_alerts.has(id): sync_response_alert(dispatched_alerts[id],active)
 
 func spawn_response(role: String,target_index: int) -> bool:
 	if role not in ["backup","tow","ambulance","fire"] or target_index<0 or target_index>=cars.size():
@@ -8302,8 +8343,9 @@ func spawn_response(role: String,target_index: int) -> bool:
 	var node: Node3D
 	if role=="backup":
 		node=car_model(Color("#edf0f2"),true,1,"DPS UNIT")
-		box(node,Vector3(-0.28,2.05,0),Vector3(0.47,0.13,0.32),Color("#3988fa"))
-		box(node,Vector3(0.28,2.05,0),Vector3(0.47,0.13,0.32),Color("#d94a4b"))
+		response_roof=attach_response_alert(node,"police",2.10,0.12)
+		response_beacon=response_roof.rig
+		response_alarm=response_roof.audio
 	elif role=="tow":
 		node=make_tow_truck()
 	else:
@@ -8369,8 +8411,7 @@ func update_response(dt: float) -> void:
 	if response_id<0:
 		return
 	var c: Dictionary=cars[response_id]
-	if is_instance_valid(response_beacon):
-		response_beacon.visible=response_role!="return" and fmod(clock,0.65)<0.36
+	sync_response_alert(response_roof,response_role!="return" and not response_arrived)
 	if response_role=="return":
 		if clock>=response_retire_at and not c["turning"]:
 			remove_response()
@@ -8420,6 +8461,7 @@ func depart_response(role: String) -> void:
 	response_retire_at=clock+5.0
 
 func remove_response() -> void:
+	response_roof.clear()
 	if response_id<0:
 		return
 	# Only the final array element is a responder; all civilian indexes stay stable.
