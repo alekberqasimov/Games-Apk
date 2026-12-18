@@ -1,3 +1,9 @@
+# 1.5.0-rc.1 • Social plazas and evidence-based police work
+
+- Five zones, six individually defined places per zone, sitting/sleeping/talking poses and time-aware activity. Distinct sheltered residents are typically clean, never automatic suspects.
+- Optional contact, confirmed identity/condition and in-game decisions now extend to plaza guests and existing walkers. Journal keeps verified checks and resulting sanctions; includes drivers, preserves old custody and ranks. Physical on-foot pursuit/capture and non-graphic push reactions.
+- Six optional social dispatches come from existing people and marketplace activity, with an actual location, routing and per-zone cooldown. Old roadway jobs and 1.4 employment retained. Android Test code 57 and additional native/live render checks.
+
 # 1.4.0-rc.1 • World employment, automatic ranks and useful purchases
 
 - Removed the profession picker. Hire or resign at the current employer's desk, not remotely. New profiles start without employment and can move freely. Active jobs and service vehicles must be returned cleanly.

@@ -232,7 +232,7 @@ func sync() -> void:
 	g.auto_button.visible=true
 	if g.profession!="police" or g.employment.personal_driving: keys["flash"].visible=false
 	context.clear()
-	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button]+g.dispatch_report_buttons:
+	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
 		if b.visible:
 			context.append(b)
 	for b in keys.values()+context:

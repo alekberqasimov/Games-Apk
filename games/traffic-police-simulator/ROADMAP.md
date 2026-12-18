@@ -1,3 +1,8 @@
+## 1.5 candidate: social city and police contacts
+
+- Preserve the original traffic and employment work; verify all new states, roster, visual cues, journal and optional calls on a real phone before stable consideration.
+- Complete in-place update and a 20–30 minute evening session through busy zones; flag thermal or control concerns. No new professions or detailed social simulations.
+
 ## 1.4 candidate: jobs, rank and purchases
 
 - Real work posts and location-based hiring/resignation replace the earlier selection room. Completed work, economy, rank and jobs persist.

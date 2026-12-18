@@ -31,6 +31,9 @@ var fire_base_pos:=Vector2.ZERO
 var city_shop_pos:=Vector2.ZERO
 var personal_car_pos:=Vector2.ZERO
 var personal_car_mapped:=false
+var social_scene_visible:=false
+var social_scene_pos:=Vector2.ZERO
+var social_points: Array[Vector2]=[]
 var station_pos:=Vector2(8.6,-21.0)
 var indoors:=false
 var interior_pos:=Vector2.ZERO
@@ -119,6 +122,11 @@ func _draw() -> void:
 		if personal_car_mapped:
 			var car:=map_point(personal_car_pos)
 			draw_rect(Rect2(car-Vector2(4,2.5),Vector2(8,5)),Color("#90caed"))
+	for pos in social_points:
+		draw_circle(map_point(pos),2.4,Color("#dfab72"))
+	if social_scene_visible:
+		var scene:=map_point(social_scene_pos)
+		draw_arc(scene,6.8,0,TAU,16,Color("#ffad6a"),2.0,true)
 	for pos in venue_positions:
 		var poi:=map_point(pos)
 		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)

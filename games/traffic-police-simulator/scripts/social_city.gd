@@ -1,0 +1,326 @@
+extends RefCounted
+# Ambient plaza guests are separate from the original 70 crossing walkers.
+# No plazas intersect the driveable envelope or alter the traffic/crossing index.
+const ZONES := [
+	{"id":"park","name":"Западный парк","center":Vector3(-126,0.16,63),"inside":Rect2(-146,54,40,20)},
+	{"id":"stop","name":"Остановка «Причал»","center":Vector3(10.8,0.16,39),"inside":Rect2(9.55,34,3.0,11)},
+	{"id":"market","name":"Рынок «Янтарь»","center":Vector3(-10.7,0.16,-66),"inside":Rect2(-12.65,-73,3.12,13)},
+	{"id":"alley","name":"Аллея у перехода","center":Vector3(10.8,0.16,-53),"inside":Rect2(9.55,-59,3.0,13)},
+	{"id":"court","name":"Двор у пожарного депо","center":Vector3(10.8,0.16,66),"inside":Rect2(9.55,61,3.0,11)}
+]
+const SLOTS := [
+	[["bench",Vector3(-141.5,0.16,60.0)],["path",Vector3(-130,0.16,57.1)],["talk",Vector3(-120.8,0.16,57.6)],["talk",Vector3(-119.0,0.16,57.7)],["shelter",Vector3(-138.4,0.16,68.3)],["linger",Vector3(-129.0,0.16,69.0)]],
+	[["platform",Vector3(10.6,0.16,35.5)],["platform",Vector3(11.5,0.16,37.2)],["talk",Vector3(10.0,0.16,39.2)],["talk",Vector3(11.6,0.16,39.8)],["bench",Vector3(11.7,0.16,42.85)],["linger",Vector3(10.0,0.16,44.1)]],
+	[["trade",Vector3(-12.0,0.16,-68.9)],["path",Vector3(-9.75,0.16,-68.3)],["talk",Vector3(-11.6,0.16,-66.0)],["talk",Vector3(-10.0,0.16,-65.8)],["trade",Vector3(-12.0,0.16,-63.6)],["shelter",Vector3(-11.4,0.16,-71.8)]],
+	[["bench",Vector3(11.65,0.16,-57.2)],["path",Vector3(10.0,0.16,-55.7)],["linger",Vector3(11.8,0.16,-54.2)],["shelter",Vector3(11.65,0.16,-52.0)],["shelter",Vector3(10.1,0.16,-50.9)],["linger",Vector3(11.7,0.16,-47.5)]],
+	[["bench",Vector3(11.5,0.16,62.6)],["talk",Vector3(10.0,0.16,64.8)],["talk",Vector3(11.7,0.16,65.1)],["path",Vector3(10.0,0.16,67.4)],["bench",Vector3(11.6,0.16,69.0)],["linger",Vector3(9.9,0.16,70.3)]]
+]
+const COLOR := [Color("#47676b"),Color("#765b57"),Color("#6b6683"),Color("#486189"),Color("#8d7554"),Color("#3a6555")]
+const CONDITIONS := ["clean","wanted","has_contraband","drunk","aggressive"]
+const ACTIVATE_RANGE := 67.0
+const ANIMATE_RANGE := 32.0
+const THINK_DT := 0.16
+var people: Array[Dictionary]=[]
+var game
+var acc:=0.0
+var clock_acc:=0.0
+var last_night:=false
+var current_hour:=12.0
+var active_count:=0
+var nearby_animators:=0
+var seed_shift:=0
+var held_key:=-1
+var pins: Array=[]
+
+func build_geometry(g) -> void:
+	var art=g.art
+	var base: Material=art.material(Color("#9e9c91"),0.98)
+	var trim: Material=art.material(Color("#31515c"),0.87)
+	var timber: Material=art.material(Color("#88664b"),0.93)
+	var amber: Material=art.material(Color("#ffce87"),0.6,0,0.42)
+	for zi in range(1,5):
+		var region: Rect2=ZONES[zi]["inside"]
+		var p:=Vector3(region.get_center().x,0.115,region.get_center().y)
+		art.cube(g,p,Vector3(region.size.x,0.10,region.size.y),base)
+		var outer: float=region.end.x-0.22 if zi!=2 else region.position.x+0.22
+		var front:=Vector3(outer,2.05,region.position.y+1.18)
+		var label: Label3D=g.taxi.label3(g,String(ZONES[zi]["name"]).to_upper(),front,0.0058,Color("#ffe3ac"))
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.visibility_range_end=40.0
+		art.cube(g,Vector3(outer,1.03,front.z),Vector3(0.14,1.94,0.19),trim)
+		if zi==1 or zi==3:
+			for dz in [2.0,6.2]:
+				art.cube(g,Vector3(outer,1.08,region.position.y+dz),Vector3(0.10,2.15,0.10),trim)
+			art.cube(g,Vector3(outer-0.9,2.26,region.position.y+4.10),Vector3(2.0,0.16,4.9),trim)
+			art.cube(g,Vector3(outer-1.91,2.16,region.position.y+4.10),Vector3(0.12,0.11,4.90),amber)
+	for zi in [1,3,4]:
+		for slot in SLOTS[zi]:
+			if slot[0]!="bench": continue
+			var p: Vector3=slot[1]
+			art.cube(g,p+Vector3(0,0.43,0),Vector3(0.62,0.13,1.84),timber)
+			art.cube(g,p+Vector3(0.27,0.71,0),Vector3(0.12,0.53,1.84),timber)
+			for dz in [-0.75,0.75]:
+				art.cube(g,p+Vector3(0,0.21,dz),Vector3(0.44,0.42,0.10),trim)
+	# Sheltered props remain visual; open exits keep the walkway passable.
+	for zi in [0,2,3]:
+		for slot in SLOTS[zi]:
+			if slot[0]!="shelter": continue
+			var p: Vector3=slot[1]
+			art.cube(g,p+Vector3(0,0.007,0),Vector3(0.62,0.025,1.40),timber)
+	for j in range(3):
+		art.cube(g,Vector3(-12.45,0.31,-69.8+j*0.30),Vector3(0.30,0.34,0.26),timber)
+		art.oval(g,Vector3(-12.49,0.50,-69.8+j*0.30),Vector3(0.20,0.14,0.17),amber)
+
+func public_walkable(p: Vector3) -> bool:
+	var plane:=Vector2(p.x,p.z)
+	for zi in range(1,ZONES.size()):
+		if (ZONES[zi]["inside"] as Rect2).grow(0.16).has_point(plane): return true
+	return false
+
+func make_guest(i: int,sheltered: bool) -> Dictionary:
+	var art=game.art
+	var node:=Node3D.new()
+	node.name="SocialGuest_%d"%i
+	game.add_child(node)
+	var rig:=Node3D.new()
+	node.add_child(rig)
+	var cloth: Material=art.material(COLOR[posmod(i,COLOR.size())] if not sheltered else Color("#69614e"),0.93)
+	var pants: Material=art.material(Color("#353c44"),0.91)
+	var skin: Material=art.material(Color("#b69076") if i%2==0 else Color("#9d735e"),0.86)
+	var eyes: Material=art.material(Color("#2c2929"),0.92)
+	art.oval(rig,Vector3(0,1.12,0),Vector3(0.445,0.65,0.31),cloth)
+	var head:=Node3D.new()
+	head.position=Vector3(0,1.61,0)
+	rig.add_child(head)
+	art.oval(head,Vector3.ZERO,Vector3(0.25,0.277,0.245),skin)
+	art.oval(head,Vector3(0,0.08,0.02),Vector3(0.27,0.143,0.27),pants if not sheltered else cloth)
+	var eye_lines:=Node3D.new()
+	var eye_open:=Node3D.new()
+	head.add_child(eye_lines)
+	head.add_child(eye_open)
+	for side in [-1,1]:
+		art.cube(eye_open,Vector3(side*0.048,0.04,-0.12),Vector3(0.021,0.025,0.009),eyes)
+		art.cube(eye_lines,Vector3(side*0.048,0.035,-0.12),Vector3(0.031,0.007,0.009),eyes)
+	eye_lines.visible=false
+	var arms: Array[Node3D]=[]
+	var legs: Array[Node3D]=[]
+	var knees: Array[Node3D]=[]
+	for side in [-1,1]:
+		var upper:=Node3D.new()
+		upper.position=Vector3(side*0.112,0.79,0)
+		rig.add_child(upper)
+		legs.append(upper)
+		art.taper(upper,Vector3(0,-0.20,0),0.084,0.075,0.39,pants)
+		var k:=Node3D.new()
+		k.position=Vector3(0,-0.38,0)
+		upper.add_child(k)
+		knees.append(k)
+		art.taper(k,Vector3(0,-0.18,0),0.072,0.053,0.35,pants)
+		art.oval(k,Vector3(0,-0.35,-0.056),Vector3(0.16,0.10,0.25),eyes)
+		var arm:=Node3D.new()
+		arm.position=Vector3(side*0.25,1.31,0)
+		rig.add_child(arm)
+		arms.append(arm)
+		art.taper(arm,Vector3(0,-0.20,0),0.072,0.052,0.40,cloth)
+		art.oval(arm,Vector3(0,-0.437,0),Vector3(0.086,0.12,0.082),skin)
+	var phone: Node3D=art.cube(arms[0],Vector3(-0.01,-0.46,-0.064),Vector3(0.071,0.010,0.122),eyes)
+	phone.visible=false
+	if sheltered:
+		art.cube(rig,Vector3(0.00,1.16,-0.159),Vector3(0.23,0.068,0.038),art.material(Color("#aa7547"),0.86))
+		art.cube(rig,Vector3(0.195,0.79,0.08),Vector3(0.20,0.26,0.26),pants)
+	mobile_parts(node)
+	return {"node":node,"rig":rig,"head":head,"eyes":eye_open,"closed":eye_lines,"arms":arms,"legs":legs,"knees":knees,"phone":phone}
+
+func mobile_parts(n: Node) -> void:
+	if n is MeshInstance3D:
+		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visibility_range_end=ACTIVATE_RANGE
+		n.visibility_range_end_margin=8.0
+	for child in n.get_children(): mobile_parts(child)
+
+func build(g) -> void:
+	game=g
+	for z in range(ZONES.size()):
+		for j in range(SLOTS[z].size()):
+			var definition: Array=SLOTS[z][j]
+			var shelter:=String(definition[0])=="shelter"
+			var i:=people.size()
+			var p:=make_guest(i,shelter)
+			p.merge({"id":i,"key":210000+i,"zone":z,"slot":j,"role":definition[0],"home":definition[1],"homeless":shelter,
+				"state":"", "hidden":"clean","until":0.0,"cycle":0,"checked":-1,"away_until":0.0,"motion":0.0,"viewing":false})
+			people.append(p)
+			set_pose(p,role_state(p,false))
+			(p.node as Node3D).visible=false
+	sync_shift(1)
+
+func sync_shift(shift: int) -> void:
+	seed_shift=shift
+	for p in people:
+		var i: int=p.id
+		# Sheltered residents are independently distributed; most are always clean.
+		var n:=posmod(i*17+shift*7,43)
+		var hidden: String="clean" if n>8 else CONDITIONS[1+posmod(n,4)]
+		if p.homeless: hidden="clean" if n>2 else "aggressive"
+		if p.zone==1 and p.slot in [2,3]: hidden="aggressive" if shift%3!=0 else "clean"
+		if p.zone==3 and p.slot==2: hidden="drunk" if shift%3!=0 else "clean"
+		if i==posmod(shift*7,people.size()) and not p.homeless: hidden="wanted"
+		p.hidden=hidden
+
+func role_state(p: Dictionary,night: bool) -> String:
+	var role: String=p.role
+	var phase:=posmod(int(p.cycle),4)
+	match role:
+		"bench": return "walking" if not night and phase==3 else "sitting"
+		"path": return "standing" if not night and phase==3 else "walking"
+		"talk": return "talking" if not night or phase<2 else "standing"
+		"platform": return "standing" if phase==3 else "waiting"
+		"shelter": return "sleeping" if night and phase<3 else ("loitering" if phase%2==0 else "sitting")
+		"linger": return "standing" if not night and phase==3 else "loitering"
+		"trade": return "standing" if phase<3 else "walking"
+	return "walking"
+
+func set_pose(p: Dictionary,state: String) -> void:
+	p.state=state
+	var shape: Node3D=p.rig
+	var node: Node3D=p.node
+	var pos: Vector3=p.home
+	node.position=pos
+	node.rotation.y=PI*0.5 if pos.x>0.0 else -PI*0.5
+	shape.position=Vector3.ZERO
+	shape.rotation=Vector3.ZERO
+	(p.head as Node3D).rotation=Vector3.ZERO
+	for i in range(2):
+		(p.arms[i] as Node3D).rotation=Vector3.ZERO
+		(p.legs[i] as Node3D).rotation=Vector3.ZERO
+		(p.knees[i] as Node3D).rotation=Vector3.ZERO
+	(p.eyes as Node3D).visible=state!="sleeping"
+	(p.closed as Node3D).visible=state=="sleeping"
+	(p.phone as Node3D).visible=state=="standing" and not p.homeless and p.id%3==0
+	if (p.phone as Node3D).visible: (p.arms[0] as Node3D).rotation.x=-0.91
+	match state:
+		"sitting":
+			shape.position.y=-0.29 if p.role=="bench" else -0.41
+			if p.zone==0 and p.role=="bench": node.rotation.y=0
+			for i in range(2):
+				(p.legs[i] as Node3D).rotation.x=-1.66
+				(p.knees[i] as Node3D).rotation.x=1.55
+				(p.arms[i] as Node3D).rotation.x=-0.52
+		"sleeping":
+			shape.rotation=Vector3(0,0,PI*0.5)
+			shape.position=Vector3(0.75,0.23,0)
+			(p.legs[0] as Node3D).rotation.x=-0.42
+			node.rotation.y=PI*0.5
+		"talking":
+			var partner:=talk_partner(p)
+			if not partner.is_empty(): face(node,partner.home)
+		"waiting":
+			(p.head as Node3D).rotation.y=0.29
+		"loitering":
+			(p.head as Node3D).rotation.y=0.42
+			(p.arms[0] as Node3D).rotation.x=-0.34
+
+func face(node: Node3D,point: Vector3) -> void:
+	var d:=point-node.position
+	if d.length_squared()>0.001: node.rotation.y=atan2(-d.x,-d.z)
+
+func talk_partner(p: Dictionary) -> Dictionary:
+	for other in people:
+		if other.zone==p.zone and other.id!=p.id and other.role=="talk": return other
+	return {}
+
+func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> void:
+	current_hour=hour
+	acc+=dt
+	clock_acc+=dt
+	if acc<THINK_DT: return
+	var step:=minf(0.32,acc)
+	acc=0.0
+	var night:=hour>=20.0 or hour<6.0
+	active_count=0
+	nearby_animators=0
+	for p in people:
+		var node: Node3D=p.node
+		var near: bool=viewer.distance_squared_to(p.home)<ACTIVATE_RANGE*ACTIVATE_RANGE
+		# A warned/fined person actually steps away along the plaza, then leaves the
+		# active slot temporarily. A detained person is replaced by the custody actor.
+		var leaving: float=p.get("leaving_until",0.0)
+		if leaving>clock_acc and held_key!=p.key:
+			node.visible=near
+			if near:
+				var lane: Vector3=p.get("leave_direction",Vector3.BACK)
+				var step_target:=node.position+lane*(step*1.38)
+				if game.walkable(step_target) and not game.RoadNetwork.corridor(Vector2(step_target.x,step_target.z),-0.15):
+					node.position=step_target
+					face(node,step_target+lane)
+				for i in range(2): (p.legs[i] as Node3D).rotation.x=0.48*sin(clock_acc*7.0)*(-1.0 if i==0 else 1.0)
+				active_count+=1
+			continue
+		if p.away_until>clock_acc and held_key!=p.key: near=false
+		node.visible=near
+		p.viewing=near
+		if police_approaching and p.homeless and p.state in ["sitting","loitering"] and p.key!=held_key and not pins.has(p.key) and posmod(int(p.id)+int(p.cycle),3)==0 and viewer.distance_squared_to(node.position)<20.0:
+			set_pose(p,"walking")
+			p.until=clock_acc+13.0
+		if p.key!=held_key and not pins.has(p.key) and (p.until<=clock_acc or night!=last_night):
+			if p.until<=clock_acc and p.until>0.1: p.cycle+=1
+			p.until=clock_acc+22.0+float(posmod(int(p.id)*9,23))
+			set_pose(p,role_state(p,night))
+		p["private_behavior"]="suspicious" if p.state=="loitering" and p.hidden!="clean" else ""
+		if not near: continue
+		active_count+=1
+		if int(p.key)==held_key or viewer.distance_squared_to(node.position)>ANIMATE_RANGE*ANIMATE_RANGE: continue
+		nearby_animators+=1
+		if p.state=="walking":
+			p.motion+=step*1.42
+			var home: Vector3=p.home
+			var direction:=Vector3(1,0,0) if p.zone==0 else Vector3(0,0,1)
+			node.position=home+direction*(sin(float(p.motion))*1.18)
+			face(node,node.position+direction*signf(cos(float(p.motion))))
+			for k in range(2):
+				var swing:=0.48*sin(clock_acc*6.0+float(p.id))*(-1.0 if k==0 else 1.0)
+				(p.legs[k] as Node3D).rotation.x=swing
+				(p.arms[k] as Node3D).rotation.x=-swing*0.54
+		elif p.state=="talking":
+			(p.arms[1] as Node3D).rotation.x=-0.40+0.25*sin(clock_acc*3.4+float(p.id))
+		if p.hidden=="drunk" and p.state in ["walking","standing","loitering"]:
+			(p.rig as Node3D).rotation.z=0.115*sin(clock_acc*3.25+float(p.id))
+		elif p.state=="waiting" or p.state=="standing":
+			(p.head as Node3D).rotation.y=0.28*sin(clock_acc*1.4+float(p.id))
+	last_night=night
+
+func by_key(key: int) -> Dictionary:
+	var id:=key-210000
+	return people[id] if id>=0 and id<people.size() else {}
+
+func near_key(viewer: Vector3, shift: int) -> int:
+	var best:=-1
+	var distance:=4.55*4.55
+	for p in people:
+		var n: Node3D=p.node
+		var d:=viewer.distance_squared_to(n.position)
+		if n.visible and d<distance and p.checked!=shift and not game.citizens.already_checked(p.key,shift):
+			best=p.key
+			distance=d
+	return best
+
+func wake(p: Dictionary) -> void:
+	if p.state=="sleeping":
+		set_pose(p,"standing")
+		p.until=clock_acc+18.0
+
+func depart(key: int, shift: int, action: String) -> void:
+	var p:=by_key(key)
+	if p.is_empty(): return
+	p.checked=shift
+	if action=="detain":
+		p.away_until=clock_acc+35.0
+		(p.node as Node3D).visible=false
+	elif action=="fine":
+		set_pose(p,"walking")
+		p["leaving_until"]=clock_acc+2.6
+		p["leave_direction"]=Vector3.FORWARD if int(p.slot)%2==0 else Vector3.BACK
+		p.away_until=clock_acc+35.0
+		p.until=p.away_until
+	else:
+		set_pose(p,"walking")
+		p.until=clock_acc+13.0

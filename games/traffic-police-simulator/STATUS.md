@@ -1,3 +1,13 @@
+# Traffic Police 1.5.0-rc.1 · Social city
+
+Separate Android Test branch `traffic-police-v1.5.0-rc.1` based on verified 1.4 source `194d87f66e14dcbe88cb16218fc87739e2002192`. Test signer and package unchanged, versionCode 57. Main and earlier branches untouched. **Not stable. Physical acceptance pending.**
+
+Five distinct 6-slot plazas with visibly posed NPCs, time-varying routines, sheltered residents with non-criminal default and bounded local animation. Original 48 traffic units and 70 crossing walkers unchanged. Fair checks expose hidden state only after verification. Police can choose a justifiable disposition and use existing custody and rank systems. New area reports depend on current guests and a real simulated market hand-off; one optional active case with per-zone cooldown. Old traffic dispatch remains. Journal records persist; active social cases reset on restart.
+
+CI adds native social tests, preserves 1.4 hiring/economy and earlier radio/taxi/traffic/HUD gates, renders seven real-game shots and verifies Android signing/manifest/payload. [Full ten-section audit and device acceptance](docs/SOCIAL_CITY_QA.md).
+
+---
+
 # Traffic Police 1.4.0-rc.1 · Employment, rank correction, infrastructure and purchases
 
 Isolated branch `traffic-police-v1.4.0-rc.1` from verified 1.3 source `d4bc4064f2e8c07e349f4e1217e674498c7b73d6`. Old releases and main remain untouched. Same Android Test public signer/package, higher code 56. Physical gate remains open.
