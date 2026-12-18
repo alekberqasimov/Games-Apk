@@ -11,14 +11,18 @@ func checked(ok: bool,message: String) -> void:
 		failures.append(message)
 		printerr("SERVICE_INTERIORS_FAIL ",message)
 
+func finger(index: int, p: Vector2, down: bool) -> void:
+	var e:=InputEventScreenTouch.new()
+	e.index=index
+	e.position=g.ui.transform*p
+	e.pressed=down
+	root.push_input(e,true)
+
 func tap(b: Button) -> void:
 	var p:=b.get_global_rect().get_center()
 	checked(b.visible and not b.disabled and g.hit_button(p)==b,"visible HUD control: "+b.text)
-	var t: Vector2=g.ui.transform*p
 	for down in [true,false]:
-		var e:=InputEventScreenTouch.new()
-		e.index=10;e.position=t;e.pressed=down
-		root.push_input(e,true)
+		finger(10,p,down)
 
 func walk_to(point: Vector3) -> void:
 	g.yaw=0
@@ -30,6 +34,57 @@ func walk_to(point: Vector3) -> void:
 	checked(Vector2(g.officer.position.x-point.x,g.officer.position.z-point.z).length()<0.22,"walk to "+str(point)+" from "+str(g.officer.position))
 	g.update_camera(1.0)
 	g.update_hud()
+
+func check_board() -> void:
+	var rows: Array[String]=g.station.board_rows
+	checked(rows.size()==5 and rows[0].begins_with("СМЕНА") and g.station.board_labels[2].text==rows[1],"on-duty physical board labels")
+	checked(g.station.root.get_node("LiveDispatchBoard").is_visible_in_tree(),"wall board is a visible and physical scene node")
+	checked(g.zone_events.try_start(0),"real city-state source starts a report")
+	g.update_hud()
+	checked(g.station.board_rows[1].contains("Центральном"),"live district event refreshes while inside")
+	g.zone_events.clock+=100.0
+	g.update_hud()
+	checked(not g.station.board_rows[1].contains("Центральном"),"expired district report is not shown")
+	g.social_dispatch.call={"kind":"wanted","phase":"offered","key":12345678,"zone":0,"actual_wanted":true,"private_note":"HIDDEN_FLAG"}
+	g.update_hud()
+	checked(g.station.board_rows[1].begins_with("Сообщение:") and not str(g.station.board_rows).contains("12345678") and not str(g.station.board_rows).contains("HIDDEN_FLAG"),"only public reporter category, no identity/flag")
+	g.social_dispatch.call["phase"]="accepted"
+	g.update_hud()
+	checked(g.station.board_rows[1].begins_with("Принят:"),"active social phase")
+	g.social_dispatch.call.clear()
+	g.dispatch.begin(0,1)
+	g.update_hud()
+	checked(g.station.board_rows[1]=="Ожидает ответа · Поломка","official call offer, no fake queue")
+	g.dispatch.act(false)
+	g.update_hud()
+	checked(g.station.board_rows[1]=="В пути · Поломка","official call phase")
+	g.dispatch.reset()
+	g.dispatch_log.assign([
+		{"id":19,"type":"ДТП","plate":"PRIVATE-PLATE","result":"Отклонён","bonus":0},
+		{"id":20,"type":"Поломка","plate":"PRIVATE-PLATE","result":"Не выполнен","bonus":0,"decision":"PRIVATE-DETAIL"},
+		{"id":21,"type":"ДТП","plate":"PRIVATE-PLATE","result":"Выполнен","bonus":100}])
+	g.save_profile()
+	g.dispatch_log.clear()
+	g.load_profile()
+	g.update_hud()
+	var recent: Array[String]=g.station.board_rows
+	checked(recent[3].begins_with("№021") and recent[4].begins_with("№020") and not str(recent).contains("PRIVATE"),"real reload, two recent cases, no identifier or raw detail")
+	g.career.active=false
+	g.update_hud()
+	checked(g.station.board_rows[0].begins_with("ВНЕ СМЕНЫ") and g.station.board_rows[1].contains("только на смене"),"off-duty read-only board")
+	g.career.active=true
+
+func check_door(downward: bool) -> void:
+	checked(g.service_door.hot() and g.service_door.shade.visible and g.service_door.shade.color.a>0.8,"operator sees transition before reveal")
+	checked(not g.service_door.title.text.is_empty() and (g.service_door.title.text!="Выход на улицу")==downward,"transition explains destination")
+	checked(g.joy_id==g.NO_TOUCH and g.joy_vector==Vector2.ZERO,"moving multi-touch is cleared across doors")
+	if g.station_button.visible:
+		tap(g.station_button)
+		checked(g.indoors==downward,"repeat tap during blackout cannot bounce across threshold")
+	g.service_door.advance(0.2)
+	checked(not g.service_door.hot() and g.service_door.shade.visible,"short guard cannot lock input")
+	g.service_door.advance(0.9)
+	checked(not g.service_door.hot() and not g.service_door.shade.visible,"transition naturally dismisses")
 
 func room(kind: String) -> void:
 	var door: Vector3=g.interiors.exterior(kind,g.STATION_POINT)
@@ -47,7 +102,12 @@ func room(kind: String) -> void:
 		checked(g.profession=="police","hired at physical station")
 		tap(g.shift_board_button)
 		checked(g.career.active,"start shift from work marker")
+	# Capture a second finger on the joystick during one entrance and one return.
+	if kind=="medical":
+		finger(3,g.joy_center+Vector2(32,0),true)
+		checked(g.joy_id==3 and not g.joy_vector.is_zero_approx(),"movement is held at outside threshold")
 	tap(g.station_button)
+	check_door(true)
 	checked(g.indoors and g.interiors.active==kind,"opens intended room "+kind)
 	checked(g.overlay.indoors and g.overlay.interior_kind==kind and not g.dispatch_request_button.visible,"indoor minimap; no street UI")
 	var local: Vector3=g.interiors.origin(g.station)
@@ -63,6 +123,7 @@ func room(kind: String) -> void:
 	var now: Vector3=crew[1].node.position if kind!="police" else crew[3].node.position
 	checked(first.distance_to(now)>=0.20,"NPC actually moves: "+kind)
 	if kind=="police":
+		check_board()
 		walk_to(local+Vector3(0,0.16,3.02))
 		walk_to(local+Vector3(-7.48,0.16,3.02))
 		walk_to(local+Vector3(-7.48,0.16,-2.98))
@@ -95,7 +156,11 @@ func room(kind: String) -> void:
 		walk_to(path)
 		walk_to(local+Vector3(0,0.16,4.36))
 	walk_to(local+Vector3(0,0.16,6.62))
+	if kind=="fire":
+		finger(3,g.joy_center+Vector2(32,0),true)
+		checked(g.joy_id==3 and not g.joy_vector.is_zero_approx(),"movement is held while returning")
 	tap(g.station_button)
+	check_door(false)
 	checked(not g.indoors and g.interiors.active=="" and g.officer.position==exact,"same exact published exterior threshold "+kind)
 
 func run() -> void:
@@ -108,5 +173,5 @@ func run() -> void:
 	room("medical")
 	room("fire")
 	room("police")
-	if failures.is_empty(): print("SERVICE_INTERIORS_OK roles=3 workers=12 beds=4 walk=true doorstep=true report=true engine=true live_npcs=true collision=true real_touch=true")
+	if failures.is_empty(): print("SERVICE_INTERIORS_OK roles=3 workers=12 beds=4 walk=true doorstep=true report=true engine=true live_npcs=true collision=true real_touch=true live_board=true persisted=true moving_door=true")
 	quit(0 if failures.is_empty() else 1)

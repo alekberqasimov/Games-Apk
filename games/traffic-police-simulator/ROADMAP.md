@@ -1,3 +1,9 @@
+## 1.6.0-rc.5 candidate: service handovers, district accident and release evidence
+
+- Complete the existing playable service loops at the visible gameplay layer, not by a state-only message: actual receiving staff and patient load/unload, observable fire response, live station dispatch and safe doors. Keep modeled response non-graphic and readily testable.
+- Verify new district ДТП presents the same two genuine cars through event, radio, journal and cleanup; all previously scoped population, traffic, jobs and saves stay intact.
+- [Google Play readiness](docs/GOOGLE_PLAY_READINESS.md) is separate from an Android Test APK. Before official release, validate API target/AAB, true 16 KiB packaging, production signing, privacy/data safety/rating and real device tests. No automatic advance to production.
+
 ## 1.6.0-rc.4 candidate: whole-game regression and city services
 
 - Native audit covers all four jobs, live traffic, social/police dispatch, save and economy, controls and actual siren output. Added three real interiors, fuel and map counters, and fixed verified state bugs. See [the coverage matrix](docs/FULL_GAME_AUDIT_QA.md).

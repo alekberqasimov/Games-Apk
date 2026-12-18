@@ -121,12 +121,13 @@ func build(g) -> void:
 		g.art.oval(smoke,Vector3(0.15+sin(float(i)*2)*0.19,0.48+i*0.52,0.0),Vector3(0.62+i*0.19,0.66+i*0.21,0.6+i*0.13),material)
 	smoke.visible=false
 
+func primary_smoke_point(target: Vector3) -> Vector3:
+	return target+Vector3(1.48 if target.x>0.0 else -1.48,0,1.52)
+
 func sync(g, helper) -> void:
 	for role in SERVICE_ROLES:
 		stands[role].visible=not helper.active() or helper.role!=role or not helper.vehicle_checked_out
 	smoke.visible=helper.allowed(g) and helper.role=="fire" and helper.phase in ["pickup","working"]
 	if smoke.visible:
-		smoke.position=helper.target()
-		smoke.position.x+=1.48 if smoke.position.x>0 else -1.48
-		smoke.position.z+=1.52
+		smoke.position=primary_smoke_point(helper.target())
 		smoke.scale=Vector3.ONE

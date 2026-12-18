@@ -189,11 +189,15 @@ func refresh_live(g) -> void:
 
 func tick(g, dt: float) -> void:
 	refresh_live(g)
-	if not allowed(g) or phase!="working": return
-	if not g.tablet_open and not g.history_open and not g.dash.settings and ready_at(g):
+	if not allowed(g) or role!="fire": return
+	if phase=="working" and not g.tablet_open and not g.history_open and not g.dash.settings and ready_at(g):
 		work_remaining=maxf(0.0,work_remaining-dt)
-	if public_services.smoke.visible:
-		public_services.smoke.scale=Vector3.ONE*(0.28+0.72*work_remaining/FIRE_WORK_SECONDS)
+	update_fire_smoke(g)
+
+func update_fire_smoke(g) -> void:
+	if role=="fire" and public_services.smoke.visible:
+		var base:=0.28+0.72*work_remaining/FIRE_WORK_SECONDS if phase=="working" else 1.0
+		public_services.smoke.scale=Vector3.ONE*base*g.service_radio.reserve.primary_visual_factor()
 
 func sync_target(g) -> void:
 	target_node.position=target()
@@ -204,6 +208,7 @@ func sync_target(g) -> void:
 	if passenger.visible: passenger.position=STOPS[stop_index()]["wait"]
 	cached_goal={}
 	public_services.sync(g,self)
+	update_fire_smoke(g)
 	if allowed(g) and phase!="awaiting":
 		var best:=INF
 		for e in g.roads.edges:
@@ -360,7 +365,7 @@ func service(g) -> void:
 		if role=="fire":
 			phase="working"
 			work_remaining=2.5 if g.employment.upgrades.get("fire",false) else FIRE_WORK_SECONDS
-			if g.service_radio.aid_effect: work_remaining=maxf(0.8,work_remaining-1.7)
+			if g.service_radio.aid_effect or g.service_radio.reserve.fire_aided(): work_remaining=maxf(0.8,work_remaining-1.7)
 			g.notice="Работа на месте. Оставайтесь у метки."
 		else:
 			phase="onboard"

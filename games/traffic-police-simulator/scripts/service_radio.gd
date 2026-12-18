@@ -1,6 +1,8 @@
 extends RefCounted
 const NavigationAssist=preload("res://scripts/navigation_assist.gd")
 const PatrolVehicle=preload("res://scripts/patrol_vehicle.gd")
+const ReserveScene=preload("res://scripts/service_reserve_scene.gd")
+var reserve:=ReserveScene.new()
 const ROLE_NAMES := {"police":"ДПС","medical":"Скорая","fire":"Пожарные"}
 const TTL := 240.0
 const COMMANDS := {
@@ -64,6 +66,7 @@ func setup(game) -> void:
 	partner.name="RadioCrewSecondOfficer"
 	g.add_child(partner)
 	partner.hide()
+	reserve.setup(g,self)
 
 func active() -> bool: return phase not in ["idle","failed"]
 func enabled() -> bool:
@@ -71,12 +74,14 @@ func enabled() -> bool:
 	if g.profession=="police": return g.career.active and g.career.player_on_duty
 	return g.profession in ["medical","fire"] and g.taxi.allowed(g)
 
-func record(which: String,status: String,detail: String) -> void:
+func record(which: String,status: String,detail: String, incident: String="") -> void:
 	if not which in ROLE_NAMES: return
 	if not history.is_empty():
 		var last: Dictionary=history.back()
-		if last.role==which and last.status==status and last.detail==detail: return
-	history.append({"role":which,"status":status,"detail":detail,"shift":g.career.shift_number})
+		if last.role==which and last.status==status and last.detail==detail and last.get("incident","")==incident: return
+	var row: Dictionary={"role":which,"status":status,"detail":detail,"shift":g.career.shift_number}
+	if not incident.is_empty(): row.incident=incident
+	history.append(row)
 	while history.size()>30: history.pop_front()
 
 func saved() -> Array[Dictionary]:
@@ -159,6 +164,7 @@ func police_scene() -> Vector3:
 
 func can_request(which: String="") -> bool:
 	if not enabled() or phase!="idle": return false
+	if not which.is_empty() and not COMMANDS.has(which): return false
 	if COMMANDS.has(which) and String(COMMANDS[which].role)!=g.profession: return false
 	if g.profession=="police":
 		match which:
@@ -166,7 +172,8 @@ func can_request(which: String="") -> bool:
 			"case": return police_scene().is_finite()
 			"foot": return not g.driving and not g.indoors
 			_: return g.custody.active() and g.custody.stage() in ["resisting","escort"] and not g.driving
-	return g.taxi.phase in ["pickup","working"] and (which!="tow" or g.taxi.phase=="pickup")
+	var kind:=which if not which.is_empty() else String(g.profession)
+	return g.taxi.phase in ["pickup","working"] and (which!="tow" or g.taxi.phase=="pickup") and reserve.can_take(g.profession,kind)
 
 func configure_car(which: String,p: Vector3) -> void:
 	var art=g.art
@@ -202,6 +209,7 @@ func choice(which: String="") -> bool:
 		record(role,"Не может прибыть","Занято резервное место")
 		return false
 	aid_kind=which if not which.is_empty() else {"police":"custody","medical":"medical","fire":"fire"}[role]
+	nav.hold_entry_heading=aid_kind in ReserveScene.EMERGENCY
 	var place: Vector3=g.taxi.target() if role!="police" else (g.custody_actor.position if aid_kind=="custody" else (police_scene() if aid_kind=="case" else g.officer.position))
 	target=place
 	custody_in_transit=false
@@ -220,9 +228,13 @@ func choice(which: String="") -> bool:
 		aid_message="Не может прибыть: не найден выезд из гаража."
 		record(role,"Не может прибыть","Маршрут не начинается у базы")
 		return false
+	if aid_kind in ReserveScene.EMERGENCY:
+		var preferred:=make_goal(place,false,true)
+		if not preferred.is_empty(): route=preferred
 	police_token=int(g.custody.pending.get("id",-1)) if aid_kind=="custody" else -1
 	travel=0
 	patient_transferred=false
+	reserve.begin(role,aid_kind)
 	phase="outbound"
 	car.set_siren(aid_kind!="tow",not g.test_mode and not g.preview_mode)
 	deadline=clock+TTL
@@ -260,16 +272,24 @@ func make_scene_item(point: Vector3,which: String) -> void:
 		g.art.cube(obstacle,Vector3(0,0.57,-1.86),Vector3(1.43,0.11,0.10),g.art.material(Color("#ffad5a"),0.68,0,0.45))
 		g.taxi.label3(obstacle,"НЕИСПРАВНАЯ МАШИНА",Vector3(0,1.35,0),0.005,Color("#ffc87b")).billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	elif which=="medical":
-		g.art.oval(scene_item,Vector3(0,0.29,0),Vector3(0.42,0.32,0.97),g.art.material(Color("#5b7280"),0.83))
-		g.art.oval(scene_item,Vector3(0,0.29,0.55),Vector3(0.25,0.29,0.26),g.art.material(Color("#ab816a"),0.8))
+		reserve.make_board(scene_item)
 		g.taxi.label3(scene_item,"ВТОРОЙ ПАЦИЕНТ",Vector3(0,1.38,0),0.005,Color("#89ebdf")).billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	else:
+		# Separate the second site from both the player marker and primary smoke.
+		var main:=reserve.fire_target()
+		for dz in [-5.9,6.3,-9.2,8.8]:
+			var q:=p+Vector3(0,0,float(dz))
+			if g.foot_body_clear(q,q) and q.distance_squared_to(main)>25:
+				scene_item.position=q
+				break
 		var mat: Material=g.art.material(Color("#727f8c"),0.93)
 		for i in range(4):
 			g.art.oval(scene_item,Vector3(sin(float(i))*0.16,0.46+float(i)*0.50,0),Vector3(0.62+float(i)*0.17,0.65,0.65),mat)
-		g.taxi.label3(scene_item,"ВТОРОЙ ОЧАГ",Vector3(0,2.8,0),0.005,Color("#ffc096")).billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		var smoke_label: Label3D=g.taxi.label3(scene_item,"ВТОРОЙ ОЧАГ",Vector3(0,2.8,0),0.005,Color("#ffc096"))
+		smoke_label.name="SecondaryFireLabel"
+		smoke_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 
-func make_goal(point: Vector3,is_home: bool) -> Dictionary:
+func make_goal(point: Vector3,is_home: bool, with_route_score:=false) -> Dictionary:
 	var best:=INF
 	var ret: Dictionary={}
 	for edge in g.roads.edges:
@@ -282,8 +302,27 @@ func make_goal(point: Vector3,is_home: bool) -> Dictionary:
 		parking.y=0.08
 		if is_home and absf(wrapf(float(goal_pose.yaw)-g.parking.yaw(aid_role),-PI,PI))>0.45: continue
 		if not g.patrol_car.road_clear(parking,float(goal_pose.yaw)): continue
-		if side.distance_squared_to(point)<best:
-			best=side.distance_squared_to(point)
+		var cost:=side.distance_squared_to(point)
+		if with_route_score:
+			# Near-scene lanes first, then shorter legal connector path. Useful at
+			# two-sided locations such as the cinema or station frontage.
+			var gap:=parking.distance_to(point)
+			if gap>12.5 or (is_home and side.distance_to(point)>12.7): continue
+			var edge_id:=int(edge.id)
+			var cycle:=nav.edge==edge_id and nav.s>s
+			var trip:=NavigationAssist.lane_route(g.roads,nav.edge,edge_id,cycle)
+			if trip.is_empty() and (nav.edge!=edge_id or cycle): continue
+			var meters:=s-nav.s
+			if not trip.is_empty():
+				meters=float(g.roads.edges[nav.edge].length)-nav.s+s
+				var prev:=nav.edge
+				for id in trip:
+					meters+=float(g.roads.connectors[g.roads.connector_key(prev,id)].length)
+					if id!=edge_id: meters+=float(g.roads.edges[id].length)
+					prev=id
+			cost=gap*8.0+meters*.19+side.distance_to(point)*.8
+		if cost<best:
+			best=cost
 			target_marker.position=point
 			ret={"node":target_marker,"edge":int(edge.id),"s":s,"stop_position":side,"turning":false,"parking_position":parking,"parking_yaw":goal_pose.yaw}
 	return ret
@@ -293,9 +332,18 @@ func priority_vehicle() -> Node3D:
 
 func update(dt: float) -> void:
 	clock+=dt
+	if reserve.loaded and phase in ["return","failed"]:
+		reserve.marker.position=car.position
+		if reserve.transport_until>0.0 and clock>=reserve.transport_until:
+			reserve.append("Перевозка прервана","Подъезд к больнице не освободился; передача не подтверждена")
+			reserve.loaded=false
+			reserve.clear_visuals()
+			aid_message="Перевозка прервана: подъезд к больнице не освободился."
+			if not g.test_mode and not g.preview_mode: g.save_profile()
 	if car.visible:
 		car.beacon_enabled=false # emissive lenses are visible without adding another dynamic light
 		car.update_lights(dt)
+		car.doors.tick(dt,absf(car.speed)>0.5)
 	if enabled() and g.profession=="police":
 		var current: String=job_status()
 		if current!=role_line:
@@ -324,22 +372,27 @@ func update(dt: float) -> void:
 		if result=="arrived":
 			car.set_siren(false)
 			if phase=="return":
-				finish_return()
-				aid_message="Экипаж вернулся на свою базу."
-				record(aid_role,"Вернулся","Припаркован на своей базе")
-				phase="idle"
-				aid_home_until=clock+12.0
+				if aid_kind=="medical" and reserve.loaded:
+					start_hospital_handoff()
+				else: park_returned()
 				return
 			phase="assist"
 			var p:=car.position+Vector3(1.72 if car.position.x>0.0 else -1.72,0.08,0.9)
-			if not g.walkable(p): p=car.position+Vector3(0,0.08,2.7)
+			if aid_kind in ReserveScene.EMERGENCY:
+				p=reserve.nearest_clear(p,helper)
+				if not p.is_finite(): p=reserve.door(car)
+				if not p.is_finite():
+					emergency_fail("Вокруг машины нет безопасного выхода")
+					return
+				reserve.reset_foot()
+			elif not g.walkable(p): p=car.position+Vector3(0,0.08,2.7)
 			helper.position=p
 			helper.show()
 			if aid_kind=="foot":
 				partner.position=p+Vector3(0,0,0.80)
 				partner.show()
 			car.doors.play(0)
-			deadline=clock+12.0
+			deadline=clock+(ReserveScene.AID_WINDOW if aid_kind in ReserveScene.EMERGENCY else 12.0)
 			aid_message="На месте: сотрудник подходит к месту помощи."
 			record(aid_role,"На месте","Экипаж остановился, сотрудник вышел")
 		elif clock>=deadline:
@@ -353,6 +406,10 @@ func update(dt: float) -> void:
 				record(aid_role,"Не может прибыть","Истёк срок проезда")
 				aid_message="Не может прибыть: маршрут заблокирован."
 				begin_return()
+	elif phase=="assist" and aid_kind in ReserveScene.EMERGENCY:
+		emergency_approach(dt)
+	elif phase in ["load_patient","unload_patient","hospital_walk","hospital_wait","fire_work"]:
+		emergency_step(dt)
 	elif phase=="assist":
 		var goal: Vector3=scene_item.position if is_instance_valid(scene_item) else (g.custody_actor.position if aid_kind=="custody" and g.custody.active() else target)
 		var proposed:=helper.position.move_toward(goal,minf(dt,0.08)*2.0)
@@ -378,6 +435,10 @@ func update(dt: float) -> void:
 		if clock>=deadline:
 			deadline=clock+18.0
 			if not enabled() and g.officer.position.distance_squared_to(car.position)>85.0*85.0:
+				if reserve.loaded:
+					reserve.append("Перевозка прервана","Подъезд к больнице не освобождён; передача не подтверждена")
+					reserve.loaded=false
+				reserve.clear_visuals()
 				car.hide()
 				phase="idle"
 			else: begin_return(false)
@@ -412,14 +473,7 @@ func do_assist() -> void:
 					towing=disabled
 					patient_transferred=true
 					record(aid_role,"Помощь оказана","Эвакуатор погрузил неисправную машину")
-		"medical":
-			patient_transferred=is_instance_valid(scene_item)
-			record(aid_role,"Помощь оказана","Вторая бригада приняла второго пациента")
-		"fire","fire_help":
-			patient_transferred=true
-			aid_effect=true
-			if g.taxi.phase=="working": g.taxi.work_remaining=maxf(0.0,g.taxi.work_remaining-1.7)
-			record(aid_role,"Помощь оказана","Подвезены средства тушения для основного очага" if aid_kind=="fire_help" else "Второй очаг устранён прибывшим отделением")
+
 	clear_scene()
 	if patient_transferred:
 		assistance_count+=1
@@ -447,13 +501,159 @@ func finish_return() -> void:
 			record(aid_role,"Доставлен","Задержанный оформлен в участке; репутация +%d"%int(row.delivery_rep))
 			g.save_profile()
 
+func park_returned() -> void:
+	finish_return()
+	aid_message="Экипаж вернулся на свою базу."
+	record(aid_role,"Вернулся","Припаркован на своей базе")
+	phase="idle"
+	aid_home_until=clock+12.0
+
+func emergency_fail(detail: String, hospital:=false) -> void:
+	reserve.append("Не может помочь",detail)
+	aid_message="Не может помочь: "+detail
+	if hospital:
+		reserve.loaded=false
+		reserve.clear_visuals()
+		helper.hide()
+		partner.hide()
+		phase="idle"
+		aid_home_until=clock+12.0
+		if not g.test_mode and not g.preview_mode: g.save_profile()
+	else: begin_return(false)
+
+func emergency_approach(dt: float) -> void:
+	if not reserve.request_live():
+		emergency_fail("Исходный вызов больше не активен")
+		return
+	var destination: Vector3=reserve.fire_target() if aid_kind=="fire_help" else (scene_item.position if is_instance_valid(scene_item) else Vector3.INF)
+	if not destination.is_finite():
+		emergency_fail("Точка помощи недоступна")
+		return
+	if reserve.follow(helper,destination,dt,2.15,1.28 if aid_kind=="medical" else 1.85):
+		reserve.reset_foot()
+		if aid_kind=="medical":
+			reserve.carry()
+			reserve.append("Подобран резервом","Бригада подошла и забрала второго пациента")
+			aid_message="Второй пациент на носилках, бригада идёт к машине."
+			clear_scene()
+			phase="load_patient"
+		else:
+			reserve.work=0.0
+			reserve.cue(destination,"РЕЗЕРВ · НА МЕСТЕ")
+			if is_instance_valid(scene_item):
+				var sign_node:=scene_item.get_node_or_null("SecondaryFireLabel") as Label3D
+				if is_instance_valid(sign_node): sign_node.hide()
+			phase="fire_work"
+		deadline=clock+ReserveScene.AID_WINDOW
+	elif clock>=deadline: emergency_fail("Пешеходный подход занят")
+
+func start_hospital_handoff() -> void:
+	reserve.reset_foot()
+	phase="unload_patient"
+	deadline=clock+ReserveScene.AID_WINDOW
+	# Marked reception on the pedestrian side of the hospital apron.
+	var hospital_point:=car.position+Vector3(-3.52,.08,4.45)
+	var staff_pos:=reserve.nearest_clear(hospital_point,reserve.staff)
+	if staff_pos.is_finite():
+		reserve.staff.position=staff_pos
+		reserve.staff.show()
+		reserve.cue(staff_pos,"ПРИЁМ ПАЦИЕНТА")
+	aid_message="Резерв прибыл в больницу: готовится передача пациента."
+
+func emergency_step(dt: float) -> void:
+	if phase=="fire_work":
+		if not reserve.request_live():
+			emergency_fail("Исходный вызов уже закрыт")
+			return
+		reserve.work=minf(ReserveScene.FIRE_SECONDS,reserve.work+dt)
+		var ratio:=reserve.work/ReserveScene.FIRE_SECONDS
+		if is_instance_valid(scene_item): scene_item.scale=Vector3.ONE*(1.0-.78*ratio)
+		if aid_kind=="fire_help": g.taxi.update_fire_smoke(g)
+		reserve.tag.text=("РЕЗЕРВ НА ОЧАГЕ · %d%%" if aid_kind=="fire_help" else "ВТОРОЙ ОЧАГ · %d%%")%int(ratio*100)
+		if ratio>=1.0 and reserve.complete():
+			aid_effect=true
+			if g.taxi.phase=="working": g.taxi.work_remaining=maxf(0.0,g.taxi.work_remaining-1.7)
+			reserve.append("Помощь оказана","Поддержка прибыла на основной очаг" if aid_kind=="fire_help" else "Второй очаг обработан отдельным расчётом")
+			if not g.test_mode and not g.preview_mode: g.save_profile()
+			clear_scene()
+			reserve.clear_visuals()
+			aid_message="Резерв закончил помощь; основной выезд остаётся за вами."
+			phase="board"
+			deadline=clock+10.0
+		return
+	if phase=="load_patient":
+		if not reserve.request_live() and g.taxi.phase=="home":
+			emergency_fail("Исходный выезд отменён до погрузки")
+			return
+		var door:=reserve.door(car)
+		var ready:=reserve.follow(helper,door,dt,1.72,.62)
+		reserve.carry()
+		if ready:
+			if reserve.work==0.0: car.doors.play(3)
+			reserve.work+=dt
+			reserve.cue(car.position,"ПОГРУЗКА В МАШИНУ")
+			if reserve.work<0.6: return
+			reserve.loaded=true
+			reserve.transport_until=clock+2.0*TTL+30.0
+			reserve.board.reparent(car.chassis,false)
+			reserve.board.position=Vector3(0,.45,.86)
+			reserve.board.hide()
+			car.doors.play(0)
+			reserve.append("Погружен в резервную машину","Второй пациент в машине; направляется в больницу")
+			reserve.cue(car.position,"ВТОРОЙ ПАЦИЕНТ В МАШИНЕ")
+			aid_message="Второй пациент в машине; резерв едет в больницу."
+			begin_return(false)
+			if not g.test_mode and not g.preview_mode: g.save_profile()
+		elif clock>=deadline: emergency_fail("Безопасный путь к машине перекрыт")
+		return
+	if phase=="unload_patient":
+		var p:=reserve.door(car)
+		if p.is_finite() and reserve.staff.visible:
+			car.doors.play(0)
+			helper.position=p
+			helper.show()
+			reserve.carry()
+			reserve.board.show()
+			reserve.append("Передаётся больнице","Резерв выгрузил пациента и идёт к сотруднику")
+			phase="hospital_walk"
+		elif clock>=deadline: emergency_fail("Безопасная площадка приёма занята",true)
+		else:
+			var staff_pos:=reserve.nearest_clear(car.position+Vector3(-3.52,.08,4.45),reserve.staff)
+			if staff_pos.is_finite():
+				reserve.staff.position=staff_pos
+				reserve.staff.show()
+				reserve.cue(staff_pos,"ПРИЁМ ПАЦИЕНТА")
+		return
+	if phase=="hospital_walk":
+		var there:=reserve.follow(helper,reserve.staff.position,dt,1.68,1.05)
+		reserve.carry()
+		if there:
+			phase="hospital_wait"
+			deadline=clock+1.4
+			reserve.tag.text="ПЕРЕДАЧА ПАЦИЕНТА"
+		elif clock>=deadline: emergency_fail("Путь к сотруднику больницы перекрыт",true)
+		return
+	if phase=="hospital_wait" and clock>=deadline:
+		reserve.loaded=false
+		if reserve.complete():
+			reserve.append("Передан больнице","Второй пациент принят в больнице; без повторной выплаты")
+			reserve.append("Помощь оказана","Резервная перевозка завершена")
+		helper.hide()
+		reserve.clear_visuals()
+		park_returned()
+		if not g.test_mode and not g.preview_mode: g.save_profile()
+
 func begin_return(update_message:=true) -> void:
 	car.set_siren(false)
 	helper.hide()
 	partner.hide()
 	clear_scene()
+	if not reserve.loaded: reserve.clear_visuals()
 	route=make_goal(home_bay(aid_role),true)
 	if not route.is_empty() and nav.start(g.roads,car):
+		if aid_kind in ReserveScene.EMERGENCY:
+			var preferred:=make_goal(home_bay(aid_role),true,true)
+			if not preferred.is_empty(): route=preferred
 		phase="return"
 		deadline=clock+TTL
 		if update_message and not aid_message.begins_with("Не может"):

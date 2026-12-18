@@ -136,6 +136,8 @@ const StationInterior = preload("res://scripts/station_interior.gd")
 var station: StationInterior=StationInterior.new()
 const ServiceInteriors = preload("res://scripts/service_interiors.gd")
 var interiors: ServiceInteriors=ServiceInteriors.new()
+const ServiceDoorTransition=preload("res://scripts/service_door_transition.gd")
+var service_door:=ServiceDoorTransition.new()
 var indoors := false
 var station_return := Vector3.ZERO
 const UNIFORM_NAMES := ["Повседневная","Дорожный жилет","Оперативная","Парадная"]
@@ -987,9 +989,13 @@ func lane_has_incident(edge_id: int) -> bool:
 	return false
 
 func incident_detour(c: Dictionary,preferred: int) -> int:
-	if not dispatch.active() or c.has("service_role") or c.get("fleeing",false) or preferred<0:
+	if c.has("service_role") or c.get("fleeing",false) or preferred<0:
 		return preferred
-	if not lane_has_incident(preferred):
+	if zone_events.crash_edge(preferred):
+		var parallel:=roads.parallel(preferred)
+		if parallel>=0 and parallel in roads.choices(int(c.edge)) and not lane_has_incident(parallel) and first_on_edge(parallel)>=GAP+1.0:
+			return parallel
+	if not dispatch.active() or not lane_has_incident(preferred):
 		return preferred
 	for option in roads.choices(int(c["edge"])):
 		if option!=preferred and not lane_has_incident(option) and first_on_edge(option)>=GAP+1.0:
@@ -1446,6 +1452,7 @@ func clear_touches() -> void:
 		overlay.queue_redraw()
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED]: service_door.dismiss()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
 		if what==NOTIFICATION_APPLICATION_PAUSED:
 			application_suspended=true
@@ -1467,7 +1474,8 @@ func _notification(what: int) -> void:
 		if is_instance_valid(overlay):
 			layout_hud()
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	service_door.advance(dt)
 	if OS.get_name()!="Android" or test_mode or preview_mode or application_suspended or not is_instance_valid(dash):
 		return
 	var now:=Time.get_ticks_usec()
@@ -1636,6 +1644,9 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(overlay):
 		return
+	if service_door.hot():
+		get_viewport().set_input_as_handled()
+		return
 	if profession_select.visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 		close_professions()
 		get_viewport().set_input_as_handled()
@@ -1690,6 +1701,7 @@ func guest_step(body: Node3D, candidate: Vector3) -> bool:
 
 func gather_city_contacts() -> void:
 	moving_contacts.clear()
+	zone_events.add_contacts(moving_contacts)
 	for entry in social.people:
 		var body: Node3D=entry.node
 		if body.visible: moving_contacts.append(body)
@@ -1697,6 +1709,7 @@ func gather_city_contacts() -> void:
 	if is_instance_valid(field_officer) and field_officer.visible: moving_contacts.append(field_officer)
 	if is_instance_valid(service_radio.helper) and service_radio.helper.visible: moving_contacts.append(service_radio.helper)
 	if is_instance_valid(service_radio.partner) and service_radio.partner.visible: moving_contacts.append(service_radio.partner)
+	if is_instance_valid(service_radio.reserve.staff) and service_radio.reserve.staff.visible: moving_contacts.append(service_radio.reserve.staff)
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
 	# Remain in the central safety ring while directing traffic.
@@ -2483,6 +2496,7 @@ func save_profile() -> void:
 	cfg.set_value("civilian_taxi","state",taxi.saved())
 	cfg.set_value("employment","state",employment.saved(self))
 	cfg.set_value("service_radio","history",service_radio.saved())
+	service_radio.reserve.store(cfg)
 	cfg.set_value("impulse_marker","state",impulse_marker.save_data())
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
@@ -2525,6 +2539,7 @@ func load_profile() -> void:
 		if career_data is Dictionary:
 			career.restore(career_data)
 		service_radio.restore(cfg.get_value("service_radio","history",[]))
+		service_radio.reserve.restore(cfg)
 		impulse_marker.restore(cfg.get_value("impulse_marker","state",{}))
 		var taxi_data: Variant=cfg.get_value("civilian_taxi","state",{})
 		var employment_data: Variant=cfg.get_value("employment","state",{})
@@ -2715,7 +2730,8 @@ func build_hud() -> void:
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
 	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
-	station_button=button_at("Войти",Rect2(0,0,184,48),toggle_station)
+	station_button=button_at("Войти",Rect2(0,0,184,48),func(): toggle_station(true))
+	service_door.install(self)
 	hud_button_style(station_button,"access")
 	station_action_button=button_at("Взаимодействовать",Rect2(0,0,240,62),station_interact)
 	hud_button_style(station_action_button,"access")
@@ -4116,6 +4132,15 @@ func capture_service_rooms(out: String) -> bool:
 		camera.look_at(room+look)
 		update_hud()
 		if not await capture_custody_frame(out,"interior_%s.png"%group): return false
+		if group=="police":
+			officer.position=room+Vector3(0,0.16,-2.85)
+			camera.position=room+Vector3(0,3.03,-1.55)
+			camera.look_at(room+Vector3(0,2.50,-7.76))
+			update_hud()
+			if not await capture_custody_frame(out,"interior_dispatch_board.png"): return false
+			service_door.show_door(String(ServiceInteriors.TITLES[group]),true)
+			if not await capture_custody_frame(out,"interior_door_transition.png"): return false
+			service_door.dismiss()
 		officer.position=room+Vector3(0,0.16,6.62)
 		toggle_station()
 		if indoors: return false
@@ -5701,6 +5726,7 @@ func radio_request() -> void:
 	if dispatch.active() and dispatch.phase=="offered":
 		dispatch_action()
 		return
+	if zone_events.adopt_crash(): return
 	if radio_pending.is_empty():
 		if not dispatch_available():
 			notice="Рация: ожидайте свободного вызова."
@@ -5901,7 +5927,7 @@ func incident_candidate(index: int) -> bool:
 	var length: float=roads.edges[int(c["edge"])]["length"]
 	return progress>=13.0 and progress<=length-12.0
 
-func incident_pair(candidates: Array[int]) -> Vector2i:
+func incident_pair(candidates: Array[int],max_gap:=17.0) -> Vector2i:
 	# Prefer existing nearby vehicles on the same lane. Never teleport or overlap traffic.
 	for first in candidates:
 		if not incident_candidate(first):
@@ -5914,16 +5940,16 @@ func incident_pair(candidates: Array[int]) -> Vector2i:
 			if primary["edge"]!=other["edge"]:
 				continue
 			var distance:=float(primary["s"])-float(other["s"])
-			if distance>=GAP+1.0 and distance<=17.0:
+			if distance>=GAP+1.0 and distance<=max_gap:
 				return Vector2i(first,second)
 	return Vector2i(-1,-1)
 
-func begin_city_incident(chosen: int,scenario: int,secondary: int=-1) -> bool:
+func begin_city_incident(chosen: int,scenario: int,secondary: int=-1,max_pair_gap:=17.0) -> bool:
 	if not incident_candidate(chosen) or incident_secondary>=0:
 		return false
 	if scenario==DispatchMission.MULTI_CRASH:
 		var pair: Array[int]=[chosen,secondary]
-		if incident_pair(pair)!=Vector2i(chosen,secondary):
+		if incident_pair(pair,max_pair_gap)!=Vector2i(chosen,secondary):
 			return false
 	elif secondary>=0:
 		return false
@@ -5960,6 +5986,7 @@ func begin_city_incident(chosen: int,scenario: int,secondary: int=-1) -> bool:
 func offer_dispatch(kind: int=-1) -> bool:
 	if not dispatch_available():
 		return false
+	if kind in [-1,DispatchMission.MULTI_CRASH] and zone_events.adopt_crash(): return true
 	var candidates: Array[int]=[]
 	for i in range(cars.size()):
 		if not incident_candidate(i):
@@ -6100,6 +6127,7 @@ func finish_dispatch(outcome: String) -> void:
 			other["state"]="drive"
 			other["speed"]=0.0
 			other["recheck_after"]=clock+12.0
+	zone_events.finish_crash(dispatch.serial)
 	incident_secondary=-1
 	incident_secondary_marker.visible=false
 	incident_roadwork.visible=false
@@ -8240,10 +8268,13 @@ func eligible_interior() -> String:
 		return ""
 	return interiors.nearby(officer.position,STATION_POINT,profession=="police")
 
-func toggle_station() -> void:
+func toggle_station(animate:=false) -> void:
+	if animate and service_door.hot(): return
 	if tablet_open or history_open or driving or profession_select.visible: return
+	var destination: String
 	if indoors:
 		if not interiors.at_exit(officer.position,station): return
+		destination=String(ServiceInteriors.TITLES[interiors.active])
 		indoors=false
 		interiors.leave(station)
 		officer.position=station_return
@@ -8258,7 +8289,8 @@ func toggle_station() -> void:
 		indoors=true
 		officer.position=interiors.arrive(access,station)
 		yaw=0.0
-		notice="Вход: "+String(ServiceInteriors.TITLES[access])+". Выход отмечен у двери."
+		destination=String(ServiceInteriors.TITLES[access])
+		notice="Вход: "+destination+". Выход отмечен у двери."
 	officer.rotation.y=yaw
 	first_person=false
 	pitch=0.25
@@ -8267,6 +8299,7 @@ func toggle_station() -> void:
 	apply_climate()
 	update_camera(1.0)
 	update_hud()
+	if animate: service_door.show_door(destination,indoors)
 
 func station_interact() -> void:
 	if not indoors or tablet_open or history_open: return
@@ -8309,6 +8342,44 @@ func station_interact() -> void:
 	notice=interiors.briefing
 	update_hud()
 
+func refresh_station_board() -> void:
+	# Read-only authoritative lifecycle, not an independent queue or accept/cancel path.
+	var onduty: bool=career.active and career.player_on_duty and profession=="police"
+	var duty: String=("СМЕНА №%d · %s"%[career.shift_number,career.rank_name()]) if onduty else "ВНЕ СМЕНЫ · РЕЖИМ ПРОСМОТРА"
+	var current: String="Новых вызовов нет" if onduty else "Вызовы доступны только на смене"
+	if onduty:
+		if social_dispatch.offered() or social_dispatch.active():
+			# Reporter line only; no subject ID, active flag check, or claimed guilt.
+			var public_kind: String=String(social_dispatch.call.get("kind",""))
+			var headline: String=String(SocialDispatch.LABELS.get(public_kind,"Городской вызов"))
+			current=("Сообщение: " if social_dispatch.offered() else "Принят: ")+headline
+		elif dispatch.active():
+			var step: String=String({"offered":"Ожидает ответа","enroute":"В пути","secure":"На месте","survey":"Осмотр","decision":"Решение","service":"Работа служб"}.get(dispatch.phase,"Обрабатывается"))
+			current=step+" · "+String(DispatchMission.CATALOG[dispatch.kind]["name"])
+		elif service_radio.active() and service_radio.aid_role=="police":
+			var aid: String=String({"outbound":"в пути","assist":"на месте","board":"помогает","return":"возвращается"}.get(service_radio.phase,"на связи"))
+			current="Экипаж поддержки · "+aid
+		elif not zone_events.running.is_empty():
+			var index_of_latest: float=-INF
+			var latest: String=""
+			for row in zone_events.running.values():
+				if zone_events.clock<float(row.get("until",0.0)) and float(row.get("until",0.0))>index_of_latest:
+					index_of_latest=float(row["until"])
+					latest=String(row.get("name",""))
+			if not latest.is_empty(): current="Город · "+latest
+	var allowed_types: Array[String]=[]
+	for scenario in DispatchMission.CATALOG:
+		allowed_types.append(String(scenario["name"]))
+	var recent: Array[String]=[]
+	for i in range(dispatch_log.size()-1,maxi(-1,dispatch_log.size()-3),-1):
+		var record: Dictionary=dispatch_log[i]
+		var kind: String=String(record.get("type",""))
+		if kind not in allowed_types: kind="Дорожный вызов"
+		var result: String=String(record.get("result",""))
+		if result not in ["Выполнен","Не выполнен","Отклонён"]: result="Закрыт"
+		recent.append("№%03d  %s · %s"%[clampi(int(record.get("id",0)),0,999999),kind,result])
+	station.board_update(duty,current,recent)
+
 func refresh_interior_controls() -> void:
 	if not indoors:
 		var access:=eligible_interior()
@@ -8330,7 +8401,9 @@ func refresh_interior_controls() -> void:
 	for b in [target_button,stop_button,doc_button,garage_button,career_button,history_button,dispatch_request_button,enter_button]:
 		b.visible=false
 	status.text=ServiceInteriors.TITLES.get(active,"Интерьер")
-	if active=="police": status.text+=" · "+career.rank_name()
+	if active=="police":
+		status.text+=" · "+career.rank_name()
+		refresh_station_board()
 	evidence.text={"police":"Рапорт и звания · журнал вызовов · раздевалка","medical":"Регистратура слева · палата справа","fire":"Гаражный бокс слева · экипировка справа"}.get(active,"Выход у входной двери")
 	if region>=0:
 		evidence.text=String(interiors.area_data(region,station)["name"])

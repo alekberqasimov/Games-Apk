@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.5 · Emergency handovers and release preparation
+
+Separate **Android Test candidate**, versionCode 63. Based on verified 1.6.0-rc.4 source `f022b3ff4d0bf14baf10c4e49e9472e494352cf0` (immutable Android Test publication `49633eee9972ba5fa542d922c8159fb80aaee824`), with the verified source-only CI checkout retained. Adds genuine second-patient collection, loading, transport and hospital handover; actual fire assistance progress; a live dispatch board, visible door transitions; and a bounded, naturally triggered two-car district incident. Same test package and public Test signer; not production and no Play account action.
+
+[Emergency scenes](docs/RESERVE_SCENE_QA.md) · [District incident and acceptance](docs/DISTRICT_COLLISION_QA.md) · [Google Play evidence and open gates](docs/GOOGLE_PLAY_READINESS.md). Physical Android install, sustained play, frame pacing and heat and production AAB/signing/listing remain open. Clinical gameplay and autonomous EMS/fire/taxi loops are outside this candidate.
+
+---
+
 # Traffic Police 1.6.0-rc.4 · Full-game regression and city services
 
 Separate **Android Test candidate**, versionCode 62, based on verified 1.6.0-rc.3 source `91d2f7ac467277bf600bbc1473407acf5e133cc3`. Main and all earlier candidates remain untouched. Scope includes three playable interiors, paid per-vehicle fuel, fictional arcade light marker and five targeted reliability fixes. The [whole-game coverage matrix and Android procedure](docs/FULL_GAME_AUDIT_QA.md) separate simulator evidence from outstanding physical checks.

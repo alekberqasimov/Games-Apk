@@ -15,6 +15,8 @@ var passes := 0
 var priority_entries := 0
 var pass_target := -1
 var speed_factor := 1.0
+# The service reserve uses a gradual first steering step under close traffic.
+var hold_entry_heading:=false
 var active := false
 var edge := -1
 var s := 0.0
@@ -280,6 +282,12 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 	state="drive" if not turning else "turn"
 	if candidate>s+0.000001:
 		var pose:=roads.connector_pose(edge,next_edge,candidate) if turning else shifted_pose(roads,candidate,lateral_offset)
+		if hold_entry_heading and turning and candidate<0.94:
+			var incoming:=float(roads.edge_pose(edge,float(e["length"])).yaw)
+			# A small sampled yaw jump at s=0 can catch a stationary follower's
+			# corner before we have moved forwards. Use the incoming tangent
+			# first, and still test every real pose with the same collision guard.
+			pose["yaw"]=lerp_angle(incoming,float(pose["yaw"]),smoothstep(.12,.94,candidate))
 		if place(vehicle,pose,cars,population,dt):
 			s=candidate
 	else:

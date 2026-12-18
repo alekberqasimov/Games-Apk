@@ -1,3 +1,11 @@
+## 1.6.0-rc.5 (Android Test, code 63) · Complete visible dispatch loops
+
+- The second EMS crew now walks to, carries, loads, transports and delivers the same second patient prop at a marked hospital handover. Only actual hospital acceptance closes the route; timeouts and restarts cannot fake completion or pay, and repeated requests cannot duplicate a result.
+- Fire reserves visibly work on either the secondary source or the main source, rather than only clearing a prop and advancing a counter; help never completes the player's job or creates extra wages/XP. Fixed a reproducible reserve turn deadlock by blending only its first steering sample while keeping collision checks.
+- Added an actual live in-world police dispatch board, bounded recent persisted history without protected hints, and a short clear entry/exit transition with exact same-door return at all three interiors.
+- Added one rare compact two-car district ДТП using two distinct existing vehicles, damage indicators, an off-lane witness and a passing lane. Real in-world police call can claim those two vehicles; expiry and closure clean up without duplicate payouts.
+- Retained every RC4 gate plus new real road/touch/persistence/incident and rendered board/door checks. Added a generated app/ABI/alignment report and official Play preparation checklist. No production package signing, AAB, Play submission or on-device thermal verification.
+
 ## 1.6.0-rc.4 (Android Test, code 62) · Whole-game audit and city services
 
 - Opened the police station, hospital and fire depot as walkable rooms with four workers each, same-door return and contextual interactions. The hospital has four occupied beds; police has a live report, without extra promotion hurdles or payouts.
