@@ -27,3 +27,6 @@ All earlier runtime assertions recovered after the CanvasLayer fix. One new radi
 
 ## v0.24.5 radio modal driving/close stabilization
 In v0.24.4, _physics_process advanced only civilian traffic while radio was visible, skipping step_driver_input and freezing the patrol vehicle. A scrollable modal also lacks a close control accessible when content exceeds the view. Keep driver motion/audio/lights and camera moving under radio, provide fixed floating close button, and assert the close-state in native smoke. Preserve the strict no-Codex source/CI workflow. Full driving acceptance on Android is pending.
+
+## v0.26.0 release discipline
+Prefer operationally minimal changes on actual 0.24.5 source: direct recall must restore patrol route and free the frozen case, selected-unit ordering must fall back if busy, dispatch menu closes all radio overlays. Add deterministic headless smoke for arrival, cancellation and emergency red-light policy. Do not claim unbuilt binary or physical Android acceptance; retain prior signed package identity and increment versionCode.

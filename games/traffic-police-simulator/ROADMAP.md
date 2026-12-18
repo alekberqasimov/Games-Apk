@@ -32,3 +32,5 @@
 - 0.24.3 traffic hot-path source candidate; native smoke, Android build and device profiling pending.
 - 0.25.0 expanded fictional personal economy.
 - 1.0.0 validated release.
+
+- 0.26.0 combines 0.25 crew dispatch priority/recall/arrival accountability with 0.26 motorist priority-rule regression; Android device acceptance and advanced chase behaviors remain open.

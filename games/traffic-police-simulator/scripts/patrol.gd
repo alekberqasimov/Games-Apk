@@ -152,6 +152,9 @@ var radio_selected_unit: int=-1
 var radio_pending: Array[int]=[]
 var radio_next_at:=0.0
 var crew_radio_jobs: Dictionary={}
+var crew_radio_completed:=0
+var crew_radio_failed:=0
+var crew_radio_recalled:=0
 var crew_order_button: Button
 var crew_escort_button: Button
 var crew_recall_button: Button
@@ -1041,6 +1044,7 @@ func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
 func may_enter_junction(c: Dictionary,junction: int,direction: int) -> bool:
 	if not roads.junction_available(junction) or population.junction_blocked(junction) or float(c["yield_offset"])>=0.025:
 		return false
+	# Patrols and civilian traffic honor the central officer's manual phase.
 	if not roads.green(junction,direction,clock) and (junction==roads.manual_node or not may_run_red(c)):
 		return false
 	if not ((c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)):
@@ -1073,6 +1077,7 @@ func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor:
 	if yielding:
 		limit=minf(limit,1.2)
 	elif priority_oncoming(c):
+		# Oncoming motorists stop rather than driving toward an emergency unit.
 		limit=0.0
 	elif not c["turning"] and try_lane_change(c):
 		advance_lane_change(c,dt)
@@ -2759,6 +2764,7 @@ func smoke_test() -> void:
 	checks+=career_traffic_batch_smoke()
 	checks+=traffic_hotpath_smoke()
 	checks+=radio_traffic_smoke()
+	checks+=crew_driver_026_smoke()
 	checks+=pedestrian_grid_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
@@ -4636,9 +4642,9 @@ func build_radio_panel() -> void:
 	stack.add_child(radio_units)
 	radio_buttons.append(radio_units)
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
-	radio_menu_button(stack,"Принять / запросить вызов",func(): radio_panel.hide(); radio_request())
+	radio_menu_button(stack,"Принять / запросить вызов",func(): close_radio_for_action(); radio_request())
 	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
-	radio_menu_button(stack,"Вызов: устранить пробку",func(): radio_panel.hide(); request_traffic_job())
+	radio_menu_button(stack,"Вызов: устранить пробку",func(): close_radio_for_action(); request_traffic_job())
 	radio_menu_button(stack,"Экипаж к моей позиции",func(): radio_backup_here(); refresh_radio_panel())
 	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
 	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
@@ -4662,11 +4668,15 @@ func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -
 	radio_menu_actions.append(b)
 	return b
 
-func toggle_radio_panel() -> void:
-	if radio_panel.visible:
+func close_radio_for_action() -> void:
+	if is_instance_valid(radio_panel) and radio_panel.visible:
 		radio_panel.hide()
 		radio_close_float.hide()
 		clear_touches()
+
+func toggle_radio_panel() -> void:
+	if radio_panel.visible:
+		close_radio_for_action()
 		return
 	if tablet_open or history_open:
 		notice="Закройте планшет или журнал перед включением рации."
@@ -4699,7 +4709,7 @@ func refresh_radio_panel() -> void:
 	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
 	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
 	radio_menu_actions[5].disabled=not controls_available or career.rank_index<9 or radio_units.item_count==0
-	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
+	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
@@ -4717,13 +4727,11 @@ func radio_backup_here() -> void:
 		if d<distance:
 			distance=d
 			goal=int(edge["id"])
-	for id in ambient_patrol_ids:
-		if radio_selected_unit>=0 and id!=radio_selected_unit:
-			continue
+	for id in preferred_radio_units():
 		var car: Dictionary=cars[id]
 		if goal<0 or id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
-		crew_radio_jobs[id]={"target":-1,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-1,"destination":officer.position}
+		crew_radio_jobs[id]={"target":-1,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-1,"destination":officer.position,"status":"enroute"}
 		car["patrol_goals"]=[goal]
 		car["patrol_goal_index"]=0
 		car["next_edge"]=-1
@@ -4731,16 +4739,35 @@ func radio_backup_here() -> void:
 		return
 	notice="Нет свободного экипажа. Выберите другой."
 
+
+func preferred_radio_units() -> Array[int]:
+	# The selected unit has priority; if busy, automatically try another free crew.
+	var result: Array[int]=[]
+	if ambient_patrol_ids.has(radio_selected_unit):
+		result.append(radio_selected_unit)
+	for id in ambient_patrol_ids:
+		if not result.has(id):
+			result.append(id)
+	return result
+
 func recall_radio_unit() -> void:
-	if career.rank_index<7 and not crew_radio_jobs.has(radio_selected_unit):
-		notice="Нет доступного назначения для отмены."
-		return
 	if radio_selected_unit==escort_unit_id and escort_unit_id>=0:
 		end_escort_duty(false)
+		notice="Рация: сопровождение отозвано."
 	elif crew_radio_jobs.has(radio_selected_unit):
 		var job: Dictionary=crew_radio_jobs[radio_selected_unit]
-		job["started"]=clock-181.0
-		update_radio_jobs()
+		restore_radio_unit(radio_selected_unit,job)
+		if int(job["target"])>=0 and int(job["target"])<cars.size():
+			var victim: Dictionary=cars[int(job["target"])]
+			if victim["state"]=="incident":
+				victim["state"]="drive"
+				victim["speed"]=0.0
+				victim["recheck_after"]=clock+20.0
+		crew_radio_jobs.erase(radio_selected_unit)
+		crew_radio_recalled+=1
+		notice="Рация: экипаж отозван и вернулся к патрулированию."
+	else:
+		notice="У выбранного экипажа нет задания для отзыва."
 	refresh_radio_panel()
 
 func radio_request() -> void:
@@ -4768,9 +4795,7 @@ func assign_radio_call() -> void:
 	if career.rank_index<7 or radio_pending.is_empty() or not career.can_accept():
 		notice="Требуется звание лейтенанта и ожидающий вызов."
 		return
-	for id in ambient_patrol_ids:
-		if radio_selected_unit>=0 and id!=radio_selected_unit:
-			continue
+	for id in preferred_radio_units():
 		var car: Dictionary=cars[id]
 		if id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
@@ -4781,7 +4806,7 @@ func assign_radio_call() -> void:
 			var goal:int=int(victim["edge"])
 			if goal==int(car["edge"]):
 				continue
-			crew_radio_jobs[id]={"target":target,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":radio_pending.pop_front()}
+			crew_radio_jobs[id]={"target":target,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":radio_pending.pop_front(),"status":"enroute"}
 			victim["state"]="incident"
 			victim["speed"]=0.0
 			car["patrol_goals"]=[goal]
@@ -4791,6 +4816,16 @@ func assign_radio_call() -> void:
 			return
 	notice="Рация: нет свободного экипажа или подходящего места."
 
+
+func restore_radio_unit(id: int,job: Dictionary) -> void:
+	if id<0 or id>=cars.size():
+		return
+	var car: Dictionary=cars[id]
+	car["patrol_goals"]=(job["goals"] as Array).duplicate()
+	car["patrol_goal_index"]=0
+	if not car["turning"] and int(car.get("change_to",-1))<0:
+		car["next_edge"]=-1
+
 func update_radio_jobs() -> void:
 	for id in crew_radio_jobs.keys():
 		var job: Dictionary=crew_radio_jobs[id]
@@ -4799,9 +4834,12 @@ func update_radio_jobs() -> void:
 			var destination: Vector3=job["destination"]
 			var reached: bool=(car["node"] as Node3D).position.distance_to(destination)<25.0
 			if reached or clock-float(job["started"])>180.0 or car["state"]!="drive":
-				car["patrol_goals"]=job["goals"]
-				car["patrol_goal_index"]=0
+				restore_radio_unit(int(id),job)
 				crew_radio_jobs.erase(id)
+				if reached:
+					crew_radio_completed+=1
+				else:
+					crew_radio_failed+=1
 				notice="Подкрепление прибыло в район." if reached else "Подкрепление отменено или недоступно."
 			continue
 		var victim: Dictionary=cars[int(job["target"])]
@@ -4819,9 +4857,12 @@ func update_radio_jobs() -> void:
 				victim["state"]="drive"
 				victim["recheck_after"]=clock+20.0
 				notice="Передача задержанного отменена."
-			car["patrol_goals"]=job["goals"]
-			car["patrol_goal_index"]=0
+			restore_radio_unit(int(id),job)
 			crew_radio_jobs.erase(id)
+			if expired:
+				crew_radio_failed+=1
+			else:
+				crew_radio_completed+=1
 			continue
 		var arrived:bool=(car["node"] as Node3D).position.distance_to((victim["node"] as Node3D).position)<18.0
 		var failed:bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
@@ -4854,12 +4895,13 @@ func update_radio_jobs() -> void:
 		victim["state"]="drive"
 		victim["speed"]=0.0
 		victim["recheck_after"]=clock+20.0
-		car["patrol_goals"]=job["goals"]
-		car["patrol_goal_index"]=0
-		if not car["turning"] and int(car.get("change_to",-1))<0:
-			car["next_edge"]=-1
+		restore_radio_unit(int(id),job)
 		crew_radio_jobs.erase(id)
-		if failed and radio_pending.size()<3 and career.can_accept():
+		if failed:
+			crew_radio_failed+=1
+		else:
+			crew_radio_completed+=1
+		if failed and int(job["kind"])>=0 and radio_pending.size()<3 and career.can_accept():
 			radio_pending.append(int(job["kind"]))
 		notice="Рация: экипаж вернулся к патрулю." if failed else "Рация: экипаж оказал помощь на месте."
 	
@@ -8528,9 +8570,7 @@ func begin_escort_duty() -> void:
 	var goal:=escort_station_edge()
 	if goal<0:
 		return
-	for id in ambient_patrol_ids:
-		if radio_selected_unit>=0 and id!=radio_selected_unit:
-			continue
+	for id in preferred_radio_units():
 		var car: Dictionary=cars[id]
 		if crew_radio_jobs.has(id) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0 or transfers.jobs.has(int(car["id"])):
 			continue
@@ -8604,9 +8644,7 @@ func assign_patrol_district() -> void:
 			node=j
 	if node<0:
 		return
-	for id in ambient_patrol_ids:
-		if radio_selected_unit>=0 and id!=radio_selected_unit:
-			continue
+	for id in preferred_radio_units():
 		var car: Dictionary=cars[id]
 		if id==escort_unit_id or crew_radio_jobs.has(id) or car["state"]!="drive" or transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
@@ -8712,6 +8750,46 @@ func radio_traffic_smoke() -> int:
 	assert(not radio_panel.visible and radio_close_float.text.contains("Закрыть"))
 	print("RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true close=true centre_ring=true")
 	return 8
+
+func crew_driver_026_smoke() -> int:
+	var checks:=0
+	var saved_selection:=radio_selected_unit
+	radio_selected_unit=-1
+	var candidates:=preferred_radio_units()
+	assert(candidates.size()==ambient_patrol_ids.size())
+	if not ambient_patrol_ids.is_empty():
+		radio_selected_unit=ambient_patrol_ids.back()
+		candidates=preferred_radio_units()
+		assert(candidates[0]==radio_selected_unit)
+		checks+=2
+		radio_selected_unit=ambient_patrol_ids[0]
+		var id:int=radio_selected_unit
+		var car: Dictionary=cars[id]
+		var previous_goals: Array=(car["patrol_goals"] as Array).duplicate()
+		var previous_index: int=car["patrol_goal_index"]
+		var job: Dictionary={"target":-1,"goals":previous_goals.duplicate(),"started":clock,"kind":-1,"destination":(car["node"] as Node3D).position}
+		car["patrol_goals"]=[0]
+		car["patrol_goal_index"]=0
+		crew_radio_jobs[id]=job
+		var completed_before:=crew_radio_completed
+		update_radio_jobs()
+		assert(not crew_radio_jobs.has(id) and crew_radio_completed==completed_before+1)
+		assert(car["patrol_goals"]==previous_goals)
+		car["patrol_goal_index"]=previous_index
+		checks+=3
+		job={"target":-1,"goals":previous_goals.duplicate(),"started":clock,"kind":-1,"destination":Vector3(900,0,900)}
+		crew_radio_jobs[id]=job
+		var recalled_before:=crew_radio_recalled
+		recall_radio_unit()
+		assert(not crew_radio_jobs.has(id) and crew_radio_recalled==recalled_before+1)
+		assert(car["patrol_goals"]==previous_goals)
+		car["patrol_goal_index"]=previous_index
+		checks+=3
+	radio_selected_unit=saved_selection
+	assert(not may_run_red({"service_role":"ambient_patrol","personality":2,"id":15,"hops":0}))
+	checks+=1
+	print("CREW_DRIVER_026_SMOKE_OK selected_fallback=true arrival=true recall=true red_light_guard=true")
+	return checks
 
 func career_traffic_batch_smoke() -> int:
 	var probe:=CareerState.new()

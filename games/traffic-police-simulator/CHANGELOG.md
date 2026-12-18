@@ -1,3 +1,10 @@
+## v0.26.0 - combined v0.25/v0.26 crew and intelligent-driver batch
+- Radio menu lifecycle and live squad status: fixed close-radio behavior when requesting an incident or congestion job; selected patrol preferred but fallback to any free one, and dispatch counters for completion/failed/recall.
+- Job cancellation no longer changes the timestamp and waits for update; it restores assignments immediately and releases frozen incident targets.
+- Existing oncoming traffic stop, controlled offset yielding on siren, junction ownership and manual regulation were preserved rather than widening risk-prone driver AI physics.
+- Native `CREW_DRIVER_026_SMOKE_OK` verifies fallback, arrival, recall and no red-light running by police; full Godot and Android release gates required.
+- Limitations: complex prisoner delivery, high-speed pursuits and physical smartphone interactions remain open for device validation.
+
 ## 0.24.3 source candidate · traffic hot paths
 Test code 46. Single-pass directional queue snapshot, per-tick junction signal masks, reused traffic scratch arrays and queue/signal equivalence smoke. Physics, game rules, prior package IDs and saves unchanged. Pedestrian crossing clearance now reuses the current spatial grid and a tighter point-query radius; exact checks and full-scan fallback retained. Added native equivalence smoke. Android Test build authorized; no measured FPS claim.
 
