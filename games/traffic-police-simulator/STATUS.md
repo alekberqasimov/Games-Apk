@@ -11,3 +11,6 @@ Branch `traffic-police-v0.26.0`; based on verified v0.24.5 published commit `f68
 
 ## Release gate
 CI Godot 4.4.1 smoke, visual preview, Android export, APK signature/manifest/CRC and ZIP identity must pass before direct APK/ZIP links. Real-phone 20-30 minute driving, UI, physical crowd and pursuit acceptance is not yet verified. `main` remains at historic 0.18.5 and must be merged only with a separate verified integration decision.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50238548145 from 2a305ef511b3596f003d709689b14484dc3e698a. Artifacts: builds/v0.26.0. Physical Android acceptance remains open.
