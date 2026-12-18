@@ -83,6 +83,11 @@ func dress_truck(g, root: Node3D, role: String) -> void:
 	var stripe: Material=art.material(Color("#258c88") if medical else Color("#ffd177"),0.63)
 	var steel: Material=art.material(Color("#8ea8af"),0.68)
 	art.cube(root,Vector3(0.0,1.49,0.92),Vector3(1.78,1.23,2.25),paint)
+	var seam: Material=art.material(Color("#34485a"),0.55,0.43)
+	art.cube(root,Vector3(0,2.08,0.92),Vector3(1.80,0.10,2.28),seam)
+	art.cube(root,Vector3(0,1.04,2.06),Vector3(1.12,0.55,0.052),seam)
+	art.cube(root,Vector3(0,1.04,2.098),Vector3(1.03,0.46,0.042),paint)
+	art.cube(root,Vector3(0,1.67,2.061),Vector3(0.023,1.02,0.031),seam)
 	for side in [-1,1]:
 		art.cube(root,Vector3(side*0.895,1.17,0.91),Vector3(0.016,0.14,2.19),stripe)
 		if medical:

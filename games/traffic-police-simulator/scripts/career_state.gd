@@ -66,6 +66,7 @@ var balance := 0
 var shift_number := 1
 var shifts_completed := 0
 var active := true
+var player_on_duty := true # runtime profession gate; chosen role persists separately
 var elapsed := 0.0
 var shift_salary := 80
 var correct_cases := 0
@@ -76,10 +77,10 @@ var pending_rewards := 0
 var statements: Array[Dictionary]=[]
 
 func due() -> bool:
-	return active and elapsed>=SHIFT_SECONDS
+	return active and player_on_duty and elapsed>=SHIFT_SECONDS
 
 func can_accept() -> bool:
-	return active and not due()
+	return active and player_on_duty and not due()
 
 func rank_name() -> String:
 	return String(RANKS[rank_index]["name"])
@@ -131,7 +132,7 @@ func claim_reputation(person_key: int,reason: String,points: int) -> int:
 	return points
 
 func register_event(kind: String,value: int=0,rep_points: int=1) -> void:
-	if not active:
+	if not active or not player_on_duty:
 		return
 	match kind:
 		"case_correct":
@@ -261,7 +262,7 @@ func projected_pay() -> int:
 	return shift_salary+quality_bonus()+pending_rewards+objective_bonus()+shift_allowance+award_value(pending_awards())
 
 func tick(dt: float) -> void:
-	if active:
+	if active and player_on_duty:
 		elapsed=minf(SHIFT_SECONDS,elapsed+maxf(0.0,dt))
 
 func settle(no_open_cases: bool) -> Dictionary:
@@ -286,7 +287,7 @@ func settle(no_open_cases: bool) -> Dictionary:
 	return row
 
 func start_shift() -> bool:
-	if active:
+	if active or not player_on_duty:
 		return false
 	shift_number+=1
 	reputation_claims.clear()

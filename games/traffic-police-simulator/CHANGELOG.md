@@ -1,3 +1,10 @@
+# 1.3.0-rc.1 • Choose Police, Taxi, EMS or Fire (Android Test)
+
+- Added a native profession selector on fresh launch and a safe in-world switch. Each starts independently at its base, with its own outfit, vehicle and dispatch types.
+- Freeze the police career while playing another profession. Preserve saved progression, earnings and valid roles/jobs from earlier saves. Switching does not discard a live trip or open case.
+- Updated model silhouettes and gear for all roles, with individual headwear and chest/back markings, added vehicle coachwork/bumper/lamp geometry and rescue-vehicle paneling. Retained existing physics and city budget.
+- Verify all four fresh launch options, switch, restart, touch, real routes, rendered character/vehicle views and signed Android Test v55.
+
 # 1.2.0-rc.1 • Unlimited taxi, ambulance and fire service (Android Test)
 
 - Removed the three-ride limit; the initial five taxi routes continue into a deterministic rotation of 20 directed pairs. New offers, price receipts and active stage survive saves without duplicate payouts. Abandoning a carried passenger requires confirmation and does not pay.

@@ -34,7 +34,7 @@ var marker_materials: Dictionary={}
 var standby: Node3D
 
 func active() -> bool: return phase!="off"
-func allowed(g) -> bool: return active() and not g.career.active and vehicle_checked_out
+func allowed(g) -> bool: return active() and g.profession==role and vehicle_checked_out
 func order() -> Array:
 	if legacy_order>=0: return START_ROUTES[legacy_order]
 	if jobs<START_ROUTES.size(): return START_ROUTES[jobs]
@@ -169,7 +169,7 @@ func build(g) -> void:
 
 func refresh_live(g) -> void:
 	if not active(): return
-	if g.career.active:
+	if g.profession!=role:
 		# Defensive fence: a stale callback or mixed-version profile cannot earn on police duty.
 		if vehicle_checked_out:
 			detach(g)
@@ -244,7 +244,7 @@ func handover_occupied(p: Vector3,q: Vector3) -> bool:
 	return absf(p.x-q.x)<3.15 and absf(p.z-q.z)<5.1
 
 func sync_car(g, spawn: Vector3) -> void:
-	if g.career.active or not active() or vehicle_checked_out: return
+	if g.profession!=role or not active() or vehicle_checked_out: return
 	police_pose=g.patrol_car.transform
 	var c=g.patrol_car
 	c.speed=0.0
@@ -256,6 +256,7 @@ func sync_car(g, spawn: Vector3) -> void:
 	else:
 		c.rebuild_shell(g.art,1,public_services.plates(role),public_services.truck_paint(role))
 		public_services.dress_truck(g,c.chassis,role)
+	g.ProfessionArt.coachwork(g,c,role)
 	c.set_meta("fleet_index",-1)
 	c.position=spawn
 	c.rotation.y=PI if spawn.x<0.0 else 0.0
@@ -286,7 +287,7 @@ func near_role(g) -> String:
 	return ""
 
 func can_begin(g, which: String) -> bool:
-	return not active() and not g.career.active and not g.driving and not g.indoors and not g.tablet_open and not g.history_open and not g.radio_panel.visible and near_role(g)==which and not which.is_empty() and g.no_open_cases() and g.crew_radio_jobs.is_empty() and g.transfers.jobs.is_empty() and not g.field_support.active() and g.escort_unit_id<0
+	return not active() and g.profession==which and which!="police" and not g.profession_select.visible and not g.driving and not g.indoors and not g.tablet_open and not g.history_open and not g.radio_panel.visible and near_role(g)==which and not which.is_empty() and g.no_open_cases() and g.crew_radio_jobs.is_empty() and g.transfers.jobs.is_empty() and not g.field_support.active() and g.escort_unit_id<0
 
 func start(g, which: String) -> void:
 	if not can_begin(g,which): return
@@ -311,7 +312,7 @@ func start(g, which: String) -> void:
 
 func begin_text() -> String:
 	return {
-		"taxi":"Такси: ��аберите пассажира у жёлтой метки. Заказы идут, пока вы не вернёте машину.",
+		"taxi":"Такси: заберите пассажира у жёлтой метки. Заказы идут, пока вы не вернёте машину.",
 		"medical":"Скорая: найдите пациента у метки, затем доставьте в больницу.",
 		"fire":"Пожарные: у метки задымление. Остановитесь и нажмите «Начать работу»."
 	}[role]
@@ -330,7 +331,7 @@ func progress_text() -> String:
 	return "Задымление · выезд %d"%(fire_jobs+1) if phase=="pickup" else "Оставайтесь у метки до конца работы"
 
 func resume(g) -> void:
-	if g.career.active:
+	if g.profession!=role:
 		phase="off"
 		return
 	if active() and not vehicle_checked_out:
@@ -340,7 +341,7 @@ func resume(g) -> void:
 			g.notice="Выезд занят. Заказ сохранён, машина появится, когда проезд освободится."
 
 func cancel_waiting(g) -> void:
-	if g.career.active or not active() or vehicle_checked_out or near_role(g)!=role: return
+	if g.profession!=role or not active() or vehicle_checked_out or near_role(g)!=role: return
 	phase="off"
 	sync_target(g)
 	g.notice="Выезд отменён. Завершённые заказы сохранены."
@@ -416,7 +417,7 @@ func request_home(g) -> void:
 func finish(g) -> void:
 	if phase!="home" or not action_available(g): return
 	detach(g)
-	g.notice="Машина сдана. Полицейская служба: «Карьера» → «Начать смену»."
+	g.notice="Машина сдана. Возьмите её для нового выезда или выберите другую профессию."
 	g.update_hud()
 	persist(g)
 

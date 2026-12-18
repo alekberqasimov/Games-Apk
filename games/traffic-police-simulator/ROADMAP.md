@@ -1,3 +1,9 @@
+## 1.3 candidate: playable profession roster
+
+- Four independent entries from the new game selector; no compulsory police work. Safe switch between completed jobs, preserved saved playing role and police progression.
+- Render actual profession uniforms and vehicles; validate physical Android in-place upgrade, safe areas, dark readability and sustained frame pacing.
+- Facility ownership, hired AI staff and a whole-economy mode are not part of this candidate.
+
 ## 1.2 candidate: working city services
 
 - Taxi offers continue until the player returns the cab; police and off-duty work no longer overlap.

@@ -1,3 +1,14 @@
+# Traffic Police 1.3.0-rc.1 · Four independent selectable professions
+
+Separate test branch `traffic-police-v1.3.0-rc.1`, from the verified 1.2.0-rc.1 source `0ef396c4bf6d8496543850efcdeb63c3f47f4e8e`. Main and earlier candidate branches stay untouched. Android Test package unchanged; versionCode 55. Official release and physical device acceptance are open.
+
+- Native 2 × 2 role selection on first launch, or on foot through «Профессии» when safe. Police, Taxi, EMS and Fire can each start directly at their own base with their own clothing, vehicle and repeatable assignments. Police activity does not run concurrently with civilian work. No forced introductory police shift or civilian work attached to the police career.
+- Saved police history, level, elapsed duty, and available garage keep their separate context. Active compatible civilian work resumes in its own role; legacy duty overlap safely rejects old pending taxi state without losing completed fares. Prevent switching while driving, transporting or with a pending police case.
+- Original pedestrian/player rig and vehicle collision bounds are preserved. All four role outfits and vehicles have differentiated silhouette, badges and reflective trim; new roster layouts support the existing Android safe areas. No extra light sources or traffic instances.
+- Android CI has first-run four-role selection/restart checks, live dispatch and old-save regression, original police/traffic/HUD suites, actual selector and four model renders, unchanged signer/manifest/CRC and compiled payload validation. [Test protocol](docs/PROFESSIONS_QA.md). No physical tests implied by green CI.
+
+---
+
 # Traffic Police 1.2.0-rc.1 — Unlimited taxi, hospital and fire response
 
 Separate Android Test candidate on `traffic-police-v1.2.0-rc.1`, based on verified 1.1.0-rc.1 source `03c5aecf463d08b03e9d75b3f1809093423cff8e`. Main, RC2 and the previous taxi branch remain unchanged. Same test package/signature, higher Android versionCode 54. Physical acceptance still open; **not stable**.

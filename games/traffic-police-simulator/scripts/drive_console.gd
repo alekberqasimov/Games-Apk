@@ -115,7 +115,7 @@ func activate(id: String) -> void:
 			parked=not parked
 			g.notice="Ручник затянут" if parked else "Ручник отпущен"
 		"flash":
-			if g.taxi.active(): return
+			if g.profession!="police": return
 			car.silent_beacons=not car.silent_beacons
 			car.update_lights(0.0)
 			g.notice="Маячки останутся включены без сирены." if car.silent_beacons else "Маячки работают только с сиреной."
@@ -230,7 +230,7 @@ func sync() -> void:
 	for id in OPTIONS:
 		keys[id].visible=settings
 	g.auto_button.visible=true
-	if g.taxi.active(): keys["flash"].visible=false
+	if g.profession!="police": keys["flash"].visible=false
 	context.clear()
 	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button]+g.dispatch_report_buttons:
 		if b.visible:

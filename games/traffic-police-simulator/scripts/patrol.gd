@@ -28,6 +28,16 @@ const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const EveningTaxi=preload("res://scripts/evening_taxi.gd")
 var taxi:=EveningTaxi.new()
 var taxi_button: Button
+const ProfessionSelect=preload("res://scripts/profession_select.gd")
+const ProfessionArt=preload("res://scripts/profession_art.gd")
+var profession_art:=ProfessionArt.new()
+var profession_select:=ProfessionSelect.new()
+var profession_button: Button
+var profession:="police"
+var has_play_profile:=false
+var role_jacket: Array[MeshInstance3D]=[]
+var role_trousers: Array[MeshInstance3D]=[]
+var police_only_avatar: Array[Node3D]=[]
 const CityVenues = preload("res://scripts/city_venues.gd")
 var city_venues := CityVenues.new()
 const StreetCrime = preload("res://scripts/street_crime.gd")
@@ -380,6 +390,7 @@ func _ready() -> void:
 	build_custody_actor()
 	station.build(self,art)
 	build_uniform_details()
+	profession_art.build(self)
 	build_traffic()
 	if not test_mode:
 		configure_city_traffic()
@@ -400,6 +411,8 @@ func _ready() -> void:
 		restore_custody_world()
 		transfers.restore(self)
 	apply_fleet()
+	profession_art.change(self,profession)
+	if profession!="police": place_at_profession()
 	taxi.resume(self)
 	if OS.get_name()=="Android" and not route_qa and not test_mode and not preview_mode:
 		frame_budget.start_mobile()
@@ -416,6 +429,8 @@ func _ready() -> void:
 		call_deferred("smoke_test")
 	elif preview_mode:
 		call_deferred("capture_visuals")
+	elif not has_play_profile:
+		open_professions(true)
 
 func mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()
@@ -680,13 +695,13 @@ func build_officer() -> void:
 	var skin:=art.material(Color("#b89278"),0.84)
 	var belt:=art.material(Color("#242c32"),0.72)
 	var badge:=art.material(Color("#b5a474"),0.44,0.3)
-	art.oval(officer,Vector3(0,1.16,0),Vector3(0.54,0.65,0.33),uniform)
-	art.oval(officer,Vector3(0,0.79,0),Vector3(0.43,0.26,0.32),dark)
+	role_jacket.append(art.oval(officer,Vector3(0,1.16,0),Vector3(0.54,0.65,0.33),uniform))
+	role_trousers.append(art.oval(officer,Vector3(0,0.79,0),Vector3(0.43,0.26,0.32),dark))
 	art.cube(officer,Vector3(0,0.78,0),Vector3(0.46,0.085,0.34),belt)
 	art.cube(officer,Vector3(0,0.78,-0.181),Vector3(0.105,0.075,0.025),badge)
-	art.cube(officer,Vector3(-0.13,1.23,-0.16),Vector3(0.075,0.095,0.02),badge)
-	art.cube(officer,Vector3(0.11,1.26,-0.16),Vector3(0.15,0.045,0.02),belt)
-	art.cube(officer,Vector3(0,1.22,0.17),Vector3(0.34,0.075,0.02),art.material(Color("#afbec7"),0.75))
+	police_only_avatar.append(art.cube(officer,Vector3(-0.13,1.23,-0.16),Vector3(0.075,0.095,0.02),badge))
+	police_only_avatar.append(art.cube(officer,Vector3(0.11,1.26,-0.16),Vector3(0.15,0.045,0.02),belt))
+	police_only_avatar.append(art.cube(officer,Vector3(0,1.22,0.17),Vector3(0.34,0.075,0.02),art.material(Color("#afbec7"),0.75)))
 	art.taper(officer,Vector3(0,1.51,0),0.085,0.096,0.14,skin)
 
 	for side in [-1,1]:
@@ -694,27 +709,27 @@ func build_officer() -> void:
 		leg.position=Vector3(side*0.14,0.73,0)
 		officer.add_child(leg)
 		legs.append(leg)
-		art.taper(leg,Vector3(0,-0.20,0),0.108,0.091,0.42,dark)
-		art.taper(leg,Vector3(0,-0.49,0),0.091,0.066,0.31,dark)
+		role_trousers.append(art.taper(leg,Vector3(0,-0.20,0),0.108,0.091,0.42,dark))
+		role_trousers.append(art.taper(leg,Vector3(0,-0.49,0),0.091,0.066,0.31,dark))
 		art.oval(leg,Vector3(0,-0.66,-0.065),Vector3(0.20,0.15,0.32),belt)
 		var arm := Node3D.new()
 		arm.position=Vector3(side*0.32,1.29,0)
 		officer.add_child(arm)
 		arms.append(arm)
-		art.oval(arm,Vector3(0,-0.045,0),Vector3(0.20,0.23,0.21),uniform)
-		art.taper(arm,Vector3(0,-0.22,0),0.083,0.063,0.32,uniform)
-		art.taper(arm,Vector3(0,-0.40,0),0.063,0.052,0.15,uniform)
+		role_jacket.append(art.oval(arm,Vector3(0,-0.045,0),Vector3(0.20,0.23,0.21),uniform))
+		role_jacket.append(art.taper(arm,Vector3(0,-0.22,0),0.083,0.063,0.32,uniform))
+		role_jacket.append(art.taper(arm,Vector3(0,-0.40,0),0.063,0.052,0.15,uniform))
 		art.oval(arm,Vector3(0,-0.52,0),Vector3(0.115,0.15,0.10),skin)
-		art.cube(arm,Vector3(side*0.066,-0.08,0),Vector3(0.035,0.075,0.08),badge)
+		police_only_avatar.append(art.cube(arm,Vector3(side*0.066,-0.08,0),Vector3(0.035,0.075,0.08),badge))
 	art.oval(officer,Vector3(0,1.67,0),Vector3(0.26,0.30,0.25),skin)
 	for side in [-1,1]:
 		art.oval(officer,Vector3(side*0.13,1.66,0),Vector3(0.05,0.09,0.065),skin)
 		art.oval(officer,Vector3(side*0.047,1.69,-0.122),Vector3(0.030,0.025,0.016),belt)
 	art.oval(officer,Vector3(0,1.64,-0.135),Vector3(0.053,0.063,0.046),skin)
-	art.taper(officer,Vector3(0,1.82,0),0.175,0.15,0.09,dark)
-	art.oval(officer,Vector3(0,1.86,0),Vector3(0.36,0.105,0.34),uniform)
-	art.oval(officer,Vector3(0,1.78,-0.14),Vector3(0.29,0.035,0.19),belt)
-	art.cube(officer,Vector3(0,1.815,-0.169),Vector3(0.065,0.045,0.025),badge)
+	police_only_avatar.append(art.taper(officer,Vector3(0,1.82,0),0.175,0.15,0.09,dark))
+	police_only_avatar.append(art.oval(officer,Vector3(0,1.86,0),Vector3(0.36,0.105,0.34),uniform))
+	police_only_avatar.append(art.oval(officer,Vector3(0,1.78,-0.14),Vector3(0.29,0.035,0.19),belt))
+	police_only_avatar.append(art.cube(officer,Vector3(0,1.815,-0.169),Vector3(0.065,0.045,0.025),badge))
 
 	baton=Node3D.new()
 	arms[1].add_child(baton)
@@ -1353,6 +1368,10 @@ func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
 	return Rect2(Vector2.ZERO,b.size).grow(margin).has_point(local_point)
 
 func hit_button(pos: Vector2) -> Button:
+	if profession_select.visible:
+		for role_button in profession_select.actions:
+			if button_hit_at(role_button,pos): return role_button
+		return null
 	if is_instance_valid(radio_panel) and radio_panel.visible:
 		if button_hit_at(radio_close_float,pos):
 			return radio_close_float
@@ -1419,7 +1438,7 @@ func touch_begin(id: int, pos: Vector2) -> void:
 		if not b.disabled and b.has_meta("hold_key"):
 			set_hold(String(b.get_meta("hold_key")),true)
 		return
-	if tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
+	if profession_select.visible or tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
 		return
 	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=overlay.joy_radius+(17.0 if driving else 35.0) and joy_id==NO_TOUCH:
 		joy_id=id
@@ -1500,6 +1519,10 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(overlay):
 		return
+	if profession_select.visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		close_professions()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
 			touch_begin(event.index,(ui.transform.affine_inverse()*event.position))
@@ -1561,7 +1584,7 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 		arms[i].rotation.x=lerpf(arms[i].rotation.x,-signed_swing*0.8,clampf(dt*14.0,0.0,1.0))
 
 func _physics_process(dt: float) -> void:
-	if test_mode or preview_mode or application_suspended:
+	if test_mode or preview_mode or application_suspended or profession_select.visible:
 		return
 	update_career(dt)
 	update_climate(dt)
@@ -1635,6 +1658,9 @@ func enter_exit_vehicle() -> void:
 	if taxi.active():
 		taxi.request_home(self)
 		return
+	if profession!="police":
+		taxi_action()
+		return
 	if roads.manual_node>=0:
 		finish_traffic_control(false)
 	if indoors:
@@ -1682,7 +1708,7 @@ func enter_exit_vehicle() -> void:
 	update_hud()
 
 func toggle_siren() -> void:
-	if not driving or taxi.active():
+	if not driving or profession!="police":
 		return
 	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
 	update_hud()
@@ -2141,6 +2167,7 @@ func close_tablet() -> void:
 	update_hud()
 
 func show_history() -> void:
+	if profession!="police" or profession_select.visible: return
 	custody_history_view=false
 	if driving or pursuit.active() or personal_dispatch_active() or field_support.active() or citizen_target>=0 or custody.active():
 		return
@@ -2257,11 +2284,13 @@ func resolve_case(action: String) -> void:
 
 
 func save_profile() -> void:
+	if not has_play_profile and profession_select.visible and profession_select.first_entry: return
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("civilian_taxi","state",taxi.saved())
+	cfg.set_value("profession","selected",profession)
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
 	cfg.set_value("custody","state",custody.serialize())
@@ -2290,11 +2319,23 @@ func save_profile() -> void:
 func load_profile() -> void:
 	var cfg:=ConfigFile.new()
 	if cfg.load("user://patrol_profile.cfg")==OK:
+		has_play_profile=true
 		var career_data: Variant=cfg.get_value("progression","state",{})
 		if career_data is Dictionary:
 			career.restore(career_data)
 		var taxi_data: Variant=cfg.get_value("civilian_taxi","state",{})
-		if taxi_data is Dictionary: taxi.restore(taxi_data,career.active)
+		var saved_role:=String(cfg.get_value("profession","selected",""))
+		if not saved_role in ProfessionSelect.ORDER:
+			saved_role="police"
+			# A real off-duty legacy trip becomes its full profession, preserving its route.
+			if not career.active and taxi_data is Dictionary and String(taxi_data.get("phase","off")) in ["pickup","onboard","working","home"]:
+				var legacy_role:=String(taxi_data.get("role","taxi"))
+				if legacy_role in ["taxi","medical","fire"]: saved_role=legacy_role
+		profession=saved_role
+		career.player_on_duty=profession=="police"
+		if taxi_data is Dictionary:
+			taxi.restore(taxi_data,profession=="police")
+			if taxi.active() and taxi.role!=profession: taxi.phase="off"
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
@@ -2496,6 +2537,9 @@ func build_hud() -> void:
 	dash=DriveConsole.new()
 	dash.setup(self)
 	build_tablet()
+	profession_button=button_at("Профессии",Rect2(0,0,180,50),open_professions)
+	hud_button_style(profession_button,"access")
+	profession_select.setup(self)
 
 func place_control(c: Control, r: Rect2) -> void:
 	if c.position!=r.position:
@@ -2541,6 +2585,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
+	place_control(profession_button,Rect2(16,469,190,46))
+	profession_select.layout(size)
 	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(station_button,Rect2(16,266,184,48))
 	place_control(weather_button,Rect2(16,350,210,48))
@@ -2591,13 +2637,73 @@ func apply_layout(size: Vector2) -> void:
 		dash.layout(size)
 	overlay.queue_redraw()
 
+func profession_switch_safe() -> bool:
+	return not driving and not indoors and not tablet_open and not history_open and not radio_panel.visible and not taxi.active() and no_open_cases() and crew_radio_jobs.is_empty() and transfers.jobs.is_empty() and not field_support.active() and escort_unit_id<0
+
+func open_professions(first:=false) -> void:
+	if not first and not profession_switch_safe(): return
+	clear_touches()
+	profession_select.present(profession,first)
+
+func close_professions() -> void:
+	if not profession_select.visible or profession_select.first_entry: return
+	profession_select.hide()
+	clear_touches()
+	update_hud()
+
+func place_at_profession() -> void:
+	first_person=false
+	if profession=="police":
+		officer.position=STATION_POINT+Vector3(0,0,3.0)
+		yaw=0.0
+	else:
+		officer.position=taxi.base_for(profession)
+		yaw=PI/2 if profession=="taxi" else -PI/2
+	officer.rotation.y=yaw
+	pitch=0.29
+	camera_distance=6.2
+
+func choose_profession(which: String) -> void:
+	if not profession_select.visible or not which in ProfessionSelect.ORDER or not profession_switch_safe(): return
+	var move_player:=profession_select.first_entry or which!=profession
+	profession_select.hide()
+	clear_touches()
+	if move_player:
+		if dispatch.phase=="offered": cancel_dispatch()
+		radio_pending.clear()
+		profession=which
+		career.player_on_duty=which=="police"
+		profession_art.change(self,profession)
+		place_at_profession()
+		selected=-1
+		next_dispatch_at=clock+8.0
+		if which=="police":
+			if patrol_car.position.distance_to(STATION_POINT)>22.0:
+				# Preserve parking if already nearby; otherwise place the unit at the first safe bay.
+				for z in [-17.0,-23.0,-29.0,-35.0]:
+					var spawn:=Vector3(7.8,0.08,z)
+					if patrol_car.move_clear(spawn,0.0,drive_obstacles,population.bodies,false):
+						patrol_car.position=spawn
+						patrol_car.rotation.y=0.0
+						break
+			patrol_car.speed=0.0
+			if not career.active and career.start_shift(): sync_citizen_roles()
+			notice="Вы на службе. Сядьте в патрульную машину или откройте «Вызовы»."
+		else:
+			notice="Профессия: "+ProfessionSelect.NAMES[which]+". Возьмите свою машину у входа."
+	has_play_profile=true
+	layout_hud()
+	update_camera(1.0)
+	update_hud()
+	if not test_mode and not preview_mode: save_profile()
+
 func taxi_action() -> void:
-	if career.active: return
+	if profession=="police" or profession_select.visible: return
 	if taxi.active():
 		if taxi.vehicle_checked_out: taxi.service(self)
-		elif taxi.near_role(self)==taxi.role: taxi.cancel_waiting(self)
+		elif taxi.near_role(self)==profession: taxi.cancel_waiting(self)
 	else:
-		taxi.start(self,taxi.near_role(self))
+		taxi.start(self,profession)
 
 func refresh_taxi_hud() -> void:
 	taxi.sync_clock(climate.hour())
@@ -2606,35 +2712,36 @@ func refresh_taxi_hud() -> void:
 	overlay.hospital_pos=Vector2(taxi.public_services.HOSPITAL.x,taxi.public_services.HOSPITAL.z)
 	overlay.fire_base_pos=Vector2(taxi.public_services.FIRE_STATION.x,taxi.public_services.FIRE_STATION.z)
 	taxi_button.visible=false
-	if not taxi.allowed(self):
-		if not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible:
-			var near_role:=taxi.near_role(self)
-			if not near_role.is_empty():
-				if career.active:
-					evidence.text+="\nРабота доступна только после завершения полицейской смены"
-					return
-				taxi_button.visible=true
-				taxi_button.disabled=not taxi.can_begin(self,near_role)
-				taxi_button.text={"taxi":"Выйти в такси","medical":"Выехать на скорой","fire":"Выехать на пожарной"}[near_role]
-				if taxi.active() and not taxi.vehicle_checked_out and near_role==taxi.role:
-					taxi_button.text="Отменить ожидающий выезд"
-					taxi_button.disabled=false
-				evidence.text+="\n"+({"taxi":"«Янтарь» · Поездок %d · выручка %d AZN"%[taxi.jobs,taxi.earned],"medical":"Больница · доставлено пациентов: %d"%taxi.medical_jobs,"fire":"Депо № 2 · завершено выездов: %d"%taxi.fire_jobs}[near_role])
-			elif officer.position.distance_to(STATION_POINT)<12.0 and not career.active and no_open_cases():
-				evidence.text+="\nПосле смены: таксопарк через дорогу, больница и депо к югу"
-		return
-	for b in [radar_button,target_button,stop_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button]:
+	profession_button.visible=profession_switch_safe()
+	if profession=="police": return
+	for b in [radar_button,target_button,stop_button,citizen_button,career_button,history_button,garage_button,station_button,station_action_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button,siren_button,abort_button]:
 		b.visible=false
-	siren_button.visible=false
+	for b in dispatch_report_buttons: b.visible=false
+	overlay.pursuit_active=false
+	stopped_marker.visible=false
+	status.text=ProfessionSelect.NAMES[profession].to_upper()+"  •  "+climate.time_text()
+	if not taxi.allowed(self):
+		enter_button.visible=false
+		overlay.target_visible=true
+		var spot:=taxi.base_for(profession)
+		overlay.target_pos=Vector2(spot.x,spot.z)
+		evidence.text={"taxi":"Таксопарк «Янтарь» · поездок %d · %d AZN"%[taxi.jobs,taxi.earned],"medical":"Городская больница · доставлено: %d"%taxi.medical_jobs,"fire":"Пожарное депо № 2 · завершено выездов: %d"%taxi.fire_jobs}[profession]
+		if not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible and taxi.near_role(self)==profession:
+			taxi_button.visible=true
+			taxi_button.disabled=not taxi.can_begin(self,profession)
+			taxi_button.text={"taxi":"Взять такси","medical":"Взять скорую","fire":"Взять пожарную"}[profession]
+			if taxi.active() and not taxi.vehicle_checked_out:
+				taxi_button.text="Отменить ожидающий выезд"
+				taxi_button.disabled=false
+		else:
+			evidence.text+="\nВернитесь к своей базе, чтобы взять машину."
+		return
 	taxi_button.visible=not dash.settings
 	taxi_button.disabled=not taxi.action_available(self)
 	taxi_button.text=taxi.action_text()
-	status.text={"taxi":"ЯНТАРЬ  /  ТАКСИ","medical":"СКОРАЯ ПОМОЩЬ","fire":"ПОЖАРНЫЙ ЭКИПАЖ"}[taxi.role]+"  •  "+climate.time_text()
 	evidence.text="%s  ·  %.0f м\n%s  |  %d AZN"%[taxi.place_name(),patrol_car.position.distance_to(taxi.target()),taxi.progress_text(),career.balance]
 	overlay.target_pos=Vector2(taxi.target().x,taxi.target().z)
 	overlay.target_visible=true
-	overlay.pursuit_active=false
-	stopped_marker.visible=false
 
 func update_hud() -> void:
 	status.text="ДПС  |  Очки %d  |  Проверки %d  |  %d AZN"%[score,cases,fine_total]
@@ -3546,6 +3653,9 @@ func capture_visuals() -> void:
 		return
 	# Enter the real taxi HUD for a clear player-facing preview.
 	career.active=false
+	profession="taxi"
+	career.player_on_duty=false
+	profession_art.change(self,profession)
 	taxi.phase="pickup"
 	taxi.sync_car(self,EveningTaxi.CURB)
 	ui.visible=true
@@ -3572,6 +3682,8 @@ func capture_visuals() -> void:
 		return
 	ui.visible=true
 	officer.position=taxi.public_services.FIRE_STATION
+	profession="fire"
+	profession_art.change(self,profession)
 	taxi.role="fire"
 	taxi.phase="pickup"
 	taxi.sync_car(self,taxi.public_services.curb("fire"))
@@ -3580,14 +3692,55 @@ func capture_visuals() -> void:
 		get_tree().quit(49)
 		return
 	taxi.detach(self)
+	profession="medical"
+	profession_art.change(self,profession)
 	taxi.role="medical"
 	taxi.phase="pickup"
 	taxi.sync_car(self,taxi.public_services.curb("medical"))
 	if not await capture_custody_frame(out,"44_medical_duty.png"):
 		get_tree().quit(50)
 		return
+	taxi.detach(self)
+	profession_select.present("police",true)
+	if not await capture_custody_frame(out,"45_profession_select.png"):
+		get_tree().quit(51)
+		return
+	profession_select.hide()
+	ui.visible=false
+	var shot:=46
+	for group in ProfessionSelect.ORDER:
+		if not await capture_profession_pair(out,group,shot):
+			get_tree().quit(shot+6)
+			return
+		shot+=1
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
+
+func capture_profession_pair(out: String, group: String, number: int) -> bool:
+	if taxi.active(): taxi.detach(self)
+	profession=group
+	profession_art.change(self,group)
+	var center:=Vector3(7.4,0.08,-18.6) if group=="police" else taxi.curb_for(group)
+	if group=="police":
+		apply_fleet()
+		patrol_car.position=center
+		patrol_car.rotation.y=0
+	else:
+		taxi.role=group
+		taxi.phase="pickup"
+		taxi.sync_car(self,center)
+		taxi.target_node.visible=false
+		taxi.passenger.visible=false
+		taxi.public_services.smoke.visible=false
+	var side: float=-1.0 if center.x>0.0 else 1.0
+	var direction: float=-1.0 if center.x>0.0 else 1.0
+	officer.visible=true
+	officer.position=center+Vector3(side*1.93,0.085,direction*0.85)
+	camera.fov=46.0
+	camera.position=center+Vector3(side*7.25,3.0,direction*6.05)
+	camera.look_at(center+Vector3(side*0.57,1.02,0))
+	officer.rotation.y=atan2(-side*7.25,-direction*6.05)
+	return await capture_custody_frame(out,"%02d_profession_%s.png"%[number,group])
 
 func capture_custody_frame(out: String,filename: String) -> bool:
 	for k in range(4):
@@ -4884,6 +5037,7 @@ func close_radio_for_action() -> void:
 		clear_touches()
 
 func toggle_radio_panel() -> void:
+	if profession!="police" or profession_select.visible: return
 	if radio_panel.visible:
 		close_radio_for_action()
 		return
@@ -5306,6 +5460,7 @@ func near_incident() -> bool:
 	return false
 
 func dispatch_action() -> void:
+	if profession!="police" or profession_select.visible: return
 	if not dispatch.active():
 		return
 	if dispatch.phase=="offered" and (stopped_car>=0 or citizen_target>=0 or pursuit.active() or custody.active() or roads.manual_node>=0):
@@ -5731,6 +5886,7 @@ func update_career(dt: float) -> void:
 		save_profile()
 
 func show_career() -> void:
+	if profession!="police" or profession_select.visible: return
 	custody_history_view=false
 	if driving or not no_open_cases():
 		return
@@ -5747,6 +5903,7 @@ func show_career() -> void:
 	update_hud()
 
 func start_career_shift() -> void:
+	if profession!="police" or profession_select.visible: return
 	if taxi.active(): return
 	if no_open_cases() and career.review_promotion():
 		notice="Аттестация пройдена: "+career.rank_name()
@@ -6628,7 +6785,7 @@ func custody_action() -> void:
 				patrol_car.doors.play(3 if patrol_car.to_local(custody_actor.position).x>=0 else 2,1.4)
 				notice="Задержанный в машине. Садитесь и следуйте к синей метке участка."
 			else:
-				notice="Подведите задержанного к остановленной служебной машине."
+				notice="Подведите задержанного к остановленной служебной маши��е."
 		"onboard":
 			var near:=officer.position.distance_to(STATION_POINT)<=8.0 and patrol_car.position.distance_to(STATION_POINT)<=17.0
 			if custody.intake(near,not driving,absf(patrol_car.speed)<0.45):
@@ -7120,6 +7277,7 @@ func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
 func show_garage() -> void:
+	if profession!="police" or profession_select.visible: return
 	custody_history_view=false
 	if not garage_access():
 		notice="Вернитесь к синей метке участка, припаркуйте служебное авто и выйдите. До участка %.0f м."%officer.position.distance_to(STATION_POINT)
@@ -7147,6 +7305,7 @@ func apply_fleet() -> void:
 	if int(patrol_car.get_meta("fleet_index",-1))!=fleet.selected:
 		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]),Color(String(info.get("paint","#e7e9e8"))))
 		patrol_car.set_meta("fleet_index",fleet.selected)
+	ProfessionArt.coachwork(self,patrol_car,"police")
 
 func select_fleet(index: int) -> void:
 	if not garage_view or not garage_access() or not fleet.choose(index,career.rank_index):
@@ -7187,7 +7346,7 @@ func refresh_garage() -> void:
 		b.text=String(info["name"])+(" ✓" if fleet.owns(i) else " · %d AZN"%int(info["price"]))
 	lines.append("Двигатель: +0.8 м/с² · Тормоза: +2 м/с².")
 	lines.append("Шины: +0.08 к сцеплению на мокрой дороге (до 1.0). Руль: быстрее реакция.")
-	lines.append("Улучшения действуют на весь автопарк; ��граничения безопасности сохраняются.")
+	lines.append("Улучшения действуют на весь автопарк; ограничения безопасности сохраняются.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Личный баланс: %d AZN · Разгон %.1f м/с² · Торможение %.0f м/с²"%[career.balance,fleet.acceleration(),fleet.braking()]
 
@@ -7375,9 +7534,9 @@ func build_uniform_details() -> void:
 		rank_marks.append(marks)
 
 func refresh_uniform() -> void:
-	duty_vest.visible=uniform_variant==1
-	operational_uniform.visible=uniform_variant==2
-	ceremonial_uniform.visible=uniform_variant==3
+	duty_vest.visible=profession=="police" and uniform_variant==1
+	operational_uniform.visible=profession=="police" and uniform_variant==2
+	ceremonial_uniform.visible=profession=="police" and uniform_variant==3
 	if shown_medals!=career.earned_awards.size():
 		shown_medals=career.earned_awards.size()
 		for child in medal_rack.get_children():
@@ -7415,6 +7574,7 @@ func refresh_uniform() -> void:
 				art.cube(board,Vector3(side*0.066,0.030,0),Vector3(0.012,0.016,0.19),metal)
 
 func toggle_station() -> void:
+	if profession!="police" or profession_select.visible: return
 	if tablet_open or history_open or driving or not no_open_cases():
 		return
 	if indoors:
