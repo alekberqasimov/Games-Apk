@@ -2320,13 +2320,7 @@ func button_at(text_value: String, rect: Rect2, action: Callable, key: String=""
 	b.text=text_value
 	b.focus_mode=Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",20)
-	var style:=StyleBoxFlat.new()
-	style.bg_color=Color("#294353e8")
-	style.set_corner_radius_all(8)
-	b.add_theme_stylebox_override("normal",style)
-	var active:=style.duplicate() as StyleBoxFlat
-	active.bg_color=Color("#54798e")
-	b.add_theme_stylebox_override("pressed",active)
+	hud_button_style(b,"default")
 	if key!="":
 		b.set_meta("hold_key",key)
 		b.button_down.connect(func(): set_hold(key,true))
@@ -2336,6 +2330,38 @@ func button_at(text_value: String, rect: Rect2, action: Callable, key: String=""
 	ui.add_child(b)
 	action_buttons.append(b)
 	return b
+
+func hud_button_style(b: Button, role: String) -> void:
+	var base:=Color("#182c40")
+	var edge:=Color("#58748d")
+	if role=="radio":
+		base=Color("#173e65")
+		edge=Color("#76baff")
+	elif role=="access":
+		base=Color("#18534d")
+		edge=Color("#79dfc5")
+	elif role=="alert":
+		base=Color("#593b28")
+		edge=Color("#ffc47c")
+	for state in ["normal","hover","pressed","disabled"]:
+		var skin:=StyleBoxFlat.new()
+		skin.bg_color=base
+		skin.border_color=edge
+		skin.set_corner_radius_all(12)
+		skin.set_border_width_all(1)
+		skin.border_width_bottom=3
+		if state=="hover":
+			skin.bg_color=base.lightened(0.12)
+		elif state=="pressed":
+			skin.bg_color=base.lightened(0.25)
+			skin.border_width_bottom=1
+		elif state=="disabled":
+			skin.bg_color=Color("#18232e")
+			skin.border_color=Color("#354555")
+		b.add_theme_stylebox_override(state,skin)
+	for state in ["font_color","font_hover_color","font_pressed_color"]:
+		b.add_theme_color_override(state,Color("#f2f7ff"))
+	b.add_theme_color_override("font_disabled_color",Color("#8796a5"))
 
 func build_hud() -> void:
 	ui=CanvasLayer.new()
@@ -2366,6 +2392,7 @@ func build_hud() -> void:
 	fine_button=button_at("Штраф",Rect2(0,0,120,64),func(): conclude(true))
 	release_button=button_at("Отпустить",Rect2(0,0,124,64),func(): conclude(false))
 	enter_button=button_at("Сесть",Rect2(0,0,128,58),enter_exit_vehicle)
+	hud_button_style(enter_button,"access")
 	drive_mode_button=button_at("Управление",Rect2(0,0,184,48),cycle_drive_mode)
 	auto_button=button_at("Автопилот",Rect2(0,0,184,48),toggle_navigation)
 	auto_label=label_at("",Rect2(0,0,214,64),17)
@@ -2378,19 +2405,24 @@ func build_hud() -> void:
 	brake_button=button_at("ТОРМОЗ",Rect2(0,0,118,75),Callable(),"brake")
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
+	hud_button_style(siren_button,"alert")
 	recover_button=button_at("На полосу",Rect2(0,0,210,44),recover_patrol_car)
 	terminal_style(recover_button,"primary")
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
 	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
 	station_button=button_at("Войти",Rect2(0,0,184,48),toggle_station)
+	hud_button_style(station_button,"access")
 	station_action_button=button_at("Взаимодействовать",Rect2(0,0,240,62),station_interact)
+	hud_button_style(station_action_button,"access")
 	weather_button=button_at("Погода",Rect2(0,0,210,48),cycle_weather)
 	headlamp_button=button_at("Фары: авто",Rect2(0,0,210,48),cycle_headlamps)
+	hud_button_style(headlamp_button,"alert")
 	climate_label=label_at("",Rect2(0,0,370,48),19)
 	district_label=label_at("",Rect2(0,0,360,40),19)
 	climate_label.add_theme_color_override("font_color",Color("#eff4ff"))
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
+	hud_button_style(backup_button,"radio")
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
 	traffic_button=button_at("Жезл",Rect2(0,0,200,48),toggle_traffic_control)
 	traffic_ns=button_at("Север ↔ Юг",Rect2(0,0,200,48),func(): traffic_axis(0))
@@ -2402,6 +2434,7 @@ func build_hud() -> void:
 	terminal_style(crew_escort_button,"primary")
 	terminal_style(traffic_stop,"primary")
 	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),toggle_radio_panel)
+	hud_button_style(dispatch_request_button,"radio")
 	build_radio_panel()
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
 	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
@@ -4634,6 +4667,16 @@ func build_incident_scene() -> void:
 func build_radio_panel() -> void:
 	radio_panel=PanelContainer.new()
 	overlay.add_child(radio_panel)
+	var radio_skin:=StyleBoxFlat.new()
+	radio_skin.bg_color=Color("#101f30f5")
+	radio_skin.border_color=Color("#648eaf")
+	radio_skin.set_border_width_all(1)
+	radio_skin.set_corner_radius_all(14)
+	radio_skin.content_margin_left=12
+	radio_skin.content_margin_right=12
+	radio_skin.content_margin_top=10
+	radio_skin.content_margin_bottom=10
+	radio_panel.add_theme_stylebox_override("panel",radio_skin)
 	radio_panel.z_index=50
 	radio_panel.mouse_filter=Control.MOUSE_FILTER_STOP
 	radio_scroll=ScrollContainer.new()
@@ -4662,6 +4705,7 @@ func build_radio_panel() -> void:
 	radio_close_button=radio_menu_button(stack,"Закрыть",toggle_radio_panel)
 	radio_close_float=Button.new()
 	radio_close_float.text="✕ Закрыть рацию"
+	hud_button_style(radio_close_float,"alert")
 	radio_close_float.z_index=51
 	radio_close_float.pressed.connect(toggle_radio_panel)
 	overlay.add_child(radio_close_float)
@@ -4672,6 +4716,8 @@ func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -
 	var b:=Button.new()
 	b.text=title
 	b.custom_minimum_size=Vector2(0,48)
+	hud_button_style(b,"radio")
+	b.add_theme_font_size_override("font_size",18)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	radio_buttons.append(b)
