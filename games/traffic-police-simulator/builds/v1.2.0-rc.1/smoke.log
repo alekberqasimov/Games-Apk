@@ -1,0 +1,137 @@
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+RADIO_TOUCH_RC_OK clipped=true scroll=true cancel=true selected_crew_moved=true
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+REGULATOR_CLEARANCE_RC_OK routes=392 segments=12544 minimum=2.15000009536743 cars_passed=8 auto_restored=true
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+LIVING_NETWORK_OK pedestrians=328 red=38
+NETWORK_SMOKE_OK transitions=664 turns=438 moving=48
+IMMEDIATE_STOP_SMOKE_OK
+CONTROLS_SMOKE_OK checks=470
+VISUAL_SMOKE_OK batched=4405 batches=528 styles=3
+REVERSE_RECOVERY_SMOKE_OK existing_overlap=true rear_guard=true
+VEHICLE_SMOKE_OK checks=47
+LANE_RESET_SMOKE_OK boxed_in=true free_lane=true progress_preserved=true cooldown=true
+FINE_SMOKE_OK categories=20 cases=2 total=340
+LIVING_CITY_SMOKE_OK crossings=328 red=39 yields=1 warnings=1
+PURSUIT_SMOKE_OK resolved=1 detained=1 towed=1
+DISPATCH_SMOKE_OK completed=1 bonus=100 history=1
+TABLET_LAYOUT_SMOKE_OK explicit_filters=true side_summary=true cards_separated=true clear_selection=true
+FIELD_TABLET_SMOKE_OK discovered_filter=true selected_filter=true batch_selection=true
+TABLET_SMOKE_OK categories=20 pages=4 selected_total=140 prior_debt=80
+POLICE_OPERATIONS_SMOKE_OK cycle=true observed_only=true journal=true legacy_profile=true
+CAREER_SMOKE_OK ranks=15 payout=272 shift=2
+CAREER_ECONOMY_SMOKE_OK objectives=3 ledger=true legacy=true duplicate_payment=false
+NAVIGATION_SMOKE_OK route_pairs=19600 dispatch_arrived=arrived chase=surrender distance=172
+GARAGE_SMOKE_OK ranks=15 fleet=7 upgrades=4 wallet=272
+CAREER_EXPANSION_SMOKE_OK medals=6 specialties=4 vehicles=6 upgrades=4 once_only=true legacy=true
+STATION_SMOKE_OK zones=3 ranks=15 physical_backup=true fast_service=5s
+CITIZEN_CONTACT_SMOKE_OK consent=true database=true evidence_gate=true once_per_shift=true queue_specialty=true uniforms=4
+DEBT_SUPPORT_SMOKE_OK shared=true persistent=true no_duplicate=true field=5s pursuit=5s
+FAST_PATROL_REPUTATION_SMOKE_OK timers=5s silent_vehicle=true silent_foot=true severity=2/4/7/12 dedup=true persisted=true
+CUSTODY_SMOKE_OK restraint=true evidence=true board_gate=true station_gate=true intake=5s persisted=true duplicate=false tablet_sizes=3
+STATION_ROUTE_SMOKE_OK starts=5 stationary=true junctions_released=true
+CLIMATE_SMOKE_OK night=true rain=true fog=true traction=true headlights=true persistence=true wet_stop_ratio=1.39382295810657
+REALISTIC_MOTION_SMOKE_OK wheels=4 steering=true wet_grip=true brake_reverse=true audio_loops=true bounded_beacon=true
+CITY_STABILIZATION_SMOKE_OK turn_left_right=true lamps=174 vegetation=27 quality=3
+DISPATCH_DECISION_SMOKE_OK scenarios=7 evidence_gate=true single_context_action=true fixed_service=5s
+PRIORITY_PASS_DIAGNOSTIC arrived=arrived passes=1 progress=46.4335697373166 lateral=0.0
+PRIORITY_SMOKE_OK passed_yielding=1 red_priority=1 occupied_junction_blocked=true service_seconds=5.0
+EXPANDED_CITY_SMOKE_OK junctions=35 edges=140 extra_lanes=24 traffic=48 pedestrians=70 outer_route=arrived
+INTELLIGENT_TRAFFIC_SMOKE_OK changes=15 gap_checks=795 rear_blocked=true exact_stop=true rush_hour=true signal_updates=2538
+ROAD_CONTRAST_SMOKE_OK profiles=3 dark_asphalt=true independent_paint=true wet_mat=true paint_materials=6
+PERFORMANCE_SMOKE_OK mesh_before=2928 mesh_after=1008 spatial_candidates=258241 spatial_full=11888644 lane_candidates=304212 lane_full=11752594 ticks=6208 worst_tick_us=2668 ticks_over_16ms=0 sky_updates=13
+EMERGENCY_SERVICES_SMOKE_OK scenarios=5 priority=true ambulance=true fire=true timer=5s cleanup=true
+MULTI_INCIDENT_SMOKE_OK pair=true no_teleport=true cancel_cleanup=true roadworks=true timer=5s
+AMBIENT_PATROL_SMOKE_OK units=2 cap=48 driver_styles=3 detour=true ticks=3200
+PEDESTRIAN_PRIORITY_SMOKE_OK profiles=3 weather=true defer=true crossing_preserved=true oncoming=true
+LIVING_CITY_STABILITY_SMOKE_OK ticks=800 vehicles=48 transitions=65
+DRIVER_CUSTODY_RELOAD_SMOKE_OK config=true hidden=true no_repeat=true
+CAREER_TRAFFIC_BATCH_SMOKE_OK
+TRAFFIC_HOTPATH_SMOKE_OK checks=735
+RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true close=true centre_ring=true
+CREW_DRIVER_026_SMOKE_OK selected_fallback=true arrival=true recall=true red_light_guard=true
+AUTONOMOUS_PURSUIT_028_SMOKE_OK profiles=3 offense_priority=true rate_limit=true active_case_guard=true
+PEDESTRIAN_GRID_SMOKE_OK checks=1145
+PATROL_SMOKE_OK checks=984428
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+TRAFFIC edge=0 siren=false cars=48 people=70 seconds=170.95 speed=0.0 distance=5.54063701629639 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=38 siren=true cars=48 people=70 seconds=63.7 speed=0.0 distance=5.54063701629639 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=57 siren=false cars=48 people=70 seconds=172.2 speed=0.0 distance=5.56442451477051 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=92 siren=true cars=48 people=70 seconds=57.25 speed=0.0 distance=5.56442451477051 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+CUSTODY_TRAFFIC_SMOKE_OK arrived=4/4 vehicles=48 pedestrians=34 siren=on/off manual_override=true hz=20
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+TRAFFIC edge=0 siren=false cars=48 people=70 seconds=149.2 speed=0.0 distance=5.56985998153687 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=38 siren=true cars=48 people=70 seconds=80.7666666666667 speed=0.0 distance=5.56985998153687 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=57 siren=false cars=48 people=70 seconds=180.35 speed=0.0 distance=5.56844282150269 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=92 siren=true cars=48 people=70 seconds=57.5666666666667 speed=0.0 distance=5.56844282150269 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+CUSTODY_TRAFFIC_SMOKE_OK arrived=4/4 vehicles=48 pedestrians=34 siren=on/off manual_override=true hz=60
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+CITY_FLOW_SMOKE_OK static_parts=860 groups=140 signals=116 footprint_checks=1960 two_walkers=true countdown=true live_index=true
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+DRIVING_HUD_SMOKE_OK layouts=144
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+STABILITY_SMOKE_OK exact_queries=1680 fallback=2->1->0 focus_resume=true modal_reopen=true traffic=48/70
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+DRIVING_STABILITY_SMOKE_OK routes=19740 ticks=7200 distance=1174.31142616272 mirror_opt_in=true low_start=true traffic=48/70
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+PROFILE_LEGACY_WRITTEN
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+PROFILE_COMPAT_SMOKE_OK career=true controls=true preferred_quality=true fuel=true
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+EVENING_TAXI_OK real_touch=true no_duty_jobs=true fares=13 active_resume=true wallet=356
+PUBLIC_SERVICES_OK medical=1 fire=1 actual_roads=false mutual_exclusion=true legacy_preserved=true
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+TAXI_ALL_ROADS_OK live_traffic=48 return_to_depot=true rides=3
+EVENING_TAXI_OK real_touch=true no_duty_jobs=true fares=3 active_resume=true wallet=82
+PUBLIC_SERVICES_OK medical=1 fire=1 actual_roads=true mutual_exclusion=true legacy_preserved=true
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+CREW unit=DPS 01 case=1 phase=inbound seconds=0.05 lane=56
+CREW unit=DPS 02 case=2 phase=inbound seconds=0.05 lane=58
+CREW unit=DPS 01 case=1 phase=boarding seconds=60.5 lane=2
+CREW unit=DPS 01 case=1 phase=enroute seconds=63.15 lane=2
+CREW unit=DPS 01 case=1 phase=intake seconds=179.45 lane=10
+CREW unit=DPS 01 case=3 phase=inbound seconds=184.5 lane=10
+CREW unit=DPS 02 case=2 phase=boarding seconds=231.5 lane=7
+CREW unit=DPS 02 case=2 phase=enroute seconds=234.15 lane=7
+CREW unit=DPS 01 case=3 phase=boarding seconds=301.95 lane=12
+CREW unit=DPS 01 case=3 phase=enroute seconds=304.6 lane=12
+CREW unit=DPS 02 case=2 phase=intake seconds=317.25 lane=10
+CREW unit=DPS 01 case=3 phase=intake seconds=412.2 lane=10
+CREW_TRANSPORT_SMOKE_OK delivered=3 crews=2 cars=48 citizens=70 doors=12 reload=true repeat_bonus=false seconds=417.25 hz=20
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+CREW unit=DPS 01 case=1 phase=inbound seconds=0.01666666666667 lane=56
+CREW unit=DPS 02 case=2 phase=inbound seconds=0.01666666666667 lane=58
+CREW unit=DPS 01 case=1 phase=boarding seconds=88.3166666666667 lane=2
+CREW unit=DPS 01 case=1 phase=enroute seconds=90.9333333333333 lane=2
+CREW unit=DPS 01 case=1 phase=intake seconds=180.583333333333 lane=10
+CREW unit=DPS 01 case=3 phase=inbound seconds=185.6 lane=10
+CREW unit=DPS 02 case=2 phase=boarding seconds=238.433333333333 lane=7
+CREW unit=DPS 02 case=2 phase=enroute seconds=241.05 lane=7
+CREW unit=DPS 01 case=3 phase=boarding seconds=265.15 lane=12
+CREW unit=DPS 01 case=3 phase=enroute seconds=267.766666666667 lane=12
+CREW unit=DPS 02 case=2 phase=intake seconds=324.45 lane=10
+CREW unit=DPS 01 case=3 phase=intake seconds=333.2 lane=10
+CREW_TRANSPORT_SMOKE_OK delivered=3 crews=2 cars=48 citizens=70 doors=12 reload=true repeat_bonus=false seconds=338.216666666667 hz=60
