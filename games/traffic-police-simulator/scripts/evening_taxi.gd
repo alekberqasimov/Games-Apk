@@ -1,5 +1,5 @@
 extends RefCounted
-# An optional civilian evening job. A break never settles police pay or awards XP.
+# A single off-duty slot: at most one taxi, ambulance, or fire assignment.
 const DEPOT := Vector3(-8.4,0.16,-23)
 const CURB := Vector3(-7.6,0.08,-23)
 const STOPS := [
@@ -8,32 +8,81 @@ const STOPS := [
 	{"name":"Паб «Причал»","point":Vector3(7.25,0.08,42),"wait":Vector3(9.0,0.17,42)},
 	{"name":"Восточный вокзал","point":Vector3(210,0.08,-7.3),"wait":Vector3(210,0.17,-9.1)},
 	{"name":"Стойка таксопарка","point":CURB,"wait":Vector3(-9.5,0.17,-21)}]
-const ORDERS := [[4,1,18],[1,2,26],[2,3,38],[3,0,44],[0,4,22]]
-var phase := "off" # off, pickup, onboard, home
+const START_ROUTES := [[4,1,18],[1,2,26],[2,3,38],[3,0,44],[0,4,22]]
+const PublicServices=preload("res://scripts/public_services.gd")
+const MEDICAL_STOPS := [0,2,1]
+const FIRE_STOPS := [2,0,3,1]
+const FIRE_WORK_SECONDS := 4.0
+var public_services:=PublicServices.new()
+var role := "taxi"
+var phase := "off" # off, pickup, onboard, working (fire), home
 var jobs := 0
 var earned := 0
+var legacy_order := -1
+var medical_jobs := 0
+var fire_jobs := 0
+var work_remaining := FIRE_WORK_SECONDS
+var vehicle_checked_out := false
+var return_prompt_at := -999.0
+var police_pose := Transform3D.IDENTITY
 var target_node := Node3D.new()
 var passenger := Node3D.new()
 var beacon: MeshInstance3D
 var placard: Label3D
 var cached_goal: Dictionary={}
-var completed_this_session := 0
-var police_pose := Transform3D.IDENTITY
+var marker_materials: Dictionary={}
 var standby: Node3D
 
 func active() -> bool: return phase!="off"
-func order() -> Array: return ORDERS[posmod(jobs,ORDERS.size())]
-func stop_index() -> int: return int(order()[0 if phase=="pickup" else 1])
-func target() -> Vector3: return CURB if phase=="home" or phase=="off" else STOPS[stop_index()]["point"]
-func place_name() -> String: return "Таксопарк «Янтарь»" if phase=="home" or phase=="off" else String(STOPS[stop_index()]["name"])
+func allowed(g) -> bool: return active() and not g.career.active and vehicle_checked_out
+func order() -> Array:
+	if legacy_order>=0: return START_ROUTES[legacy_order]
+	if jobs<START_ROUTES.size(): return START_ROUTES[jobs]
+	# Deterministic rotated station pairs; no identical adjacent trip or zero-length ride.
+	# Payout increments the cursor exactly once and persists it with the wallet.
+	var n:=jobs-START_ROUTES.size()
+	var count:=STOPS.size()
+	var from:=posmod(n,count)
+	@warning_ignore("integer_division")
+	var delta:=1+posmod(n/count,count-1)
+	var to:=posmod(from+delta,count)
+	return [from,to,START_ROUTES[0 if from==4 or to==4 else (2 if from==3 or to==3 else 1)][2]]
+func stop_index() -> int:
+	if role=="medical": return MEDICAL_STOPS[posmod(medical_jobs,MEDICAL_STOPS.size())]
+	if role=="fire": return FIRE_STOPS[posmod(fire_jobs,FIRE_STOPS.size())]
+	return int(order()[0 if phase=="pickup" else 1])
+func base_for(which: String) -> Vector3:
+	return DEPOT if which=="taxi" else public_services.base(which)
+func curb_for(which: String) -> Vector3:
+	return CURB if which=="taxi" else public_services.curb(which)
+func base_name() -> String:
+	return "Таксопарк «Янтарь»" if role=="taxi" else public_services.name_for(role)
+func destination_is_base() -> bool:
+	return phase in ["off","home"] or (role=="medical" and phase=="onboard")
+func target() -> Vector3:
+	return curb_for(role) if destination_is_base() else STOPS[stop_index()]["point"]
+func place_name() -> String:
+	return base_name() if destination_is_base() else String(STOPS[stop_index()]["name"])
 func saved() -> Dictionary:
-	return {"v":1,"jobs":jobs,"earned":earned,"phase":phase,"session":completed_this_session}
-func restore(d: Dictionary) -> void:
-	jobs=clampi(int(d.get("jobs",0)),0,1000000)
-	earned=clampi(int(d.get("earned",0)),0,2000000000)
-	completed_this_session=clampi(int(d.get("session",0)),0,3)
+	return {"v":2,"jobs":jobs,"earned":earned,"phase":phase,"role":role,"medical":medical_jobs,"fire":fire_jobs,"legacy_order":legacy_order}
+
+func restore(d: Dictionary, on_police_duty: bool) -> void:
+	jobs=clampi(int(d.get("jobs",0)),0,1000000000000)
+	earned=clampi(int(d.get("earned",0)),0,100000000000000)
+	medical_jobs=clampi(int(d.get("medical",0)),0,1000000000000)
+	fire_jobs=clampi(int(d.get("fire",0)),0,1000000000000)
+	var saved_role:=String(d.get("role","taxi"))
+	role=saved_role if saved_role in ["taxi","medical","fire"] else "taxi"
 	var p:=String(d.get("phase","off"))
-	phase=p if p in ["off","pickup","onboard","home"] else "off"
+	if p=="working" and role=="fire": p="pickup" # restart the timed exercise, never the reward
+	if not p in ["pickup","onboard","home"] or (p=="onboard" and role=="fire"): p="off"
+	phase="off" if on_police_duty else p
+	legacy_order=-1
+	if role=="taxi" and phase in ["pickup","onboard"]:
+		if int(d.get("v",1))==1: legacy_order=posmod(jobs,START_ROUTES.size())
+		else: legacy_order=clampi(int(d.get("legacy_order",-1)),-1,START_ROUTES.size()-1)
+	vehicle_checked_out=false
+	work_remaining=FIRE_WORK_SECONDS
 
 func label3(root: Node3D, text_value: String, pos: Vector3, sz: float, color: Color, angle:=0.0) -> Label3D:
 	var n:=Label3D.new()
@@ -98,7 +147,12 @@ func build(g) -> void:
 	mesh.outer_radius=1.22
 	mesh.rings=20
 	mesh.ring_segments=6
-	beacon=art.mesh_node(target_node,mesh,Vector3(0,0.14,0),art.material(Color("#ffd474"),0.60,0.0,0.7))
+	marker_materials={
+		"taxi":art.material(Color("#ffd474"),0.60,0.0,0.7),
+		"medical":art.material(public_services.CYAN,0.60,0.0,0.7),
+		"fire":art.material(public_services.CORAL,0.60,0.0,0.7)
+	}
+	beacon=art.mesh_node(target_node,mesh,Vector3(0,0.14,0),marker_materials["taxi"])
 	placard=label3(target_node,"",Vector3(0,2.7,0),0.006,Color("#fff1ce"))
 	placard.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	placard.double_sided=true
@@ -113,14 +167,41 @@ func build(g) -> void:
 	art.oval(passenger,Vector3(0,1.65,0),Vector3(0.25,0.30,0.24),art.material(Color("#b77e64")))
 	passenger.visible=false
 
+func refresh_live(g) -> void:
+	if not active(): return
+	if g.career.active:
+		# Defensive fence: a stale callback or mixed-version profile cannot earn on police duty.
+		if vehicle_checked_out:
+			detach(g)
+			g.update_hud()
+		else:
+			phase="off"
+			sync_target(g)
+		return
+	if not vehicle_checked_out and near_role(g)==role:
+		var spawn:=free_curb(g)
+		if spawn.is_finite():
+			sync_car(g,spawn)
+			g.notice="Заказ сохранён. Машина снова у базы."
+
+func tick(g, dt: float) -> void:
+	refresh_live(g)
+	if not allowed(g) or phase!="working": return
+	if not g.tablet_open and not g.history_open and not g.dash.settings and ready_at(g):
+		work_remaining=maxf(0.0,work_remaining-dt)
+	if public_services.smoke.visible:
+		public_services.smoke.scale=Vector3.ONE*(0.28+0.72*work_remaining/FIRE_WORK_SECONDS)
+
 func sync_target(g) -> void:
 	target_node.position=target()
-	target_node.visible=active()
+	target_node.visible=allowed(g)
 	placard.text=place_name()
-	passenger.visible=phase=="pickup"
+	beacon.material_override=marker_materials[role]
+	passenger.visible=allowed(g) and phase=="pickup" and role!="fire"
 	if passenger.visible: passenger.position=STOPS[stop_index()]["wait"]
 	cached_goal={}
-	if active():
+	public_services.sync(g,self)
+	if allowed(g):
 		var best:=INF
 		for e in g.roads.edges:
 			var dir: Vector3=g.roads.direction_vector(int(e["dir"]))
@@ -140,8 +221,11 @@ func build_stand(g) -> void:
 
 func free_curb(g) -> Vector3:
 	# Only at handover, not in the simulation hot path. Keep clear of live traffic.
-	for dz in [0.0,5.5,-5.5,11.0,-11.0,-17.0,-23.0,-29.0,-35.0]:
-		var p: Vector3=CURB+Vector3(0,0,dz)
+	var spawn_curb:=curb_for(role)
+	# Sample within the base block only, not inside intersections.
+	for dz in [0.0,5.5,-5.5,11.0,-11.0,16.5,-16.5]:
+		var p:=spawn_curb+Vector3(0,0,dz)
+		if absf(p.z)<14.0 or absf(p.z)>65.0: continue
 		var free:=true
 		for c in g.cars:
 			var n: Node3D=c["node"]
@@ -160,20 +244,26 @@ func handover_occupied(p: Vector3,q: Vector3) -> bool:
 	return absf(p.x-q.x)<3.15 and absf(p.z-q.z)<5.1
 
 func sync_car(g, spawn: Vector3) -> void:
+	if g.career.active or not active() or vehicle_checked_out: return
 	police_pose=g.patrol_car.transform
 	var c=g.patrol_car
 	c.speed=0.0
 	c.steering=0.0
 	c.set_siren(false,false)
 	c.silent_beacons=false
-	c.rebuild_shell(g.art,0,"TX 017",Color("#e9a741"),true)
+	if role=="taxi":
+		c.rebuild_shell(g.art,0,"TX 017",Color("#e9a741"),true)
+	else:
+		c.rebuild_shell(g.art,1,public_services.plates(role),public_services.truck_paint(role))
+		public_services.dress_truck(g,c.chassis,role)
 	c.set_meta("fleet_index",-1)
 	c.position=spawn
-	c.rotation.y=PI
-	c.max_forward=21.0
-	c.acceleration=4.2
+	c.rotation.y=PI if spawn.x<0.0 else 0.0
+	c.max_forward=21.0 if role=="taxi" else 19.0
+	c.acceleration=4.2 if role=="taxi" else 3.8
 	c.brake_power=12.0
 	c.steering_response=5.0
+	c.set_inside(false)
 	g.driving=true
 	g.first_person=false
 	g.officer.position=spawn
@@ -183,108 +273,172 @@ func sync_car(g, spawn: Vector3) -> void:
 	g.dash.gear="D"
 	g.dash.parked=false
 	g.selected=-1
-	g.career.civilian_break=true
-	standby.visible=false
+	vehicle_checked_out=true
+	standby.visible=role!="taxi"
 	sync_target(g)
 	g.layout_hud()
 	g.update_camera(1.0)
 	g.update_hud()
 
-func can_begin(g) -> bool:
-	return not g.driving and not g.indoors and not g.tablet_open and not g.history_open and not g.radio_panel.visible and g.officer.position.distance_to(DEPOT)<6.25 and g.no_open_cases() and g.crew_radio_jobs.is_empty() and g.transfers.jobs.is_empty() and not g.field_support.active() and g.escort_unit_id<0
+func near_role(g) -> String:
+	for which in ["taxi","medical","fire"]:
+		if g.officer.position.distance_squared_to(base_for(which))<6.25*6.25: return which
+	return ""
 
-func start(g) -> void:
-	if active() or not can_begin(g): return
+func can_begin(g, which: String) -> bool:
+	return not active() and not g.career.active and not g.driving and not g.indoors and not g.tablet_open and not g.history_open and not g.radio_panel.visible and near_role(g)==which and not which.is_empty() and g.no_open_cases() and g.crew_radio_jobs.is_empty() and g.transfers.jobs.is_empty() and not g.field_support.active() and g.escort_unit_id<0
+
+func start(g, which: String) -> void:
+	if not can_begin(g,which): return
+	role=which
+	legacy_order=-1
 	var spawn:=free_curb(g)
 	if not spawn.is_finite():
 		g.notice="Выезд с парковки занят. Подождите немного."
 		g.update_hud()
 		return
-	# An unaccepted offer is not a case; decline it before taking the break.
+	# Decline stale offers without creating or modifying a police incident.
 	if g.dispatch.phase=="offered": g.cancel_dispatch()
 	phase="pickup"
-	completed_this_session=0
-	if g.climate.hour()>=6.0 and g.climate.hour()<20.0:
+	return_prompt_at=-999.0
+	work_remaining=FIRE_WORK_SECONDS
+	if role=="taxi" and g.climate.hour()>=6.0 and g.climate.hour()<20.0:
 		g.climate.elapsed=g.WorldClimate.DAY_SECONDS*20.0/24.0
 		g.apply_climate()
-	g.notice="Вечернее такси. Жёлтый круг на карте — посадка. Кнопка «В парк» завершит работу."
+	g.notice=begin_text()
 	sync_car(g,spawn)
 	persist(g)
 
+func begin_text() -> String:
+	return {
+		"taxi":"Такси: ��аберите пассажира у жёлтой метки. Заказы идут, пока вы не вернёте машину.",
+		"medical":"Скорая: найдите пациента у метки, затем доставьте в больницу.",
+		"fire":"Пожарные: у метки задымление. Остановитесь и нажмите «Начать работу»."
+	}[role]
+
+func action_text() -> String:
+	if phase=="home": return "Сдать такси" if role=="taxi" else "Сдать машину"
+	if role=="taxi": return "Посадить пассажира" if phase=="pickup" else "Высадить пассажира"
+	if role=="medical": return "Забрать пациента" if phase=="pickup" else "Передать пациента"
+	if phase=="pickup": return "Начать работу"
+	return "Завершить выезд" if work_remaining<=0 else "Работа · %d с"%ceili(work_remaining)
+
+func progress_text() -> String:
+	if phase=="home": return "Возврат на базу"
+	if role=="taxi": return "Тариф %d AZN · Поездок %d"%[int(order()[2]),jobs]
+	if role=="medical": return "Доставлено пациентов: %d"%medical_jobs if phase=="onboard" else "Пациент ждёт · выезд %d"%(medical_jobs+1)
+	return "Задымление · выезд %d"%(fire_jobs+1) if phase=="pickup" else "Оставайтесь у метки до конца работы"
+
 func resume(g) -> void:
-	if not active(): return
-	var spawn:=free_curb(g)
-	if spawn.is_finite():
-		sync_car(g,spawn)
-		g.notice="Заказ сохранён. Машина снова у таксопарка."
-	else:
-		# Never place a loaded vehicle on another car. Completed earnings are intact.
+	if g.career.active:
 		phase="off"
-		g.notice="Выезд занят. Оплаченные поездки сохранены; такси можно взять позже."
+		return
+	if active() and not vehicle_checked_out:
+		g.officer.position=base_for(role)
+		refresh_live(g)
+		if not vehicle_checked_out:
+			g.notice="Выезд занят. Заказ сохранён, машина появится, когда проезд освободится."
+
+func cancel_waiting(g) -> void:
+	if g.career.active or not active() or vehicle_checked_out or near_role(g)!=role: return
+	phase="off"
+	sync_target(g)
+	g.notice="Выезд отменён. Завершённые заказы сохранены."
+	persist(g)
+	g.update_hud()
 
 func persist(g) -> void:
 	if not g.test_mode and not g.preview_mode: g.save_profile()
 
 func ready_at(g) -> bool:
 	# Same roadside, stopped, not merely the opposite side of the carriageway.
-	return g.driving and not g.navigation.active and absf(g.patrol_car.speed)<0.48 and g.patrol_car.position.distance_to(target())<5.9
+	var p: Vector3=g.patrol_car.position
+	var dest:=target()
+	return allowed(g) and g.driving and not g.navigation.active and absf(g.patrol_car.speed)<0.48 and absf(p.y-dest.y)<1.0 and p.distance_to(dest)<5.9
+
+func action_available(g) -> bool:
+	return ready_at(g) and not g.tablet_open and not g.history_open and not g.dash.settings and (phase!="working" or work_remaining<=0.0)
 
 func service(g) -> void:
-	if not active() or not ready_at(g): return
+	if not action_available(g): return
 	if phase=="home":
 		finish(g)
 		return
 	if phase=="pickup":
-		phase="onboard"
-		g.patrol_car.doors.play(3)
-		g.notice="Пассажир сел. Пункт назначения отмечен на карте."
-	else:
+		if role=="fire":
+			phase="working"
+			work_remaining=FIRE_WORK_SECONDS
+			g.notice="Работа на месте. Оставайтесь у метки."
+		else:
+			phase="onboard"
+			g.patrol_car.doors.play(3)
+			g.notice="Пассажир сел. Пункт назначения отмечен на карте." if role=="taxi" else "Пациент в машине. Следуйте в больницу."
+	elif phase=="onboard" and role=="taxi":
 		var fare:=int(order()[2])
 		jobs+=1
+		legacy_order=-1
 		earned+=fare
-		completed_this_session+=1
 		g.career.balance+=fare
 		g.career.record_wallet("taxi",fare,"Поездка в такси")
 		g.patrol_car.doors.play(3)
-		phase="home" if completed_this_session>=3 else "pickup"
-		g.notice="Поездка завершена: +%d AZN. %s"%[fare,"Возвращайтесь в таксопарк." if phase=="home" else "Новый заказ на карте."]
+		phase="pickup"
+		g.notice="Поездка завершена: +%d AZN. Следующий заказ уже на карте."%fare
+	elif phase=="onboard" and role=="medical":
+		medical_jobs+=1
+		g.patrol_car.doors.play(3)
+		phase="pickup"
+		g.notice="Пациент передан в больницу. Следующий вызов на карте."
+	elif phase=="working" and role=="fire":
+		fire_jobs+=1
+		phase="pickup"
+		g.notice="Задымление устранено. Следующий вызов на карте."
 	sync_target(g)
 	persist(g)
 	g.update_hud()
 
 func request_home(g) -> void:
-	if not active(): return
+	if not allowed(g) or phase=="home": return
 	if phase=="onboard":
-		g.notice="Сначала довезите пассажира. За незавершённую поездку оплаты нет."
-	elif phase!="home":
-		g.cancel_navigation(true)
-		phase="home"
-		sync_target(g)
-		g.notice="Возвращайтесь к жёлтой отметке и сдайте такси."
-		persist(g)
+		var since: float=g.clock-return_prompt_at
+		if since<0.25 or since>5.0:
+			return_prompt_at=g.clock
+			g.notice="Повторите «В парк», чтобы отменить перевозку без оплаты."
+			g.update_hud()
+			return
+	g.cancel_navigation(true)
+	phase="home"
+	return_prompt_at=-999.0
+	sync_target(g)
+	g.notice="Возвращайтесь к метке базы и сдайте машину."
+	persist(g)
 	g.update_hud()
 
 func finish(g) -> void:
-	if phase!="home" or not ready_at(g): return
+	if phase!="home" or not action_available(g): return
+	detach(g)
+	g.notice="Машина сдана. Полицейская служба: «Карьера» → «Начать смену»."
+	g.update_hud()
+	persist(g)
+
+func detach(g) -> void:
+	g.cancel_navigation(true)
 	g.clear_touches()
 	g.driving=false
 	g.first_person=false
 	g.patrol_car.speed=0.0
+	g.patrol_car.set_siren(false,false)
 	g.patrol_car.transform=police_pose
 	g.patrol_car.set_inside(false)
-	g.career.civilian_break=false
+	vehicle_checked_out=false
 	phase="off"
 	g.apply_fleet()
-	g.officer.position=DEPOT
-	g.yaw=PI/2
+	g.officer.position=base_for(role)
+	g.yaw=PI/2 if role=="taxi" else -PI/2
 	g.next_dispatch_at=g.clock+8.0
 	standby.visible=true
 	sync_target(g)
-	g.notice="Такси сдано. "+("Полицейская смена продолжается." if g.career.active else "Начните новую смену через «Карьера».")
 	g.layout_hud()
 	g.update_camera(1.0)
-	g.update_hud()
-	persist(g)
 
 var hour_hand: Node3D
 var minute_hand: Node3D

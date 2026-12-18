@@ -1,3 +1,9 @@
+## 1.2 candidate: working city services
+
+- Taxi offers continue until the player returns the cab; police and off-duty work no longer overlap.
+- The new hospital and Fire Depot No. 2 both have a vehicle checkout, a playable repeatable dispatch and handback.
+- Next gate: install over 1.1.0-rc.1 on a physical phone, verify existing profile and three work loops, then check evening clarity/frame pacing over a real session. No building-purchase system or hired AI staff is included.
+
 # Roadmap
 - 0.12.0 expanded city verified artifact and merged source.
 - 0.13.0 intelligent traffic and road contrast verified artifact and merged source.

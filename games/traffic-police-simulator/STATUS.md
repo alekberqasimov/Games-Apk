@@ -1,3 +1,14 @@
+# Traffic Police 1.2.0-rc.1 — Unlimited taxi, hospital and fire response
+
+Separate Android Test candidate on `traffic-police-v1.2.0-rc.1`, based on verified 1.1.0-rc.1 source `03c5aecf463d08b03e9d75b3f1809093423cff8e`. Main, RC2 and the previous taxi branch remain unchanged. Same test package/signature, higher Android versionCode 54. Physical acceptance still open; **not stable**.
+
+- No new or resumed taxi, medical or fire task while a police shift is still open. Only one vehicle/work role can be active. Once off duty, each job is repeatable; taxi offers continue until manual return. No pay for waiting, abandoning a fare, duplicate clicks or rescue calls; police economy remains separate.
+- One usable hospital and one fire depot on the east side of the station road. Dedicated vehicles, roadside arrival mechanics, patient delivery, a timed fictional smoke call and return-to-base. Buildings, map markers and static emissive art; no external assets, dynamic lamps or additional roaming traffic.
+- Profile preserves police progress, taxi balances/receipts, counters and compatible active civilian stage. An RC1 active taxi phase that overlaps police duty is closed without a new payout. A blocked respawn waits for a free curb; normal work returns can use the existing routing/recovery aids.
+- Native gates cover original UI and city systems, a 13-fare sequence, all 20 directed charging pairs, viewport touches, strict shift/callback guards, local checkpoint migration, duplicate payout protection and live-traffic trips for all three jobs. Real screenshots are collected in CI, and the Actions publication records the verified commit and signer. [Details and Android acceptance](docs/PUBLIC_SERVICES_QA.md).
+
+---
+
 # Traffic Police 1.1.0-rc.1 — Evening taxi / «Янтарный пассаж»
 
 Separate Android Test expansion `traffic-police-v1.1.0-rc.1` from verified RC2 source `27a08169416de266be42dd83c730aec27093c890`. `main` and 1.0.0-rc.2 remain unchanged. Package az.demo.trafficpolice.test, test signer unchanged, versionCode 53. This is NOT a stable or production release. The RC2 physical-device gate is not waived.

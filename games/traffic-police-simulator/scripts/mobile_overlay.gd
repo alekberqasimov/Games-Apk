@@ -26,6 +26,8 @@ var route_points: Array[Vector2]=[]
 var patrol_pos:=Vector2.ZERO
 var taxi_depot_pos:=Vector2.ZERO
 var taxi_depot_mapped:=false
+var hospital_pos:=Vector2.ZERO
+var fire_base_pos:=Vector2.ZERO
 var station_pos:=Vector2(8.6,-21.0)
 var indoors:=false
 var interior_pos:=Vector2.ZERO
@@ -100,6 +102,14 @@ func _draw() -> void:
 		draw_rect(Rect2(depot-Vector2(4.0,4.0),Vector2(8,8)),Color("#ffca66"))
 		draw_rect(Rect2(depot-Vector2(3.8,3.8),Vector2(3.8,3.8)),Color("#332c25"))
 		draw_rect(Rect2(depot,Vector2(3.8,3.8)),Color("#332c25"))
+		var med:=map_point(hospital_pos)
+		draw_circle(med,4.2,Color("#166775"))
+		draw_line(med-Vector2(2.5,0),med+Vector2(2.5,0),Color.WHITE,1.35,true)
+		draw_line(med-Vector2(0,2.5),med+Vector2(0,2.5),Color.WHITE,1.35,true)
+		var fire:=map_point(fire_base_pos)
+		draw_rect(Rect2(fire-Vector2(3.7,3.7),Vector2(7.4,7.4)),Color("#bb523e"))
+		draw_line(fire+Vector2(-2.0,1.6),fire+Vector2(0,-2.0),Color.WHITE,1.28,true)
+		draw_line(fire+Vector2(0,-2.0),fire+Vector2(2.0,1.6),Color.WHITE,1.28,true)
 	for pos in venue_positions:
 		var poi:=map_point(pos)
 		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)

@@ -391,6 +391,7 @@ func _ready() -> void:
 	taxi.clock_square(self)
 	taxi.build(self)
 	taxi.build_stand(self)
+	taxi.public_services.build(self)
 	build_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
@@ -549,12 +550,15 @@ func build_world() -> void:
 						build_station()
 					elif sx==-1 and sz==-1 and ix==0:
 						taxi.building(self,z,iz)
+					elif sx==1 and sz==1 and ix==0 and iz<2:
+						taxi.public_services.build_facade(self,taxi,["medical","fire"][iz])
 					else:
 						art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
 			for t in range(5):
 				var z: float = sz*minf(15.0+16.0*t,70.0)
 				var x: float = sx*11.6
 				var planting:=Vector3(x,0,z)
+				if sx==1 and sz==1 and (absf(z-taxi.public_services.HOSPITAL.z)<8.5 or absf(z-taxi.public_services.FIRE_STATION.z)<8.5): continue
 				if not RoadNetwork.roadside_clear(planting,2.2):
 					continue
 				vegetation_sites.append({"position":planting,"radius":2.2})
@@ -1561,6 +1565,7 @@ func _physics_process(dt: float) -> void:
 		return
 	update_career(dt)
 	update_climate(dt)
+	taxi.tick(self,dt)
 	var input:=Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
@@ -2289,7 +2294,7 @@ func load_profile() -> void:
 		if career_data is Dictionary:
 			career.restore(career_data)
 		var taxi_data: Variant=cfg.get_value("civilian_taxi","state",{})
-		if taxi_data is Dictionary: taxi.restore(taxi_data)
+		if taxi_data is Dictionary: taxi.restore(taxi_data,career.active)
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
@@ -2587,32 +2592,45 @@ func apply_layout(size: Vector2) -> void:
 	overlay.queue_redraw()
 
 func taxi_action() -> void:
-	if taxi.active(): taxi.service(self)
-	else: taxi.start(self)
+	if career.active: return
+	if taxi.active():
+		if taxi.vehicle_checked_out: taxi.service(self)
+		elif taxi.near_role(self)==taxi.role: taxi.cancel_waiting(self)
+	else:
+		taxi.start(self,taxi.near_role(self))
 
 func refresh_taxi_hud() -> void:
 	taxi.sync_clock(climate.hour())
 	overlay.taxi_depot_pos=Vector2(EveningTaxi.DEPOT.x,EveningTaxi.DEPOT.z)
 	overlay.taxi_depot_mapped=true
+	overlay.hospital_pos=Vector2(taxi.public_services.HOSPITAL.x,taxi.public_services.HOSPITAL.z)
+	overlay.fire_base_pos=Vector2(taxi.public_services.FIRE_STATION.x,taxi.public_services.FIRE_STATION.z)
 	taxi_button.visible=false
-	if not taxi.active():
+	if not taxi.allowed(self):
 		if not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible:
-			taxi_button.visible=officer.position.distance_to(EveningTaxi.DEPOT)<6.25
-			taxi_button.disabled=not taxi.can_begin(self)
-			taxi_button.text="Такси · к 20:00" if climate.hour()>=6 and climate.hour()<20 else "Выйти в такси"
-			if taxi_button.visible:
-				evidence.text+="\n«Янтарь» · "+("Закройте служебное задание" if taxi_button.disabled else ("Поездок %d · выручка %d AZN"%[taxi.jobs,taxi.earned] if taxi.jobs>0 else "Перерыв без начисления зарплаты"))
-			elif officer.position.distance_to(STATION_POINT)<12.0 and no_open_cases():
-				evidence.text+="\nТаксопарк «Янтарь» через дорогу от участка"
+			var near_role:=taxi.near_role(self)
+			if not near_role.is_empty():
+				if career.active:
+					evidence.text+="\nРабота доступна только после завершения полицейской смены"
+					return
+				taxi_button.visible=true
+				taxi_button.disabled=not taxi.can_begin(self,near_role)
+				taxi_button.text={"taxi":"Выйти в такси","medical":"Выехать на скорой","fire":"Выехать на пожарной"}[near_role]
+				if taxi.active() and not taxi.vehicle_checked_out and near_role==taxi.role:
+					taxi_button.text="Отменить ожидающий выезд"
+					taxi_button.disabled=false
+				evidence.text+="\n"+({"taxi":"«Янтарь» · Поездок %d · выручка %d AZN"%[taxi.jobs,taxi.earned],"medical":"Больница · доставлено пациентов: %d"%taxi.medical_jobs,"fire":"Депо № 2 · завершено выездов: %d"%taxi.fire_jobs}[near_role])
+			elif officer.position.distance_to(STATION_POINT)<12.0 and not career.active and no_open_cases():
+				evidence.text+="\nПосле смены: таксопарк через дорогу, больница и депо к югу"
 		return
 	for b in [radar_button,target_button,stop_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button]:
 		b.visible=false
 	siren_button.visible=false
 	taxi_button.visible=not dash.settings
-	taxi_button.disabled=not taxi.ready_at(self)
-	taxi_button.text={"pickup":"Посадить пассажира","onboard":"Высадить пассажира","home":"Сдать такси"}.get(taxi.phase,"")
-	status.text="ЯНТАРЬ  /  ТАКСИ  •  "+climate.time_text()
-	evidence.text=("%s  ·  %.0f м\n%s  •  кошелёк %d AZN" % [taxi.place_name(),patrol_car.position.distance_to(taxi.target()),("Тариф %d AZN"%int(taxi.order()[2])) if taxi.phase!="home" else "Возврат в парк",career.balance])
+	taxi_button.disabled=not taxi.action_available(self)
+	taxi_button.text=taxi.action_text()
+	status.text={"taxi":"ЯНТАРЬ  /  ТАКСИ","medical":"СКОРАЯ ПОМОЩЬ","fire":"ПОЖАРНЫЙ ЭКИПАЖ"}[taxi.role]+"  •  "+climate.time_text()
+	evidence.text="%s  ·  %.0f м\n%s  |  %d AZN"%[taxi.place_name(),patrol_car.position.distance_to(taxi.target()),taxi.progress_text(),career.balance]
 	overlay.target_pos=Vector2(taxi.target().x,taxi.target().z)
 	overlay.target_visible=true
 	overlay.pursuit_active=false
@@ -2737,7 +2755,7 @@ func update_hud() -> void:
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
 	citizen_button.disabled=person_index<0
 	citizen_button.text="Проверить гражданина" if person_index>=0 else "Гражданин: подойдите"
-	if street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors and not history_open and not tablet_open:
+	if career.can_accept() and street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors and not history_open and not tablet_open:
 		citizen_button.visible=true
 		citizen_button.disabled=false
 		citizen_button.text="Задержать подозреваемого"
@@ -3527,6 +3545,7 @@ func capture_visuals() -> void:
 		get_tree().quit(45)
 		return
 	# Enter the real taxi HUD for a clear player-facing preview.
+	career.active=false
 	taxi.phase="pickup"
 	taxi.sync_car(self,EveningTaxi.CURB)
 	ui.visible=true
@@ -3537,6 +3556,35 @@ func capture_visuals() -> void:
 	update_hud()
 	if not await capture_custody_frame(out,"40_taxi_duty.png"):
 		get_tree().quit(46)
+		return
+	taxi.detach(self)
+	officer.position=taxi.public_services.HOSPITAL
+	ui.visible=false
+	camera.position=Vector3(-4.2,5.8,31.4)
+	camera.look_at(Vector3(13.4,3.5,32.9))
+	if not await capture_custody_frame(out,"41_hospital_district.png"):
+		get_tree().quit(47)
+		return
+	camera.position=Vector3(-3.8,3.9,69.8)
+	camera.look_at(Vector3(13.8,2.9,52.0))
+	if not await capture_custody_frame(out,"42_fire_station.png"):
+		get_tree().quit(48)
+		return
+	ui.visible=true
+	officer.position=taxi.public_services.FIRE_STATION
+	taxi.role="fire"
+	taxi.phase="pickup"
+	taxi.sync_car(self,taxi.public_services.curb("fire"))
+	update_hud()
+	if not await capture_custody_frame(out,"43_fire_duty.png"):
+		get_tree().quit(49)
+		return
+	taxi.detach(self)
+	taxi.role="medical"
+	taxi.phase="pickup"
+	taxi.sync_car(self,taxi.public_services.curb("medical"))
+	if not await capture_custody_frame(out,"44_medical_duty.png"):
+		get_tree().quit(50)
 		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
@@ -5822,7 +5870,7 @@ func station_route_target(graph: RoadNetwork,building: Node3D) -> Dictionary:
 	return destination
 
 func navigation_goal() -> Dictionary:
-	if taxi.active(): return taxi.cached_goal
+	if taxi.allowed(self): return taxi.cached_goal
 	if pursuit.active():
 		return cars[pursuit.target]
 	if dispatch.phase=="enroute":
@@ -5874,7 +5922,7 @@ func apply_drive_controls(throttle: float,steer: float,brake: bool,dt: float) ->
 		officer.position=patrol_car.position
 		officer.rotation.y=patrol_car.rotation.y
 		if result=="arrived":
-			notice="Остановка такси. Используйте кнопку посадки, высадки или сдачи." if taxi.active() else "Участок рядом. Выйдите и подойдите к синей метке." if goal.has("stop_position") else "На месте вызова. Выйдите из машины и нажмите «На месте»."
+			notice="На месте. Выполните действие, указанное на кнопке." if taxi.allowed(self) else "Участок рядом. Выйдите и подойдите к синей метке." if goal.has("stop_position") else "На месте вызова. Выйдите из машины и нажмите «На месте»."
 			update_hud()
 		return
 	drive_step(throttle,steer,brake,dt)
@@ -7139,7 +7187,7 @@ func refresh_garage() -> void:
 		b.text=String(info["name"])+(" ✓" if fleet.owns(i) else " · %d AZN"%int(info["price"]))
 	lines.append("Двигатель: +0.8 м/с² · Тормоза: +2 м/с².")
 	lines.append("Шины: +0.08 к сцеплению на мокрой дороге (до 1.0). Руль: быстрее реакция.")
-	lines.append("Улучшения действуют на весь автопарк; ограничения безопасности сохраняются.")
+	lines.append("Улучшения действуют на весь автопарк; ��граничения безопасности сохраняются.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Личный баланс: %d AZN · Разгон %.1f м/с² · Торможение %.0f м/с²"%[career.balance,fleet.acceleration(),fleet.braking()]
 

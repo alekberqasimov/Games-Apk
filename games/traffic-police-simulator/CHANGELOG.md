@@ -1,3 +1,10 @@
+# 1.2.0-rc.1 • Unlimited taxi, ambulance and fire service (Android Test)
+
+- Removed the three-ride limit; the initial five taxi routes continue into a deterministic rotation of 20 directed pairs. New offers, price receipts and active stage survive saves without duplicate payouts. Abandoning a carried passenger requires confirmation and does not pay.
+- Removed the police-shift pause shortcut. UI, handlers, loaded state and payout paths all enforce off-duty work and a single checked-out vehicle.
+- Opened the city hospital and Fire Depot No. 2. Added physician transport and fire-crew game loops (patient pickup and handoff; a timed smoke response), distinct playable vehicles, map markers and batched night frontages.
+- Android Test versionCode 54. No public stable tag. Continues original and real-route CI tests, with additional photos from the actual game and a same-key APK verification.
+
 # 1.1.0-rc.1 • Evening taxi and Amber Passage (Android Test)
 
 - Separate branch off RC2: one optional after-hours civilian job, a working taxi depot and a different night streetscape; police scenarios and the regulator/radio fixes retained.
