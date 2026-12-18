@@ -6745,7 +6745,9 @@ func query_citizen(kind: String) -> void:
 			var profile:=citizens.info()
 			var condition:=String(citizens.social_data.get("condition","wanted" if profile.wanted else "clean"))
 			var key:=citizens.key
-			var possible_run:=key%3!=0 if social_subject>=0 else posmod(floori(float(key)/12.0),2)==1
+			# Stable temperament is independent of a wanted record. Preserve compliant
+			# sidewalk handoffs; a minority of regular pedestrians may attempt flight.
+			var possible_run:=key%3!=0 if social_subject>=0 else posmod(key+2*(career.shift_number-1),5)==1
 			var mode:="threat" if condition=="aggressive" else ("flee" if (condition=="wanted" and possible_run) or citizens.social_data.get("incident")=="theft" else "")
 			if not mode.is_empty():
 				var actor:=active_citizen_node()
