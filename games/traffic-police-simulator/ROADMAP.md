@@ -36,3 +36,5 @@
 - 0.26.0 combines 0.25 crew dispatch priority/recall/arrival accountability with 0.26 motorist priority-rule regression; Android device acceptance and advanced chase behaviors remain open.
 
 - 0.28.0 integrates 0.27 pursuit behavior profiles and 0.28 one-at-a-time autonomous patrol investigations; physical Android approval and coordinated AI roadblocks are later gates.
+
+- 1.0.0-rc.1: freeze on source from 0.29; Android Test candidate, update-in-place and real-phone acceptance before stable.

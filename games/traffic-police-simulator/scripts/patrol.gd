@@ -317,6 +317,11 @@ var joy_vector := Vector2.ZERO
 var joy_center := Vector2(138,570)
 var look_touches: Dictionary = {}
 var action_touches: Dictionary = {}
+# Touch events are consumed by our HUD (mouse emulation is disabled).
+var radio_finger:=NO_TOUCH
+var radio_down:=Vector2.ZERO
+var radio_start_scroll:=0
+var radio_dragging:=false
 var sensitivity := 1.0
 var camera_distance := 6.5
 var ambient_audio_acc := 0.0
@@ -1286,6 +1291,8 @@ func clear_touches() -> void:
 	wheel_angle=0.0
 	look_touches.clear()
 	action_touches.clear()
+	radio_finger=NO_TOUCH
+	radio_dragging=false
 	held.clear()
 	if is_instance_valid(dash):
 		dash.release_controls()
@@ -1337,6 +1344,8 @@ func hit_button(pos: Vector2) -> Button:
 		if button_hit_at(radio_close_float,pos):
 			return radio_close_float
 		for b in radio_buttons:
+			if radio_scroll.is_ancestor_of(b) and not radio_scroll.get_global_rect().has_point(pos):
+				continue
 			if button_hit_at(b,pos):
 				return b
 		return null
@@ -1347,7 +1356,7 @@ func hit_button(pos: Vector2) -> Button:
 	return null
 
 func has_touch(id: int) -> bool:
-	return id==joy_id or look_touches.has(id) or action_touches.has(id)
+	return id==radio_finger or id==joy_id or look_touches.has(id) or action_touches.has(id)
 
 func update_joystick(pos: Vector2) -> void:
 	if driving and drive_mode==2:
@@ -1385,6 +1394,13 @@ func touch_begin(id: int, pos: Vector2) -> void:
 	if has_touch(id):
 		return
 	var b:=hit_button(pos)
+	if radio_panel.visible and b!=radio_close_float and radio_scroll.get_global_rect().has_point(pos):
+		if radio_finger!=NO_TOUCH:
+			return
+		radio_finger=id
+		radio_down=pos
+		radio_start_scroll=radio_scroll.scroll_vertical
+		radio_dragging=false
 	if b!=null:
 		action_touches[id]=b
 		if not b.disabled and b.has_meta("hold_key"):
@@ -1413,6 +1429,14 @@ func pinch_span() -> float:
 	return a.distance_to(b)
 
 func touch_move(id: int, pos: Vector2) -> void:
+	if id==radio_finger:
+		var delta:=pos-radio_down
+		if not radio_dragging and delta.length()>=10.0:
+			radio_dragging=true
+			action_touches.erase(id)
+		if radio_dragging:
+			radio_scroll.scroll_vertical=radio_start_scroll-roundi(delta.y)
+		return
 	if id==joy_id:
 		update_joystick(pos)
 	elif action_touches.has(id):
@@ -1433,6 +1457,10 @@ func touch_move(id: int, pos: Vector2) -> void:
 			pitch=clampf(pitch+delta.y*0.0036*sensitivity,-0.65,1.05)
 
 func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
+	if id==radio_finger:
+		cancelled=cancelled or radio_dragging or not radio_scroll.get_global_rect().has_point(pos) or pos.distance_to(radio_down)>=10.0
+		radio_finger=NO_TOUCH
+		radio_dragging=false
 	if id==joy_id:
 		joy_id=NO_TOUCH
 		joy_vector=Vector2.ZERO
@@ -1476,7 +1504,7 @@ func _input(event: InputEvent) -> void:
 			elif not event.pressed and has_touch(MOUSE_TOUCH):
 				touch_end(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 				get_viewport().set_input_as_handled()
-		elif event.pressed and not first_person:
+		elif event.pressed and not first_person and not radio_panel.visible and not tablet_open and not history_open:
 			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
 				camera_distance=clampf(camera_distance-0.7,3.0,12.0)
 			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:

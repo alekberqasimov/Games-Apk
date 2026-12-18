@@ -1,3 +1,10 @@
+# 1.0.0-rc.1 — Android Test release candidate, 2026-12-18
+
+- Fixed touch scrolling in the radio and prevented clipped rows, cancellations or swipe releases from sending hidden commands.
+- Added a viewport-input regression verifying real selection, scrolling, single dispatch, crew motion and close.
+- Fixed stale Android version/filename and target branch configuration. Preflight rejects duplicate version codes and manual official release of an RC. No changes to saved progress, package or signer.
+- Preserved existing traffic, career, pursuit and device QA gates. This is not a stable device release.
+
 ## v0.28.0 — combined v0.27 and v0.28 source update
 - v0.27: three resistance profiles for traffic pursuits based on civilian profile flags; preserve existing five-second backup and immediate safe capture at close proximity.
 - v0.28: autonomous evidence-based road enforcement with at most one live case, a 55-second scan budget and existing police vehicles. Police radio shows ongoing autonomous stops and total results, plus a lieutenant-ranked toggle.

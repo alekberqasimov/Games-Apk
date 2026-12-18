@@ -1,3 +1,15 @@
+# Traffic Police 1.0.0-rc.1 (Android Test; not stable)
+
+Isolated stabilization branch: `traffic-police-v1.0.0-rc.1`, based on the 0.29 working tree at commit `3544c417678f7ceb230897ae54ba244e9d8fbb8a`. Earlier checkpoints below remain historical. App/update identity: `az.demo.trafficpolice.test`, versionCode 51; no save migration or public test signer change.
+
+The 0.29 attempt reused code 50 and failed Actions run 50257154159 with “Version code must increase”. The workflow now derives the version and filename from the two export presets/project metadata and rejects a reused channel code before SDK setup. Publication is restricted to the intended branch and refuses a moved head.
+
+A real radio menu on a short screen used to accept invisible commands and swallow drag events. The input fix clips hit-testing, gives the active finger explicit scroll ownership and suppresses command activation after a drag or cancelled press. The new `radio_touch_smoke.gd` uses real screen-touch events through the root viewport, selects the second crew, scrolls to a previously clipped action, dispatches it and observes crew movement. Baseline failed; patched cloud Godot 4.8 headless passed. GitHub Actions on pinned Godot 4.4.1 remains the Android Test build authority.
+
+**Device gate (open):** install over the previous Android Test build without uninstalling; verify existing profile, pedals and radio on the actual phone, check dusk/night, play 20–30 min in dense traffic, then background/resume. Do not mark v1.0 stable or use production signing until those checks are recorded. See docs/RC1_ACCEPTANCE.md.
+
+---
+
 # Traffic Police v0.28.0: combined v0.27 and v0.28 development checkpoint
 
 Active branch `traffic-police-v0.28.0`, based on the published v0.26.0 commit `08de32b91694506aa4d2f505ff85fe764fbb6b47`. VersionCode 50, the Android Test package and signing scheme retained. GitHub `main` remains on an older project version and is intentionally not overwritten.

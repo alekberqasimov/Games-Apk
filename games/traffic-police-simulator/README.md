@@ -1,3 +1,7 @@
+## Android Test 1.0.0-rc.1
+
+Release candidate, not device-certified. On a short landscape screen swipe the radio list to reach lower commands, tap the crew selector to cycle units, then “Экипаж к моей позиции”. Swiping or releasing outside a row does not dispatch a command. See [RC1 acceptance](docs/RC1_ACCEPTANCE.md) for update checks. Production and public test builds are separate applications.
+
 # Traffic Police Simulator 0.24.3 source candidate
 Targeted traffic CPU/allocation optimizations; native validation and Android APK generation are pending. The previous verified build is v0.24.2. See STATUS.md for checkpoint and acceptance gates.
 
