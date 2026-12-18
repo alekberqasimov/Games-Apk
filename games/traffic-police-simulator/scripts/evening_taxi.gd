@@ -245,6 +245,7 @@ func sync_car(g, spawn: Vector3) -> void:
 	else:
 		c.rebuild_shell(g.art,1,public_services.plates(role),public_services.truck_paint(role))
 		public_services.dress_truck(g,c.chassis,role)
+	c.set_beacon_role(role)
 	g.ProfessionArt.coachwork(g,c,role)
 	c.set_meta("fleet_index",-1)
 	c.position=spawn
@@ -434,6 +435,7 @@ func detach(g) -> void:
 	vehicle_checked_out=false
 	phase="off"
 	g.apply_fleet()
+	g.patrol_car.set_beacon_role("police")
 	g.officer.position=base_for(role)
 	g.yaw=PI/2 if role=="taxi" else -PI/2
 	g.next_dispatch_at=g.clock+8.0

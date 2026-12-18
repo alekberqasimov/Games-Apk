@@ -19,6 +19,9 @@ var speed := 0.0
 var steering := 0.0
 var steering_response := 5.0
 var siren_on := false
+var siren_audible := true
+var siren_volume := 40
+var beacon_role := "police"
 var silent_beacons := false
 var high_beam := false
 var indicator := 0 # -1 left, +1 right, 2 hazard
@@ -286,6 +289,7 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8"),ta
 	red=shell.get_meta("red_lens") as MeshInstance3D
 	blue.material_override=blue_material
 	red.material_override=red_material
+	set_beacon_role(beacon_role)
 	brake_material=StandardMaterial3D.new()
 	brake_material.albedo_color=Color("#8f2934")
 	brake_material.emission_enabled=true
@@ -340,7 +344,7 @@ func setup_visuals(art) -> void:
 	build_instruments(art,dash)
 	siren_audio=AudioStreamPlayer3D.new()
 	siren_audio.stream=make_siren()
-	siren_audio.volume_db=-19.0
+	set_siren_volume(siren_volume)
 	siren_audio.unit_size=5.0
 	siren_audio.max_distance=60.0
 	add_child(siren_audio)
@@ -543,14 +547,27 @@ func play_impact() -> void:
 	if is_instance_valid(impact_audio):
 		impact_audio.play()
 
-func set_siren(enabled: bool, audible: bool=true) -> void:
-	siren_on=enabled
+func set_beacon_role(role: String) -> void:
+	beacon_role=role
+	if is_instance_valid(blue_material):
+		blue_material.albedo_color=Color("#9d2535") if role=="medical" else Color("#2048a0")
+		blue_material.emission=Color("#ff3344") if role=="medical" else Color("#307aff")
+	update_lights(0.0)
+
+func set_siren_volume(volume: int) -> void:
+	siren_volume=clampi(volume,0,100)
 	if is_instance_valid(siren_audio):
-		if enabled and audible:
-			if not siren_audio.playing:
-				siren_audio.play()
-		else:
-			siren_audio.stop()
+		siren_audio.volume_db=-80.0 if siren_volume==0 else -11.0+linear_to_db(float(siren_volume)/100.0)
+		if siren_audible and siren_on and siren_volume>0 and not siren_audio.playing: siren_audio.play()
+		elif siren_volume==0: siren_audio.stop()
+
+func set_siren(enabled: bool,audible: bool=true) -> void:
+	siren_on=enabled
+	siren_audible=audible
+	if is_instance_valid(siren_audio):
+		if enabled and audible and siren_volume>0:
+			if not siren_audio.playing: siren_audio.play()
+		else: siren_audio.stop()
 	update_lights(0.0)
 
 func update_lights(dt: float) -> void:
@@ -565,7 +582,7 @@ func update_lights(dt: float) -> void:
 		red_material.emission_energy_multiplier=pulse if flash and flash_phase>=0.4 else 0.0
 	if is_instance_valid(beacon_light):
 		beacon_light.visible=flash and beacon_enabled
-		beacon_light.light_color=Color("#3779ff") if flash_phase<0.4 else Color("#ff3448")
+		beacon_light.light_color=Color("#3779ff") if flash_phase<0.4 and beacon_role!="medical" else Color("#ff3448")
 		beacon_light.light_energy=0.65 if fposmod(flash_phase,0.2)<0.10 else 0.22
 
 func set_inside(inside: bool) -> void:

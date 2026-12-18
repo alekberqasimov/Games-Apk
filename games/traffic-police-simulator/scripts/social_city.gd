@@ -31,6 +31,7 @@ var nearby_animators:=0
 var seed_shift:=0
 var held_key:=-1
 var pins: Array=[]
+var gatherings: Dictionary={}
 
 func build_geometry(g) -> void:
 	var art=g.art
@@ -228,6 +229,49 @@ func talk_partner(p: Dictionary) -> Dictionary:
 		if other.zone==p.zone and other.id!=p.id and other.role=="talk": return other
 	return {}
 
+func begin_gathering(zone: int,kind: String) -> int:
+	if gatherings.has(zone): return 0
+	var members: Dictionary={}
+	var focus: Vector3=ZONES[zone].center
+	var visitor_ids: Array=[2,3,5] if zone==1 else ([1,2,3,4] if zone==2 else [2,3,4])
+	for p in people:
+		if int(p.zone)!=zone or not visitor_ids.has(int(p.slot)) or p.key==held_key or pins.has(p.key) or p.away_until>clock_acc: continue
+		for shift in [-1.45,-0.68,0.12,1.0,1.72,-2.13,2.42]:
+			var spot:=focus+Vector3(-0.25 if kind!="alley" else 0.05,0,shift)
+			if not game.walkable(spot) or members.values().any(func(q): return Vector3(q).distance_squared_to(spot)<0.65*0.65): continue
+			members[p.key]=spot
+			break
+	if members.size()>=2: gatherings[zone]={"targets":members,"disperse":false,"until":INF}
+	return members.size()
+
+func end_gathering(zone: int) -> void:
+	if gatherings.has(zone):
+		gatherings[zone].disperse=true
+		gatherings[zone].until=clock_acc+9.0
+
+func gathering_step(p: Dictionary,near: bool,step: float) -> bool:
+	if not gatherings.has(p.zone) or p.key==held_key or pins.has(p.key): return false
+	var event: Dictionary=gatherings[p.zone]
+	if not event.targets.has(p.key): return false
+	var node: Node3D=p.node
+	var spot: Vector3=p.home if event.disperse else event.targets[p.key]
+	if not near: return true
+	var moving:=node.position.distance_squared_to(spot)>0.16
+	var state: String="walking" if moving else ("standing" if p.homeless else "talking")
+	if state!=p.state:
+		var original:=node.position
+		set_pose(p,state)
+		node.position=original
+	if moving:
+		var proposal:=node.position.move_toward(spot,step*1.3)
+		if game.guest_step(node,proposal): node.position=proposal
+		face(node,spot)
+		for i in range(2): (p.legs[i] as Node3D).rotation.x=0.46*sin(clock_acc*6.0+i*PI)
+	else:
+		face(node,ZONES[int(p.zone)].center)
+		if p.state=="talking": (p.arms[1] as Node3D).rotation.x=-0.38+0.26*sin(clock_acc*3.5+float(p.id))
+	return true
+
 func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> void:
 	current_hour=hour
 	acc+=dt
@@ -236,6 +280,8 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 	var step:=minf(0.32,acc)
 	acc=0.0
 	var night:=hour>=20.0 or hour<6.0
+	for zone in gatherings.keys():
+		if clock_acc>=float(gatherings[zone].until): gatherings.erase(zone)
 	active_count=0
 	nearby_animators=0
 	for p in people:
@@ -258,6 +304,10 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 		if p.away_until>clock_acc and held_key!=p.key: near=false
 		node.visible=near
 		p.viewing=near
+		if near and p.away_until<=clock_acc and gathering_step(p,near,step):
+			active_count+=1
+			nearby_animators+=1
+			continue
 		if police_approaching and p.homeless and p.state in ["sitting","loitering"] and p.key!=held_key and not pins.has(p.key) and posmod(int(p.id)+int(p.cycle),3)==0 and viewer.distance_squared_to(node.position)<20.0:
 			set_pose(p,"walking")
 			p.until=clock_acc+13.0

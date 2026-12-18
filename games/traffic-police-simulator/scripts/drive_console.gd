@@ -13,7 +13,7 @@ const SIZES:=[0.86,1.0,1.10]
 const OPACITY:=[0.58,0.78,0.94]
 const INSET:=[0.0,22.0,44.0]
 const TOOLS:=["siren","flash","lamps","high","auto","view","center","recover","setup","exit"]
-const OPTIONS:=["scale","alpha","reach","fill","camera","quality","weather","mirror","close"]
+const OPTIONS:=["scale","alpha","reach","fill","camera","quality","weather","mirror","close","siren_mix"]
 const GEARS:=["P","R","N","D"]
 var g
 var car
@@ -29,6 +29,7 @@ var opacity_index:=2
 var inset_index:=0
 var rpm:=850.0
 var fuel:=1.0
+var siren_mix:=40
 var gas_depth:=0.0
 var brake_depth:=0.0
 var mirror: SubViewport
@@ -51,7 +52,7 @@ func setup(game) -> void:
 		"camera":g.sensitivity_button,"quality":g.quality_button,"weather":g.weather_button,
 		"mode":g.drive_mode_button,"left":g.steer_left_button,"right":g.steer_right_button,
 		"gas":g.gas_button,"brake":g.brake_button,"back":g.reverse_button}
-	for id in ["flash","high","setup","signal_l","signal_r","hazard","horn","park","scale","alpha","reach","fill","mirror","close"]+GEARS:
+	for id in ["flash","high","setup","signal_l","signal_r","hazard","horn","park","scale","alpha","reach","fill","mirror","close","siren_mix"]+GEARS:
 		var b: Button=g.button_at("",Rect2(1,1,48,48),activate.bind(id),"horn" if id=="horn" else "")
 		b.name="Driving_"+id
 		b.visible=false
@@ -81,6 +82,7 @@ func write_settings(cfg: ConfigFile) -> void:
 	cfg.set_value("controls","opacity",opacity_index)
 	cfg.set_value("controls","inset",inset_index)
 	cfg.set_value("vehicle","fuel",fuel)
+	cfg.set_value("audio","service_siren",siren_mix)
 	cfg.set_value("graphics","rear_view",mirror_enabled)
 
 func read_settings(cfg: ConfigFile) -> void:
@@ -88,6 +90,8 @@ func read_settings(cfg: ConfigFile) -> void:
 	opacity_index=clampi(int(cfg.get_value("controls","opacity",2)),0,2)
 	inset_index=clampi(int(cfg.get_value("controls","inset",0)),0,2)
 	fuel=clampf(float(cfg.get_value("vehicle","fuel",1.0)),0.0,1.0)
+	siren_mix=clampi(int(cfg.get_value("audio","service_siren",40)),0,100)
+	g.apply_siren_volume(siren_mix)
 	mirror_enabled=bool(cfg.get_value("graphics","rear_view",OS.get_name()!="Android"))
 
 func release_controls() -> void:
@@ -115,7 +119,7 @@ func activate(id: String) -> void:
 			parked=not parked
 			g.notice="Ручник затянут" if parked else "Ручник отпущен"
 		"flash":
-			if g.profession!="police" or g.employment.personal_driving: return
+			if not g.can_use_siren(): return
 			car.silent_beacons=not car.silent_beacons
 			car.update_lights(0.0)
 			g.notice="Маячки останутся включены без сирены." if car.silent_beacons else "Маячки работают только с сиреной."
@@ -138,6 +142,11 @@ func activate(id: String) -> void:
 				opacity_index=(opacity_index+1)%3
 			else:
 				inset_index=(inset_index+1)%3
+			save=true
+		"siren_mix":
+			var steps: Array[int]=[0,20,40,60,80,100]
+			siren_mix=steps[posmod(steps.find(siren_mix)+1,steps.size())]
+			g.apply_siren_volume(siren_mix)
 			save=true
 		"mirror":
 			mirror_enabled=not mirror_enabled
@@ -230,7 +239,8 @@ func sync() -> void:
 	for id in OPTIONS:
 		keys[id].visible=settings
 	g.auto_button.visible=true
-	if g.profession!="police" or g.employment.personal_driving: keys["flash"].visible=false
+	keys["flash"].visible=g.can_use_siren()
+	keys["siren"].visible=g.can_use_siren()
 	context.clear()
 	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
 		if b.visible:
@@ -323,7 +333,7 @@ func icon(id: String,c: Vector2,ink: Color) -> void:
 				draw_line(Vector2(side*12,-7),Vector2(side*16,-11),ink,2.1,true)
 			if id=="flash":
 				draw_rect(Rect2(-6,-2,6,8),Color("#ff6166"))
-				draw_rect(Rect2(0,-2,6,8),Color("#429dff"))
+				draw_rect(Rect2(0,-2,6,8),Color("#ff6166") if g.profession=="medical" else Color("#429dff"))
 			else:
 				draw_line(Vector2(0,-12),Vector2(0,-16),ink,2.5,true)
 				draw_arc(Vector2.ZERO,14,-0.22,0.35,12,ink,2.2,true)
@@ -384,7 +394,7 @@ func tool_row() -> void:
 	var active:=[car.siren_on,car.silent_beacons,lights and not car.high_beam,car.high_beam,g.navigation.active,g.first_person,false,false,settings,false]
 	for i in range(TOOLS.size()):
 		var id: String=TOOLS[i]
-		if (g.taxi.active() or g.employment.personal_driving) and i in [0,1]: continue
+		if i in [0,1] and not keys[id].visible: continue
 		var r:=area(id)
 		if g.taxi.active() and id=="exit": names[i]="В парк"
 		var ink: Color=[RED,ICE,GREEN,Color("#77b5ff"),GREEN,ICE,ICE,ICE,ICE,RED][i]
@@ -434,7 +444,7 @@ func information() -> void:
 
 func preferences() -> void:
 	box(panel_rect,Color("#081522ff"),16,EDGE)
-	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),"Заправить  %d%%"%roundi(fuel*100),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово"]
+	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),"Заправить  %d%%"%roundi(fuel*100),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово","Сирена: %d%%"%siren_mix]
 	for i in range(OPTIONS.size()):
 		var r:=area(OPTIONS[i])
 		box(r,Color("#1d5367") if OPTIONS[i]=="close" else Color("#182e40"),9,ICE if OPTIONS[i]=="close" else EDGE)

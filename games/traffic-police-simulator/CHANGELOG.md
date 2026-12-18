@@ -1,5 +1,13 @@
 # 1.5.0-rc.2 • Park and plaza camera clearance (Android Test)
 
+## 1.6.0-rc.2 (Android Test, code 60)
+
+- Added finite district queues, market/stop and alley gatherings, and a moving police patrol event.
+- Added reserve commands for approach, case, foot detail, towing and fire supplies; real street routing, work, return, fault status and delivery-only custody credit.
+- Added timed sirens and adjustable saved volume for police, EMS and fire. Enabled safe gradual yielding only when the lateral corridor is free.
+- Retained the RC1 geometry/parking, prior role/economy/save and social/traffic gates. Interiors, paid fuel, weapons and new spending deferred.
+
+
 ## 1.6.0-rc.1 (Android Test, code 59)
 
 - Outdoor walls and posts now stop feet and vehicles; the marked courtyard arch and street furniture routes remain traversable.

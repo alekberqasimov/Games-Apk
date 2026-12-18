@@ -1,3 +1,9 @@
+# Traffic Police 1.6.0-rc.2 · District events and emergency priority
+
+Separate Android Test branch, code 60, based on verified 1.6.0-rc.1 source `c9380e8034237f25a5758cf219d561c8105b2823`. Prior builds and main stay unchanged. Covers points 4, 5, 6, 6.1 and associated checks in 13. Includes district events, expanded road-routed reserves and role-colored, adjustable sirens with safety-first yielding. Additions for points 7–10 are deferred. [Full 15-point report and manual acceptance](docs/INCIDENTS_AND_RESPONSE_QA.md). Physical device acceptance remains open, not stable.
+
+---
+
 # Traffic Police 1.6.0-rc.1 · Streets, bays and dispatch
 
 Separate **Android Test candidate**, code 59, based on verified 1.5.0-rc.2 source `43c966eb5a9bf5ef9daa4d514c25e0ddaa383d00`. Prior candidates and main are not modified. This package is limited to priorities 1–3: physical outdoor navigation, station/public parking and on-duty service radio with a mobile reserve. See [the 15-point engineering and playtest record](docs/STREETS_AND_RADIO_QA.md). Device installation, heat and frame pacing are not signed off; the game is not marked stable.

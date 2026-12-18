@@ -37,11 +37,15 @@ const SocialCity=preload("res://scripts/social_city.gd")
 var social:=SocialCity.new()
 const CitySpace=preload("res://scripts/city_space.gd")
 var city_space:=CitySpace.new()
+const ZoneEvents=preload("res://scripts/zone_events.gd")
+var zone_events:=ZoneEvents.new()
+var zone_events_automatic:=true
 const CityParking=preload("res://scripts/city_parking.gd")
 var parking:=CityParking.new()
 const ServiceRadio=preload("res://scripts/service_radio.gd")
 var service_radio:=ServiceRadio.new()
 var service_radio_controls: Array[Button]=[]
+var service_command_buttons: Dictionary={}
 var parked_bodies: Array[Node3D]=[]
 var moving_contacts: Array[Node3D]=[]
 const SocialDispatch=preload("res://scripts/social_dispatch.gd")
@@ -336,6 +340,7 @@ var gas_button: Button
 var brake_button: Button
 var reverse_button: Button
 var siren_button: Button
+var response_alarm: AudioStreamPlayer3D
 var recover_button: Button
 var last_recovery_at := -100.0
 const RECOVERY_RADIUS := 38.0
@@ -401,12 +406,14 @@ var radar_button: Button
 const PATROL_SCAN_RADIUS := 27.0
 var stopped_marker: MeshInstance3D
 var test_mode := false
+var route_qa := false
 
 func _ready() -> void:
 	rng.seed = 813004
 	test_mode = "--smoke" in OS.get_cmdline_user_args()
-	var route_qa: bool="--traffic-qa" in OS.get_cmdline_user_args()
+	route_qa="--traffic-qa" in OS.get_cmdline_user_args()
 	preview_mode = "--visual-preview" in OS.get_cmdline_user_args()
+	zone_events_automatic=not route_qa and OS.get_environment("TRAFFIC_QA_PROFILE")!="isolated"
 	art.prepare()
 	roads.prepare()
 	build_world()
@@ -433,6 +440,7 @@ func _ready() -> void:
 	taxi.public_services.build(self)
 	employment.build(self)
 	service_radio.setup(self)
+	zone_events.setup(self)
 	build_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
@@ -1084,12 +1092,14 @@ func wants_yield(c: Dictionary) -> bool:
 		return false
 	var edge: Dictionary=roads.edges[int(c["edge"])]
 	var s: float=c["s"]
-	if s<1.0 or s>float(edge["length"])-2.0:
+	if s<2.0 or s>float(edge["length"])-9.0:
 		return false
 	if patrol_car.siren_on and priority_body_ahead(c,patrol_car):
 		return true
 	var unit:=active_emergency_body()
-	return is_instance_valid(unit) and priority_body_ahead(c,unit)
+	if is_instance_valid(unit) and priority_body_ahead(c,unit): return true
+	var reserve:=service_radio.priority_vehicle()
+	return is_instance_valid(reserve) and priority_body_ahead(c,reserve)
 
 func update_yield(c: Dictionary,dt: float) -> bool:
 	if c["turning"]:
@@ -1099,12 +1109,15 @@ func update_yield(c: Dictionary,dt: float) -> bool:
 	var previous:=float(c.get("yield_offset",0.0))
 	var desired:=1.8 if wanted else 0.0
 	var candidate:=move_toward(previous,desired,dt*1.35)
-	if absf(candidate-previous)>0.00001 and pose_clear(c,float(c["s"]),candidate):
+	# Check the side near the current footprint and just ahead. Never nudge
+	# into an occupied shoulder or begin a new lane change to make room.
+	var free_head: float=minf(float(roads.edges[int(c.edge)].length)-0.2,float(c.s)+1.25)
+	if absf(candidate-previous)>0.00001 and pose_clear(c,float(c["s"]),candidate) and (not wanted or pose_clear(c,free_head,candidate)):
 		c["yield_offset"]=candidate
 		if previous<0.15 and candidate>=0.15 and wanted:
 			yield_events+=1
 		update_car(c)
-	return wanted
+	return wanted and float(c.get("yield_offset",0.0))>=0.18
 
 func body_priority_at(body: Node3D,junction: int) -> bool:
 	var delta: Vector3=roads.nodes[junction]-body.position
@@ -1139,7 +1152,9 @@ func priority_oncoming(c: Dictionary) -> bool:
 	if patrol_car.siren_on and oncoming_body(c,patrol_car):
 		return true
 	var unit:=active_emergency_body()
-	return is_instance_valid(unit) and oncoming_body(c,unit)
+	if is_instance_valid(unit) and oncoming_body(c,unit): return true
+	var reserve:=service_radio.priority_vehicle()
+	return is_instance_valid(reserve) and oncoming_body(c,reserve)
 
 func may_run_red(c: Dictionary) -> bool:
 	return not c.has("service_role") and int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
@@ -1185,12 +1200,14 @@ func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor:
 		limit*=flow_factor if flow_factor>=0.0 else climate.flow_factor()
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
+	limit*=zone_events.queue_pressure(c)
 	var yielding:=update_yield(c,dt)
 	if yielding:
-		limit=minf(limit,1.2)
+		limit=minf(limit,maxf(3.8,minf(8.2,limit*0.58)))
 	elif priority_oncoming(c):
-		# Oncoming motorists stop rather than driving toward an emergency unit.
-		limit=0.0
+		# No brake-to-zero wall in an adjacent lane. Longitudinal clearance
+		# and the normal signal/leader logic can still stop a genuine conflict.
+		limit=minf(limit,8.0)
 	elif not c["turning"] and try_lane_change(c):
 		advance_lane_change(c,dt)
 		return
@@ -1264,6 +1281,8 @@ func advance_traffic(dt: float) -> void:
 	var emergency:=active_emergency_body()
 	if is_instance_valid(emergency):
 		traffic_priority_units.append(emergency)
+	var reserve:=service_radio.priority_vehicle()
+	if is_instance_valid(reserve): traffic_priority_units.append(reserve)
 	var traffic_factor:=climate.traffic_factor()
 	var flow_factor:=climate.flow_factor()
 	traffic_index.begin(cars)
@@ -1313,6 +1332,7 @@ func advance_traffic(dt: float) -> void:
 	transfers.tick(self,dt)
 	update_response(dt)
 	service_radio.update(dt)
+	if not test_mode and not preview_mode: zone_events.tick(dt,zone_events_automatic and not radio_panel.visible)
 	update_field_support(dt)
 	update_custody(dt)
 	update_pursuit(dt)
@@ -1653,6 +1673,7 @@ func gather_city_contacts() -> void:
 	if is_instance_valid(custody_actor) and custody_actor.visible: moving_contacts.append(custody_actor)
 	if is_instance_valid(field_officer) and field_officer.visible: moving_contacts.append(field_officer)
 	if is_instance_valid(service_radio.helper) and service_radio.helper.visible: moving_contacts.append(service_radio.helper)
+	if is_instance_valid(service_radio.partner) and service_radio.partner.visible: moving_contacts.append(service_radio.partner)
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
 	# Remain in the central safety ring while directing traffic.
@@ -1823,9 +1844,22 @@ func enter_exit_vehicle() -> void:
 	update_camera(1.0)
 	update_hud()
 
+func can_use_siren() -> bool:
+	if not driving or indoors or employment.personal_driving: return false
+	if profession=="police": return (career.active and career.player_on_duty) or route_qa or test_mode or preview_mode
+	return profession in ["medical","fire"] and taxi.allowed(self) and taxi.phase in ["pickup","onboard","working"]
+
+func apply_siren_volume(volume: int) -> void:
+	patrol_car.set_siren_volume(volume)
+	if is_instance_valid(service_radio.car): service_radio.car.set_siren_volume(volume)
+	if is_instance_valid(response_alarm):
+		response_alarm.volume_db=-80.0 if volume<=0 else -11.0+linear_to_db(float(volume)/100.0)
+		if volume<=0: response_alarm.stop()
+		elif is_instance_valid(active_emergency_body()) and not test_mode and not preview_mode and not response_alarm.playing: response_alarm.play()
+
 func toggle_siren() -> void:
-	if not driving or profession!="police" or employment.personal_driving:
-		return
+	if not can_use_siren(): return
+	patrol_car.set_beacon_role(profession)
 	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
 	update_hud()
 
@@ -1928,6 +1962,7 @@ func update_realism(dt: float) -> void:
 				ambient_audio_density+=(1.0-distance/35.0)*clampf(float(c["speed"])/7.0,0.0,1.0)
 	patrol_car.update_motion_audio(driving,not indoors and not test_mode and not preview_mode,climate.wetness,ambient_audio_density)
 	patrol_car.beacon_enabled=effective_quality()>0 and not indoors and (climate.daylight()<0.6 or climate.condition()!=WorldClimate.CLEAR)
+	if patrol_car.siren_on and not can_use_siren(): patrol_car.set_siren(false)
 	overlay.rain_speed=clampf(absf(patrol_car.speed)/maxf(1.0,patrol_car.max_forward),0.0,1.0) if driving else 0.0
 
 func update_vehicle_camera(dt: float) -> void:
@@ -2951,6 +2986,8 @@ func refresh_taxi_hud() -> void:
 		return
 	dispatch_request_button.visible=service_radio.enabled()
 	dispatch_request_button.text="Рация"
+	siren_button.visible=can_use_siren()
+	if not siren_button.visible and patrol_car.siren_on: patrol_car.set_siren(false)
 	if taxi.phase=="awaiting":
 		evidence.text="Ожидается команда диспетчера. Откройте «Рация»."
 		overlay.target_visible=false
@@ -3028,7 +3065,7 @@ func update_hud() -> void:
 	reverse_button.visible=driving
 	recover_button.visible=driving
 	recover_button.disabled=absf(patrol_car.speed)>0.6 or clock-last_recovery_at<3.0
-	siren_button.visible=driving
+	siren_button.visible=can_use_siren()
 	siren_button.text="Сирена: ВКЛ" if patrol_car.siren_on else "Сирена"
 	sprint_button.visible=not driving
 	if driving:
@@ -3990,6 +4027,9 @@ func capture_visuals() -> void:
 	if not await capture_street_spaces(out):
 		get_tree().quit(59)
 		return
+	if not await capture_district_response(out):
+		get_tree().quit(62)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -4020,6 +4060,33 @@ func capture_street_spaces(out: String) -> bool:
 	toggle_radio_panel()
 	if not radio_panel.visible: return false
 	if not await capture_custody_frame(out,"61_medical_radio.png"): return false
+	return true
+
+func capture_district_response(out: String) -> bool:
+	close_radio_for_action()
+	social_dispatch.clear_call("",false)
+	notice=""
+	ui.hide()
+	officer.hide()
+	patrol_car.set_inside(false)
+	climate.elapsed=WorldClimate.DAY_SECONDS*21.1/24.0
+	apply_climate()
+	patrol_car.set_beacon_role("medical")
+	patrol_car.set_siren(true,false)
+	patrol_car.flash_phase=0.47
+	patrol_car.beacon_enabled=true
+	patrol_car.update_lights(0.0)
+	camera.position=Vector3(4.25,3.72,28.8)
+	camera.look_at(patrol_car.position+Vector3(0,1.03,0))
+	if not await capture_custody_frame(out,"62_ems_red_beacons.png"): return false
+	taxi.detach(self)
+	if not zone_events.try_start(1): return false
+	var center:=Vector3(-10.7,0.16,-66.0)
+	officer.position=Vector3(-8.0,0.16,-58.5)
+	for i in range(19): social.tick(0.18,21.1,officer.position)
+	camera.position=Vector3(-4.7,3.0,-72.2)
+	camera.look_at(center+Vector3(0,1.2,0))
+	if not await capture_custody_frame(out,"63_market_gathering.png"): return false
 	return true
 
 func capture_social_world(out: String) -> bool:
@@ -5372,6 +5439,11 @@ func build_radio_panel() -> void:
 	service_radio_controls.append(service_button(stack,"Запросить помощь",func(): service_radio.choice(); refresh_radio_panel()))
 	service_radio_controls.append(service_button(stack,"Журнал и статусы",func(): service_radio.history_mode=not service_radio.history_mode; refresh_radio_panel()))
 	service_radio_controls.append(service_button(stack,"Закрыть рацию",toggle_radio_panel))
+	for tag in service_radio.COMMANDS:
+		var command: String=tag
+		var info: Dictionary=service_radio.COMMANDS[command]
+		var key:=service_button(stack,String(info.label),func(): service_radio.choice(command); refresh_radio_panel())
+		service_command_buttons[command]=key
 	radio_close_float=Button.new()
 	radio_close_float.text="✕ Закрыть рацию"
 	hud_button_style(radio_close_float,"alert")
@@ -5442,6 +5514,10 @@ func refresh_radio_panel() -> void:
 	service_radio_controls[1].disabled=not service_radio.can_request()
 	service_radio_controls[1].text={"police":"Помощь к задержанному","medical":"Вторая медицинская бригада","fire":"Второе пожарное отделение"}.get(profession,"Подкрепление")
 	service_radio_controls[2].text="Назад к диспетчеру" if service_radio.history_mode else "Журнал и статусы"
+	for command in service_command_buttons:
+		var option: Button=service_command_buttons[command]
+		option.visible=String(service_radio.COMMANDS[command].role)==profession
+		option.disabled=not service_radio.can_request(command)
 	if not police:
 		radio_info.text=service_radio.summary()
 		radio_panel.size=Vector2(minf(446.0,overlay.size.x-150.0),minf(326.0,overlay.size.y-181.0))
@@ -5492,7 +5568,7 @@ func radio_backup_here() -> void:
 			goal=int(edge["id"])
 	for id in preferred_radio_units():
 		var car: Dictionary=cars[id]
-		if goal<0 or id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
+		if goal<0 or id==escort_unit_id or zone_events.ambient_units.has(id) or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
 		crew_radio_jobs[id]={"target":-1,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-1,"destination":officer.position,"status":"enroute"}
 		car["patrol_goals"]=[goal]
@@ -5560,7 +5636,7 @@ func assign_radio_call() -> void:
 		return
 	for id in preferred_radio_units():
 		var car: Dictionary=cars[id]
-		if id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
+		if id==escort_unit_id or zone_events.ambient_units.has(id) or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
 			continue
 		for target in range(cars.size()):
 			if not incident_candidate(target):
@@ -7357,7 +7433,7 @@ func refresh_custody_hud() -> void:
 	if driving:
 		status.text+="  |  %d км/ч"%roundi(absf(patrol_car.speed)*3.6)
 	var phase:=custody.stage()
-	custody_action_button.disabled=driving or phase=="intake"
+	custody_action_button.disabled=driving or phase in ["intake","backup_inbound"]
 	match phase:
 		"resisting":
 			custody_action_button.text="Зафиксировать"
@@ -7368,6 +7444,9 @@ func refresh_custody_hud() -> void:
 		"onboard":
 			custody_action_button.text="Передать в участок"
 			evidence.text="Задержанный в авто · до участка %.0f м"%officer.position.distance_to(STATION_POINT)
+		"backup_inbound":
+			custody_action_button.text="Везёт экипаж"
+			evidence.text="Задержанный передан экипажу и следует в участок"
 		"intake":
 			custody_action_button.text="Оформление %d с"%ceili(custody.remaining)
 			evidence.text="Дежурная часть оформляет задержанного"
@@ -8165,7 +8244,7 @@ func make_emergency_unit(role: String) -> Node3D:
 				art.cube(node,Vector3(float(side)*0.936,1.61,0.50+float(j)*0.24),Vector3(0.035,0.48,0.035),art.material(Color("#8b9195"),0.45,0.4))
 	var beacon:=Node3D.new()
 	node.add_child(beacon)
-	art.cube(beacon,Vector3(-0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#3988ff"),0.32,0.0,2.3))
+	art.cube(beacon,Vector3(-0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#ff464d") if medical else Color("#3988ff"),0.32,0.0,2.3))
 	art.cube(beacon,Vector3(0.32,2.18,0.08),Vector3(0.55,0.15,0.32),art.material(Color("#ff464d"),0.32,0.0,2.3))
 	response_beacon=beacon
 	var label:=Label3D.new()
@@ -8326,6 +8405,7 @@ func update_tow_service(dt: float) -> void:
 			spawn_response(dispatch.service_role(),dispatch.target)
 
 func depart_response(role: String) -> void:
+	if is_instance_valid(response_alarm): response_alarm.stop()
 	if response_id<0 or response_role!=role:
 		return
 	var c: Dictionary=cars[response_id]
@@ -9384,8 +9464,8 @@ func request_traffic_job() -> void:
 		notice="Завершите текущую работу."
 		update_hud()
 		return
-	var best: int=-1
-	var count: int=0
+	var best: int=zone_events.active_jam(officer.position)
+	var count: int=999 if best>=0 else 0
 	var queues:=traffic_queue_snapshot(cars)
 	for j in range(roads.nodes.size()):
 		var queued: int=queues[j*2]+queues[j*2+1]
@@ -9470,6 +9550,7 @@ func finish_traffic_control(evaluate: bool) -> void:
 	roads.clear_manual()
 	update_regulator_marker()
 	baton.visible=false
+	if evaluate and cleared: zone_events.relieve(node)
 	if evaluate and cleared and career.claim_reputation(node,"traffic_junction",1)>0:
 		career.register_event("traffic_clear")
 		notice="Пробка уменьшилась. +20 XP, +2 репутации."
