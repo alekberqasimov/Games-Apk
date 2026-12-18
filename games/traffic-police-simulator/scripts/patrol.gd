@@ -185,6 +185,7 @@ var radio_close_button: Button
 var radio_close_float: Button
 var radio_menu_actions: Array[Button]=[]
 var radio_info: Label
+var radio_service_info: Label
 var radio_units: OptionButton
 var radio_buttons: Array[Button]=[]
 var radio_selected_unit: int=-1
@@ -1712,6 +1713,7 @@ func _physics_process(dt: float) -> void:
 			clock_acc=0.0
 			update_hud()
 			if profession!="police": refresh_radio_panel()
+			else: radio_service_info.text=service_radio.summary()
 		return
 	if tablet_open or history_open:
 		advance_traffic(dt)
@@ -5362,6 +5364,10 @@ func build_radio_panel() -> void:
 	radio_menu_button(stack,"Автопатруль: вкл/выкл",toggle_autonomous_patrol)
 	# Keep the original police controls in their original order for touch/backwards compatibility.
 	radio_close_button=radio_menu_button(stack,"Закрыть",toggle_radio_panel)
+	radio_service_info=Label.new()
+	radio_service_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	radio_service_info.add_theme_font_size_override("font_size",17)
+	stack.add_child(radio_service_info)
 	service_radio_controls.append(service_button(stack,"Принять вызов",service_radio.accept_dispatch))
 	service_radio_controls.append(service_button(stack,"Запросить помощь",func(): service_radio.choice(); refresh_radio_panel()))
 	service_radio_controls.append(service_button(stack,"Журнал и статусы",func(): service_radio.history_mode=not service_radio.history_mode; refresh_radio_panel()))
@@ -5427,6 +5433,8 @@ func toggle_autonomous_patrol() -> void:
 func refresh_radio_panel() -> void:
 	var police:=profession=="police"
 	radio_units.visible=police
+	radio_service_info.visible=police
+	if police: radio_service_info.text=service_radio.summary()
 	for action in radio_menu_actions: action.visible=police
 	for i in range(service_radio_controls.size()):
 		service_radio_controls[i].visible=not police or i in [1,2]
@@ -5465,7 +5473,6 @@ func refresh_radio_panel() -> void:
 	radio_menu_actions[7].disabled=not controls_available or career.rank_index<7
 	radio_menu_actions[7].text="Автопатруль: выключить" if autonomous_patrol_enabled else "Автопатруль: включить"
 	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\nАвтопатруль: %s, проверок: %d / %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"ВКЛ" if autonomous_patrol_enabled else "ВЫКЛ",autonomous_patrol_completed,autonomous_patrol_cases,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
-	radio_info.text=service_radio.summary()+"\n"+radio_info.text if not service_radio.history_mode else service_radio.summary()
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
@@ -6330,7 +6337,7 @@ func refresh_career() -> void:
 		"Следующее повышение: "+career.next_rank_text(),
 		"Оклад и коэффициент премии по новому званию действуют с новой смены.",
 		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
-		"Оклад: %d · Премия: %d · Бо��усы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
+		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
 		"Задание смены: "+career.objective_text(),
 		"Направление: %s → %s · Надбавка %d AZN"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"],career.shift_allowance]
 	]
@@ -6790,7 +6797,7 @@ func refresh_people_journal() -> void:
 		var row: Dictionary=citizens.observations[i]
 		lines.append("%s • %s · %s"%["Водитель" if row.source=="driver" else "Пешеход",row.name,row.result])
 	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Зафиксированных проверок пока нет."
-	tablet_sum.text="Решения и ��олученные результаты сохранены; непроверенные сведения не показываются."
+	tablet_sum.text="Решения и полученные результаты сохранены; непроверенные сведения не показываются."
 
 func active_citizen_node() -> Node3D:
 	if social_subject>=0:

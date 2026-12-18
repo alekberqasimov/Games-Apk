@@ -71,7 +71,7 @@ func vehicle_returned(g) -> bool:
 	return not g.driving and not personal_driving and not g.taxi.active() and g.parking.parked("police",g.patrol_car)
 
 func reason(g) -> String:
-	if g.driving: return "Сначала припаркуйте и сдайте служебную машин��."
+	if g.driving: return "Сначала припаркуйте и сдайте служебную машину."
 	if g.profession=="none": return "Вы не трудоустроены."
 	if not at(g,g.profession): return "Подойдите к стойке своей базы: "+PLACES[g.profession]+"."
 	if blocked_cases(g): return "Завершите открытое дело, передачу задержанного или выезд экипажа."

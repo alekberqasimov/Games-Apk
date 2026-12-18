@@ -59,7 +59,7 @@ func run() -> void:
 	g.update_hud()
 	tap(g.dispatch_request_button)
 	for i in range(4): await process_frame
-	check(g.radio_panel.visible and g.radio_info.text.contains(String(g.service_radio.ROLE_NAMES[role])),"own header and player status")
+	check(g.radio_panel.visible and (g.radio_service_info.text if role=="police" else g.radio_info.text).contains(String(g.service_radio.ROLE_NAMES[role])),"own header and player status")
 	if role!="police":
 		tap(g.service_radio_controls[0])
 		check(g.taxi.phase=="pickup" and not g.radio_panel.visible,"own dispatch accepted by touch")
