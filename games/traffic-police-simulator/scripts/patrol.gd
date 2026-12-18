@@ -25,6 +25,9 @@ const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
+const EveningTaxi=preload("res://scripts/evening_taxi.gd")
+var taxi:=EveningTaxi.new()
+var taxi_button: Button
 const CityVenues = preload("res://scripts/city_venues.gd")
 var city_venues := CityVenues.new()
 const StreetCrime = preload("res://scripts/street_crime.gd")
@@ -385,6 +388,9 @@ func _ready() -> void:
 	foot_patrol.setup(self,art,city_venues)
 	population.varied_behavior=not test_mode
 	build_incident_scene()
+	taxi.clock_square(self)
+	taxi.build(self)
+	taxi.build_stand(self)
 	build_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
@@ -393,6 +399,7 @@ func _ready() -> void:
 		restore_custody_world()
 		transfers.restore(self)
 	apply_fleet()
+	taxi.resume(self)
 	if OS.get_name()=="Android" and not route_qa and not test_mode and not preview_mode:
 		frame_budget.start_mobile()
 	apply_quality()
@@ -540,6 +547,8 @@ func build_world() -> void:
 					var variant:=rng.randi_range(0,4)
 					if sx==1 and sz==-1 and ix==0 and iz==0:
 						build_station()
+					elif sx==-1 and sz==-1 and ix==0:
+						taxi.building(self,z,iz)
 					else:
 						art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
 			for t in range(5):
@@ -1618,6 +1627,9 @@ func nearby_patrol_car() -> bool:
 	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
 
 func enter_exit_vehicle() -> void:
+	if taxi.active():
+		taxi.request_home(self)
+		return
 	if roads.manual_node>=0:
 		finish_traffic_control(false)
 	if indoors:
@@ -1665,7 +1677,7 @@ func enter_exit_vehicle() -> void:
 	update_hud()
 
 func toggle_siren() -> void:
-	if not driving:
+	if not driving or taxi.active():
 		return
 	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
 	update_hud()
@@ -2244,6 +2256,7 @@ func save_profile() -> void:
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
+	cfg.set_value("civilian_taxi","state",taxi.saved())
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
 	cfg.set_value("custody","state",custody.serialize())
@@ -2275,6 +2288,8 @@ func load_profile() -> void:
 		var career_data: Variant=cfg.get_value("progression","state",{})
 		if career_data is Dictionary:
 			career.restore(career_data)
+		var taxi_data: Variant=cfg.get_value("civilian_taxi","state",{})
+		if taxi_data is Dictionary: taxi.restore(taxi_data)
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
@@ -2471,6 +2486,8 @@ func build_hud() -> void:
 	for i in range(DispatchMission.CATALOG.size()):
 		var choice:=i
 		dispatch_report_buttons.append(button_at(String(DispatchMission.CATALOG[i]["name"]),Rect2(0,0,240,62),func(): report_dispatch(choice)))
+	taxi_button=button_at("Такси · к 20:00",Rect2(0,0,224,50),taxi_action)
+	hud_button_style(taxi_button,"access")
 	dash=DriveConsole.new()
 	dash.setup(self)
 	build_tablet()
@@ -2527,6 +2544,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
 	place_control(district_label,Rect2(258,185,minf(360.0,w-700.0),36))
 	place_control(radar_button,Rect2(258,232,214,46))
+	place_control(taxi_button,Rect2(242,343,224,50))
 	place_control(citizen_button,Rect2(258,286,214,46))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
@@ -2567,6 +2585,38 @@ func apply_layout(size: Vector2) -> void:
 	if driving:
 		dash.layout(size)
 	overlay.queue_redraw()
+
+func taxi_action() -> void:
+	if taxi.active(): taxi.service(self)
+	else: taxi.start(self)
+
+func refresh_taxi_hud() -> void:
+	taxi.sync_clock(climate.hour())
+	overlay.taxi_depot_pos=Vector2(EveningTaxi.DEPOT.x,EveningTaxi.DEPOT.z)
+	overlay.taxi_depot_mapped=true
+	taxi_button.visible=false
+	if not taxi.active():
+		if not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible:
+			taxi_button.visible=officer.position.distance_to(EveningTaxi.DEPOT)<6.25
+			taxi_button.disabled=not taxi.can_begin(self)
+			taxi_button.text="Такси · к 20:00" if climate.hour()>=6 and climate.hour()<20 else "Выйти в такси"
+			if taxi_button.visible:
+				evidence.text+="\n«Янтарь» · "+("Закройте служебное задание" if taxi_button.disabled else ("Поездок %d · выручка %d AZN"%[taxi.jobs,taxi.earned] if taxi.jobs>0 else "Перерыв без начисления зарплаты"))
+			elif officer.position.distance_to(STATION_POINT)<12.0 and no_open_cases():
+				evidence.text+="\nТаксопарк «Янтарь» через дорогу от участка"
+		return
+	for b in [radar_button,target_button,stop_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button]:
+		b.visible=false
+	siren_button.visible=false
+	taxi_button.visible=not dash.settings
+	taxi_button.disabled=not taxi.ready_at(self)
+	taxi_button.text={"pickup":"Посадить пассажира","onboard":"Высадить пассажира","home":"Сдать такси"}.get(taxi.phase,"")
+	status.text="ЯНТАРЬ  /  ТАКСИ  •  "+climate.time_text()
+	evidence.text=("%s  ·  %.0f м\n%s  •  кошелёк %d AZN" % [taxi.place_name(),patrol_car.position.distance_to(taxi.target()),("Тариф %d AZN"%int(taxi.order()[2])) if taxi.phase!="home" else "Возврат в парк",career.balance])
+	overlay.target_pos=Vector2(taxi.target().x,taxi.target().z)
+	overlay.target_visible=true
+	overlay.pursuit_active=false
+	stopped_marker.visible=false
 
 func update_hud() -> void:
 	status.text="ДПС  |  Очки %d  |  Проверки %d  |  %d AZN"%[score,cases,fine_total]
@@ -2694,7 +2744,7 @@ func update_hud() -> void:
 	radar_button.visible=field_stop_allowed()
 	refresh_climate_hud()
 	district_label.visible=not indoors
-	district_label.text=RoadNetwork.district(officer.position)+(" · Час пик" if climate.rush_hour() else "")
+	district_label.text=("Янтарный пассаж" if absf(officer.position.x)<13.0 and officer.position.z< -11.0 and officer.position.z> -74.0 else RoadNetwork.district(officer.position))+(" · Час пик" if climate.rush_hour() else "")
 	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
@@ -2710,6 +2760,7 @@ func update_hud() -> void:
 			units.append(transfers.describe(job["row"]))
 		evidence.text+="\n"+"   |   ".join(units)
 	refresh_traffic_control_hud()
+	refresh_taxi_hud()
 	dash.sync()
 	overlay.queue_redraw()
 	refresh_tablet()
@@ -3460,6 +3511,32 @@ func capture_visuals() -> void:
 	show_custody_history()
 	if not await capture_custody_frame(out,"38_transfer_log.png"):
 		get_tree().quit(44)
+		return
+	# Real, newly built street frontage / curb, not a composited mock-up.
+	close_tablet()
+	climate.mode=1
+	climate.elapsed=WorldClimate.DAY_SECONDS*21.25/24.0
+	apply_climate()
+	taxi.sync_clock(climate.hour())
+	officer.position=EveningTaxi.DEPOT
+	ui.visible=false
+	camera.fov=70
+	camera.position=Vector3(4.2,4.1,-9.0)
+	camera.look_at(Vector3(-13.5,2.8,-35))
+	if not await capture_custody_frame(out,"39_amber_district.png"):
+		get_tree().quit(45)
+		return
+	# Enter the real taxi HUD for a clear player-facing preview.
+	taxi.phase="pickup"
+	taxi.sync_car(self,EveningTaxi.CURB)
+	ui.visible=true
+	first_person=false
+	yaw=PI
+	camera_distance=7.5
+	update_camera(1.0)
+	update_hud()
+	if not await capture_custody_frame(out,"40_taxi_duty.png"):
+		get_tree().quit(46)
 		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
@@ -5057,7 +5134,7 @@ func update_radio_jobs() -> void:
 		notice="Рация: экипаж вернулся к патрулю." if failed else "Рация: экипаж оказал помощь на месте."
 	
 func dispatch_available() -> bool:
-	return not dispatch.active() and not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
+	return not taxi.active() and not dispatch.active() and not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
 
 func incident_candidate(index: int) -> bool:
 	if index<0 or index>=cars.size():
@@ -5622,6 +5699,7 @@ func show_career() -> void:
 	update_hud()
 
 func start_career_shift() -> void:
+	if taxi.active(): return
 	if no_open_cases() and career.review_promotion():
 		notice="Аттестация пройдена: "+career.rank_name()
 		if not test_mode and not preview_mode:
@@ -5744,6 +5822,7 @@ func station_route_target(graph: RoadNetwork,building: Node3D) -> Dictionary:
 	return destination
 
 func navigation_goal() -> Dictionary:
+	if taxi.active(): return taxi.cached_goal
 	if pursuit.active():
 		return cars[pursuit.target]
 	if dispatch.phase=="enroute":
@@ -5795,7 +5874,7 @@ func apply_drive_controls(throttle: float,steer: float,brake: bool,dt: float) ->
 		officer.position=patrol_car.position
 		officer.rotation.y=patrol_car.rotation.y
 		if result=="arrived":
-			notice="Участок рядом. Выйдите и подойдите к синей метке." if goal.has("stop_position") else "На месте вызова. Выйдите из машины и нажмите «На месте»."
+			notice="Остановка такси. Используйте кнопку посадки, высадки или сдачи." if taxi.active() else "Участок рядом. Выйдите и подойдите к синей метке." if goal.has("stop_position") else "На месте вызова. Выйдите из машины и нажмите «На месте»."
 			update_hud()
 		return
 	drive_step(throttle,steer,brake,dt)

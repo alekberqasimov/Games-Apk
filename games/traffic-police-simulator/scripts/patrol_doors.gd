@@ -42,10 +42,10 @@ func tick(dt: float,moving: bool=false) -> void:
 			duration[i]=0.0
 			active_mask&=~(1<<i)
 
-func build(art,body: Node3D,paint: Material,tall: float,style: int) -> void:
+func build(art,body: Node3D,paint: Material,tall: float,style: int,taxi_livery: bool=false) -> void:
 	var rubber: Material=art.material(Color("#1c2a35"),0.72)
 	var seat: Material=art.material(Color("#425769"),0.92)
-	var blue: Material=art.material(Color("#175a9c"),0.36,0.1)
+	var blue: Material=art.material(Color("#37332e") if taxi_livery else Color("#175a9c"),0.36,0.1)
 	var trim: Material=art.material(Color("#bbc8cd"),0.25,0.55)
 	var glass: Material=art.material(Color("#395a72"),0.20,0.18)
 	var waist:=0.955+tall*0.5

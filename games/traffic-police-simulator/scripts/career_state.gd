@@ -46,6 +46,7 @@ const AWARDS := [
 	{"id":"shifts10","name":"За выслугу смен","stat":"shifts","target":10,"bonus":250}
 ]
 const DUTY_ROTATIONS := [[0,1,2,6],[3,6,7],[4,8],[5,9]]
+var civilian_break := false # runtime role; restored from the separate taxi section
 var review_enabled := false
 var last_review_shift := 0
 var traffic_jobs := 0
@@ -76,10 +77,10 @@ var pending_rewards := 0
 var statements: Array[Dictionary]=[]
 
 func due() -> bool:
-	return active and elapsed>=SHIFT_SECONDS
+	return active and not civilian_break and elapsed>=SHIFT_SECONDS
 
 func can_accept() -> bool:
-	return active and not due()
+	return active and not civilian_break and not due()
 
 func rank_name() -> String:
 	return String(RANKS[rank_index]["name"])
@@ -131,7 +132,7 @@ func claim_reputation(person_key: int,reason: String,points: int) -> int:
 	return points
 
 func register_event(kind: String,value: int=0,rep_points: int=1) -> void:
-	if not active:
+	if not active or civilian_break:
 		return
 	match kind:
 		"case_correct":
@@ -261,7 +262,7 @@ func projected_pay() -> int:
 	return shift_salary+quality_bonus()+pending_rewards+objective_bonus()+shift_allowance+award_value(pending_awards())
 
 func tick(dt: float) -> void:
-	if active:
+	if active and not civilian_break:
 		elapsed=minf(SHIFT_SECONDS,elapsed+maxf(0.0,dt))
 
 func settle(no_open_cases: bool) -> Dictionary:

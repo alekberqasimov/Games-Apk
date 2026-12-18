@@ -1,3 +1,15 @@
+# Traffic Police 1.1.0-rc.1 — Evening taxi / «Янтарный пассаж»
+
+Separate Android Test expansion `traffic-police-v1.1.0-rc.1` from verified RC2 source `27a08169416de266be42dd83c730aec27093c890`. `main` and 1.0.0-rc.2 remain unchanged. Package az.demo.trafficpolice.test, test signer unchanged, versionCode 53. This is NOT a stable or production release. The RC2 physical-device gate is not waived.
+
+Playable loop: walk across the road from the station to the checkerboard depot at (-8.4,-23), take an evening taxi after the shift or during a voluntary unpaid break without an active case, collect at the marked curb while stopped and deliver to earn the stated fare. Three rides lead back to the depot, where the player hands back the taxi and resumes the prior police duty status. Return early before collecting a passenger. There is no taxi XP, automatic salary, bonus for abandoning a fare or offline income. Five rotating journeys; completed fares and the current stage survive restart, which puts the vehicle back at the depot safely rather than into moving traffic. Off-duty taxi does not issue police orders. Existing police profile, grade and garage remain intact.
+
+Three new original procedural facades, existing-traffic district, a clock synchronized to game time, night cinema marquee, market awnings, a waiting passenger and real yellow cab. No additional dynamic street lights, external art, plugins or network calls. Visual checkpoints: 39_amber_district.png and 40_taxi_duty.png. No second-driver business, hospital or fire station gameplay is included in this first expansion.
+
+Automated validation: headless original-screen touch and navigation, RC2 profile without taxi data, role separation, wallet payment, mid-order reload, depart/return and replay; full existing native smoke, render, identity and packaging gates in Android CI. Cloud Godot 4.8 additionally passed all three actual journeys and the return to depot with 48 traffic vehicles, the 144-layout HUD check and the original RC2 radio-touch regression. A passing workflow appends its exact publication evidence below. On-device update, frame pacing, readability and long play still need physical Android acceptance. [Play and acceptance steps](docs/EVENING_TAXI_QA.md).
+
+---
+
 # Traffic Police 1.0.0-rc.2 — Android Test stabilization candidate
 
 Branch `traffic-police-v1.0.0-rc.2`; package `az.demo.trafficpolice.test`, versionCode 52, existing test signer, no save-format changes. Includes the RC1 radio fixes and version preflight, and a fix for cars clipping the central regulator circle. Physical Android update/long-run acceptance is still required before a stable tag.

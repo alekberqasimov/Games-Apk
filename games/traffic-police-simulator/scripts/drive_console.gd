@@ -115,6 +115,7 @@ func activate(id: String) -> void:
 			parked=not parked
 			g.notice="Ручник затянут" if parked else "Ручник отпущен"
 		"flash":
+			if g.taxi.active(): return
 			car.silent_beacons=not car.silent_beacons
 			car.update_lights(0.0)
 			g.notice="Маячки останутся включены без сирены." if car.silent_beacons else "Маячки работают только с сиреной."
@@ -229,8 +230,9 @@ func sync() -> void:
 	for id in OPTIONS:
 		keys[id].visible=settings
 	g.auto_button.visible=true
+	if g.taxi.active(): keys["flash"].visible=false
 	context.clear()
-	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button]+g.dispatch_report_buttons:
+	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button]+g.dispatch_report_buttons:
 		if b.visible:
 			context.append(b)
 	for b in keys.values()+context:
@@ -382,7 +384,9 @@ func tool_row() -> void:
 	var active:=[car.siren_on,car.silent_beacons,lights and not car.high_beam,car.high_beam,g.navigation.active,g.first_person,false,false,settings,false]
 	for i in range(TOOLS.size()):
 		var id: String=TOOLS[i]
+		if g.taxi.active() and i in [0,1]: continue
 		var r:=area(id)
+		if g.taxi.active() and id=="exit": names[i]="В парк"
 		var ink: Color=[RED,ICE,GREEN,Color("#77b5ff"),GREEN,ICE,ICE,ICE,ICE,RED][i]
 		var on: bool=active[i] or g.action_touches.values().has(keys[id])
 		var outline:=ink if on else EDGE
@@ -397,11 +401,11 @@ func information() -> void:
 	var width:=minf(480.0,size.x*0.5-175)
 	box(Rect2(20,92,width,112),DARK,13,EDGE)
 	var title: String=g.status.text
-	if not g.dispatch.active() and not g.pursuit.active() and not g.custody.active():
+	if not g.taxi.active() and not g.dispatch.active() and not g.pursuit.active() and not g.custody.active():
 		title="ДПС   •   %s    /    %s    /    %d очк."%[g.climate.time_text(),g.district_label.text,g.score]
 	caption(Rect2(28,97,width-16,28),title,19,ICE)
 	var lines: PackedStringArray=g.evidence.text.split("\n",false,1)
-	if not g.overlay.target_visible and not g.dispatch.active() and not g.pursuit.active() and not g.custody.active():
+	if not g.taxi.active() and not g.overlay.target_visible and not g.dispatch.active() and not g.pursuit.active() and not g.custody.active():
 		lines=PackedStringArray(["Лимит 50 км/ч     •     Контакты %d"%g.collision_count,g.climate_label.text])
 	for i in range(mini(2,lines.size())):
 		caption(Rect2(28,129+i*22,width-16,22),lines[i],16,WHITE if i==0 else DIM)

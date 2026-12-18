@@ -24,6 +24,8 @@ var driving:=false
 var drive_mode:=0
 var route_points: Array[Vector2]=[]
 var patrol_pos:=Vector2.ZERO
+var taxi_depot_pos:=Vector2.ZERO
+var taxi_depot_mapped:=false
 var station_pos:=Vector2(8.6,-21.0)
 var indoors:=false
 var interior_pos:=Vector2.ZERO
@@ -93,6 +95,11 @@ func _draw() -> void:
 	draw_rect(Rect2(base-Vector2(5,5),Vector2(10,10)),Color("#1b7eb7"))
 	draw_line(base-Vector2(3,0),base+Vector2(3,0),Color.WHITE,1.8,true)
 	draw_line(base-Vector2(0,3),base+Vector2(0,3),Color.WHITE,1.8,true)
+	if taxi_depot_mapped:
+		var depot:=map_point(taxi_depot_pos)
+		draw_rect(Rect2(depot-Vector2(4.0,4.0),Vector2(8,8)),Color("#ffca66"))
+		draw_rect(Rect2(depot-Vector2(3.8,3.8),Vector2(3.8,3.8)),Color("#332c25"))
+		draw_rect(Rect2(depot,Vector2(3.8,3.8)),Color("#332c25"))
 	for pos in venue_positions:
 		var poi:=map_point(pos)
 		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)

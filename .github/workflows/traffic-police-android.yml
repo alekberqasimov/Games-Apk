@@ -112,6 +112,12 @@ jobs:
           timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/profile_compat_smoke.gd -- --traffic-qa --write-legacy 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/profile_compat_smoke.gd -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^PROFILE_COMPAT_SMOKE_OK' "$RUNNER_TEMP/smoke.log"
+          export XDG_DATA_HOME="$RUNNER_TEMP/traffic-taxi-qa"
+          timeout 150 "$GODOT" --headless --path "$GAME" --script res://tools/evening_taxi_smoke.gd -- --traffic-qa 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^EVENING_TAXI_OK' "$RUNNER_TEMP/smoke.log"
+          export XDG_DATA_HOME="$RUNNER_TEMP/traffic-taxi-road-qa"
+          timeout 180 "$GODOT" --headless --path "$GAME" --script res://tools/evening_taxi_smoke.gd -- --traffic-qa --all-taxi-roads 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^TAXI_ALL_ROADS_OK' "$RUNNER_TEMP/smoke.log"
           unset TRAFFIC_QA_PROFILE XDG_DATA_HOME
           for rate in 20 60; do
             extra=()
@@ -210,6 +216,8 @@ jobs:
           test -s "$OUT/33_custody_escort.png"
           test -s "$OUT/34_station_intake.png"
           test -s "$OUT/35_custody_journal.png"
+          test -s "$OUT/39_amber_district.png"
+          test -s "$OUT/40_taxi_duty.png"
       - name: Export signed Android APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEY_ALIAS || '' }}
@@ -293,7 +301,7 @@ jobs:
           unzip -Z1 "$APK_NAME" > entries.txt
           grep -E '^lib/arm64-v8a/libgodot.*\.so$' entries.txt
           grep -E '^lib/armeabi-v7a/libgodot.*\.so$' entries.txt
-          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/frame_budget.gdc; do
+          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc; do
             grep -Fx "assets/$resource" entries.txt
           done
           ZIP_NAME="${APK_NAME%.apk}.zip"
@@ -311,7 +319,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.0.0-rc.2' && env.BUILD_CHANNEL == 'test')
+        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.1.0-rc.1' && env.BUILD_CHANNEL == 'test')
         shell: bash
         run: |
           set -euo pipefail
@@ -332,7 +340,7 @@ jobs:
           fi
           cp dist/smoke.log dist/certificate.sha256 "$TARGET/"
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.0.0-rc.2" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.1.0-rc.1" ]; then
             printf 'Godot 4.4.1 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -343,7 +351,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.0.0-rc.2" && test "$BUILD_CHANNEL" = "test"; }
+          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.1.0-rc.1" && test "$BUILD_CHANNEL" = "test"; }
           # Never publish stale binaries on a branch that advanced during CI.
           published=0
           for attempt in 1 2 3 4; do

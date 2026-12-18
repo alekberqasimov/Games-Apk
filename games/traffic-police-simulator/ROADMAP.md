@@ -39,3 +39,5 @@
 
 - 1.0.0-rc.1: freeze on source from 0.29; Android Test candidate, update-in-place and real-phone acceptance before stable.
 - 1.0.0-rc.2: genuine left-turn clearance and live flow regression; physical device acceptance still required.
+
+- Isolated 1.1.0-rc.1 preview: playable evening taxi/depot, three completed rides per evening round, Amber Passage. Validate on Android before extending into an owned fleet or additional service buildings.

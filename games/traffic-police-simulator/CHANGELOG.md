@@ -1,3 +1,10 @@
+# 1.1.0-rc.1 • Evening taxi and Amber Passage (Android Test)
+
+- Separate branch off RC2: one optional after-hours civilian job, a working taxi depot and a different night streetscape; police scenarios and the regulator/radio fixes retained.
+- Five routes, safe roadside handover, passengers, fixed visible fares, wallet receipts, saved earnings and role. Stops reject movement or a distant curb. No income for waiting or for pausing a police shift.
+- Static/batched city facades, original yellow taxi, map symbol, functional clock and game-captured night preview. No added traffic load or dynamic lights.
+- New touchscreen/navigation/save regressions and preview/compiled-resource checks. Version code 53; public test identity only.
+
 # 1.0.0-rc.2 — Correct regulator clearance, 2026-12-18
 
 - Apply protected left turns only at the manually controlled junction; restore the original curves after any vehicle already crossing clears its reservation. Unattended routes, lane IDs, priorities, career and save data are unchanged.
