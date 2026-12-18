@@ -1,3 +1,9 @@
+## 1.4 candidate: jobs, rank and purchases
+
+- Real work posts and location-based hiring/resignation replace the earlier selection room. Completed work, economy, rank and jobs persist.
+- Start physical acceptance: update over 1.3, play through all four work loops including two changes, spend and park a personal car, and time a realistic city session with low mobile settings.
+- No property buying, complex medicine or fire dynamics in this candidate.
+
 ## 1.3 candidate: playable profession roster
 
 - Four independent entries from the new game selector; no compulsory police work. Safe switch between completed jobs, preserved saved playing role and police progression.

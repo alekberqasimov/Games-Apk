@@ -1,3 +1,13 @@
+# Traffic Police 1.4.0-rc.1 · Employment, rank correction, infrastructure and purchases
+
+Isolated branch `traffic-police-v1.4.0-rc.1` from verified 1.3 source `d4bc4064f2e8c07e349f4e1217e674498c7b73d6`. Old releases and main remain untouched. Same Android Test public signer/package, higher code 56. Physical gate remains open.
+
+Fresh start without employment. Work is a status screen; all hiring/resignation happen at world kiosks within reach. During a shift or checked-out service vehicle, transfer is blocked with a reason. The common Moonlight garage sells and parks a real personal vehicle; active professions have working upgrades. Existing police garage retained. Completed emergency calls earn their own in-game wallet receipts rather than taxi pay. Old valid work migrates as employment and progress; legacy overlap cannot re-credit a taxi ride.
+
+Automatic police promotions repair XP/rank disagreement on completion or load. A prior awarded rank cannot drop. Salary and rank-dependent quality bonuses are locked when each shift begins; already paid shifts are not repeated. 48 traffic units and 70 pedestrians unchanged. Main world, touch and HUD gates are retained. Exact release evidence appended by CI. [Full acceptance and file inventory](docs/EMPLOYMENT_QA.md).
+
+---
+
 # Traffic Police 1.3.0-rc.1 · Four independent selectable professions
 
 Separate test branch `traffic-police-v1.3.0-rc.1`, from the verified 1.2.0-rc.1 source `0ef396c4bf6d8496543850efcdeb63c3f47f4e8e`. Main and earlier candidate branches stay untouched. Android Test package unchanged; versionCode 55. Official release and physical device acceptance are open.

@@ -33,6 +33,11 @@ const ProfessionArt=preload("res://scripts/profession_art.gd")
 var profession_art:=ProfessionArt.new()
 var profession_select:=ProfessionSelect.new()
 var profession_button: Button
+const CityEmployment=preload("res://scripts/city_employment.gd")
+var employment:=CityEmployment.new()
+var workplace_button: Button
+var shop_button: Button
+var shift_board_button: Button
 var profession:="police"
 var has_play_profile:=false
 var role_jacket: Array[MeshInstance3D]=[]
@@ -403,16 +408,24 @@ func _ready() -> void:
 	taxi.build(self)
 	taxi.build_stand(self)
 	taxi.public_services.build(self)
+	employment.build(self)
 	build_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
 		load_profile()
+		if not has_play_profile:
+			profession="none"
+			career.active=false
+			career.shift_number=0
+			career.player_on_duty=false
+			notice="Устройся на работу: участок, таксопарк «Янтарь», больница или депо № 2."
 		sync_citizen_roles()
 		restore_custody_world()
 		transfers.restore(self)
 	apply_fleet()
 	profession_art.change(self,profession)
-	if profession!="police": place_at_profession()
+	if profession in ["taxi","medical","fire"]: place_at_profession()
+	employment.sync_park()
 	taxi.resume(self)
 	if OS.get_name()=="Android" and not route_qa and not test_mode and not preview_mode:
 		frame_budget.start_mobile()
@@ -429,8 +442,7 @@ func _ready() -> void:
 		call_deferred("smoke_test")
 	elif preview_mode:
 		call_deferred("capture_visuals")
-	elif not has_play_profile:
-		open_professions(true)
+
 
 func mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()
@@ -563,6 +575,8 @@ func build_world() -> void:
 					var variant:=rng.randi_range(0,4)
 					if sx==1 and sz==-1 and ix==0 and iz==0:
 						build_station()
+					elif sx==-1 and sz==1 and ix==0 and iz==0:
+						employment.build_shop(self)
 					elif sx==-1 and sz==-1 and ix==0:
 						taxi.building(self,z,iz)
 					elif sx==1 and sz==1 and ix==0 and iz<2:
@@ -1655,8 +1669,14 @@ func nearby_patrol_car() -> bool:
 	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
 
 func enter_exit_vehicle() -> void:
+	if employment.personal_driving:
+		employment.park_personal(self)
+		return
 	if taxi.active():
 		taxi.request_home(self)
+		return
+	if not driving and employment.near_personal(self):
+		employment.drive_personal(self)
 		return
 	if profession!="police":
 		taxi_action()
@@ -1708,7 +1728,7 @@ func enter_exit_vehicle() -> void:
 	update_hud()
 
 func toggle_siren() -> void:
-	if not driving or profession!="police":
+	if not driving or profession!="police" or employment.personal_driving:
 		return
 	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
 	update_hud()
@@ -2284,13 +2304,12 @@ func resolve_case(action: String) -> void:
 
 
 func save_profile() -> void:
-	if not has_play_profile and profession_select.visible and profession_select.first_entry: return
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("civilian_taxi","state",taxi.saved())
-	cfg.set_value("profession","selected",profession)
+	cfg.set_value("employment","state",employment.saved(self))
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
 	cfg.set_value("custody","state",custody.serialize())
@@ -2324,17 +2343,26 @@ func load_profile() -> void:
 		if career_data is Dictionary:
 			career.restore(career_data)
 		var taxi_data: Variant=cfg.get_value("civilian_taxi","state",{})
+		var employment_data: Variant=cfg.get_value("employment","state",{})
+		var new_schema: bool=employment_data is Dictionary and int(employment_data.get("v",0))>=1
 		var saved_role:=String(cfg.get_value("profession","selected",""))
-		if not saved_role in ProfessionSelect.ORDER:
+		if new_schema:
+			saved_role=String(employment_data.get("role","none")) if employment_data.get("employed",false)==true else "none"
+			if not saved_role in CityEmployment.ROLES: saved_role="none"
+			employment.restore(self,employment_data)
+		elif not saved_role in CityEmployment.ROLES:
 			saved_role="police"
-			# A real off-duty legacy trip becomes its full profession, preserving its route.
-			if not career.active and taxi_data is Dictionary and String(taxi_data.get("phase","off")) in ["pickup","onboard","working","home"]:
+			if not career.active and taxi_data is Dictionary and taxi_data.get("phase","off") in ["pickup","onboard","home","working"]:
 				var legacy_role:=String(taxi_data.get("role","taxi"))
 				if legacy_role in ["taxi","medical","fire"]: saved_role=legacy_role
+		if not new_schema and saved_role in CityEmployment.ROLES:
+			employment.history.clear()
+			employment.role_history("legacy",saved_role)
 		profession=saved_role
 		career.player_on_duty=profession=="police"
 		if taxi_data is Dictionary:
-			taxi.restore(taxi_data,profession=="police")
+			var overlap:=not new_schema and profession=="taxi" and career.active
+			taxi.restore(taxi_data,profession in ["none","police"] or overlap)
 			if taxi.active() and taxi.role!=profession: taxi.phase="off"
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
@@ -2537,8 +2565,12 @@ func build_hud() -> void:
 	dash=DriveConsole.new()
 	dash.setup(self)
 	build_tablet()
-	profession_button=button_at("Профессии",Rect2(0,0,180,50),open_professions)
+	profession_button=button_at("Работа",Rect2(0,0,180,50),open_professions)
 	hud_button_style(profession_button,"access")
+	workplace_button=button_at("Устроиться на работу",Rect2(0,0,231,48),employment_action)
+	shop_button=button_at("Потратить деньги",Rect2(0,0,231,48),open_city_shop)
+	shift_board_button=button_at("Начать смену",Rect2(0,0,231,48),shift_at_workplace)
+	for b in [workplace_button,shop_button,shift_board_button]: hud_button_style(b,"access")
 	profession_select.setup(self)
 
 func place_control(c: Control, r: Rect2) -> void:
@@ -2586,6 +2618,9 @@ func apply_layout(size: Vector2) -> void:
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
 	place_control(profession_button,Rect2(16,469,190,46))
+	place_control(workplace_button,Rect2(242,397,231,48))
+	place_control(shop_button,Rect2(242,451,231,48))
+	place_control(shift_board_button,Rect2(242,343,231,48))
 	profession_select.layout(size)
 	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(station_button,Rect2(16,266,184,48))
@@ -2637,68 +2672,114 @@ func apply_layout(size: Vector2) -> void:
 		dash.layout(size)
 	overlay.queue_redraw()
 
-func profession_switch_safe() -> bool:
-	return not driving and not indoors and not tablet_open and not history_open and not radio_panel.visible and not taxi.active() and no_open_cases() and crew_radio_jobs.is_empty() and transfers.jobs.is_empty() and not field_support.active() and escort_unit_id<0
-
-func open_professions(first:=false) -> void:
-	if not first and not profession_switch_safe(): return
+func open_professions() -> void:
+	if not employment.visible_controls(self): return
 	clear_touches()
-	profession_select.present(profession,first)
+	profession_select.present(false)
+
+func open_city_shop() -> void:
+	if not employment.visible_controls(self) or not employment.can_shop(self): return
+	if profession=="police" and employment.at(self,"police"):
+		show_garage()
+		return
+	clear_touches()
+	notice="Покупки доступны у стойки."
+	profession_select.present(true)
 
 func close_professions() -> void:
-	if not profession_select.visible or profession_select.first_entry: return
+	if not profession_select.visible: return
 	profession_select.hide()
 	clear_touches()
 	update_hud()
 
 func place_at_profession() -> void:
 	first_person=false
-	if profession=="police":
-		officer.position=STATION_POINT+Vector3(0,0,3.0)
-		yaw=0.0
-	else:
-		officer.position=taxi.base_for(profession)
-		yaw=PI/2 if profession=="taxi" else -PI/2
+	if not profession in ["taxi","medical","fire"]: return
+	officer.position=taxi.base_for(profession)
+	yaw=PI/2 if profession=="taxi" else -PI/2
 	officer.rotation.y=yaw
 	pitch=0.29
 	camera_distance=6.2
 
-func choose_profession(which: String) -> void:
-	if not profession_select.visible or not which in ProfessionSelect.ORDER or not profession_switch_safe(): return
-	var move_player:=profession_select.first_entry or which!=profession
-	profession_select.hide()
+func change_work(which: String) -> void:
+	# No selector and no teleport. This is called only from an authorized local desk action.
+	if dispatch.phase=="offered": cancel_dispatch()
+	radio_pending.clear()
+	cancel_navigation(true)
 	clear_touches()
-	if move_player:
-		if dispatch.phase=="offered": cancel_dispatch()
-		radio_pending.clear()
-		profession=which
-		career.player_on_duty=which=="police"
-		profession_art.change(self,profession)
-		place_at_profession()
-		selected=-1
-		next_dispatch_at=clock+8.0
-		if which=="police":
-			if patrol_car.position.distance_to(STATION_POINT)>22.0:
-				# Preserve parking if already nearby; otherwise place the unit at the first safe bay.
-				for z in [-17.0,-23.0,-29.0,-35.0]:
-					var spawn:=Vector3(7.8,0.08,z)
-					if patrol_car.move_clear(spawn,0.0,drive_obstacles,population.bodies,false):
-						patrol_car.position=spawn
-						patrol_car.rotation.y=0.0
-						break
-			patrol_car.speed=0.0
-			if not career.active and career.start_shift(): sync_citizen_roles()
-			notice="Вы на службе. Сядьте в патрульную машину или откройте «Вызовы»."
-		else:
-			notice="Профессия: "+ProfessionSelect.NAMES[which]+". Возьмите свою машину у входа."
-	has_play_profile=true
-	layout_hud()
-	update_camera(1.0)
+	profession=which
+	career.player_on_duty=which=="police"
+	profession_art.change(self,profession)
+	selected=-1
+	next_dispatch_at=clock+8.0
+	employment.confirm_until=-99.0
+
+func employment_action() -> void:
+	if not employment.visible_controls(self): return
+	var desk:=employment.near(self)
+	if desk.is_empty(): return
+	if profession=="none":
+		if employment.blocked_cases(self) or taxi.active(): return
+		employment.role_history("hired",desk)
+		change_work(desk)
+		notice="Вы приняты: "+CityEmployment.PLACES[desk]+". "+("Начните смену у стойки своего участка." if desk=="police" else "Возьмите машину у своей базы.")
+		if desk=="police": return_patrol_to_base_if_clear()
+	elif profession!=desk:
+		notice="Сначала увольтесь у стойки своей базы: "+CityEmployment.PLACES[profession]+"."
+	else:
+		var why:=employment.reason(self)
+		if not why.is_empty():
+			notice=why
+			update_hud()
+			return
+		employment.role_history("resigned",profession)
+		change_work("none")
+		notice="Вы уволились. Деньги, достижения, машины и профессиональный прогресс сохранены."
+	save_profile()
 	update_hud()
-	if not test_mode and not preview_mode: save_profile()
+
+func return_patrol_to_base_if_clear() -> void:
+	if patrol_car.position.distance_to(STATION_POINT)<13.0: return
+	for z in [-17.0,-23.0,-29.0,-35.0]:
+		var spot:=Vector3(7.8,0.08,z)
+		if patrol_car.move_clear(spot,0.0,drive_obstacles,population.bodies,false):
+			patrol_car.position=spot
+			patrol_car.rotation.y=0.0
+			return
+
+func shift_at_workplace() -> void:
+	if not employment.visible_controls(self) or profession!="police" or not employment.at(self,"police"): return
+	if employment.blocked_cases(self) or not employment.vehicle_returned(self):
+		notice="Сначала закройте дело и верните патрульную машину к участку."
+	elif not career.active:
+		start_career_shift()
+		return
+	elif career.due():
+		settle_career_if_ready()
+	elif clock>employment.confirm_until:
+		employment.confirm_until=clock+5.0
+		notice="Повторите нажатие, чтобы закрыть смену досрочно без оклада и премий. Опыт сохраняется."
+	else:
+		career.end_early()
+		employment.confirm_until=-99.0
+		notice="Смена завершена досрочно. Оклад и премии не начислены."
+		save_profile()
+	update_hud()
+
+func refresh_work_controls() -> void:
+	var enabled:=employment.visible_controls(self)
+	var desk:=employment.near(self) if enabled else ""
+	profession_button.visible=enabled
+	workplace_button.visible=not desk.is_empty()
+	shop_button.visible=enabled and ((profession=="police" and garage_access()) or employment.at(self,"shop") or (profession in ["taxi","medical","fire"] and employment.at(self,profession)))
+	shop_button.disabled=not employment.can_shop(self)
+	shift_board_button.visible=desk=="police" and profession=="police"
+	shift_board_button.text="Начать смену" if not career.active else ("Подтвердить без выплаты" if clock<=employment.confirm_until else "Закрыть смену")
+	if not desk.is_empty():
+		workplace_button.text="Устроиться на работу" if profession=="none" else ("Уволиться" if profession==desk else "Уже трудоустроены")
 
 func taxi_action() -> void:
-	if profession=="police" or profession_select.visible: return
+	if profession in ["none","police"] or profession_select.visible: return
 	if taxi.active():
 		if taxi.vehicle_checked_out: taxi.service(self)
 		elif taxi.near_role(self)==profession: taxi.cancel_waiting(self)
@@ -2711,17 +2792,41 @@ func refresh_taxi_hud() -> void:
 	overlay.taxi_depot_mapped=true
 	overlay.hospital_pos=Vector2(taxi.public_services.HOSPITAL.x,taxi.public_services.HOSPITAL.z)
 	overlay.fire_base_pos=Vector2(taxi.public_services.FIRE_STATION.x,taxi.public_services.FIRE_STATION.z)
+	overlay.city_shop_pos=Vector2(CityEmployment.SHOP.x,CityEmployment.SHOP.z)
+	overlay.personal_car_pos=Vector2(employment.personal_pos.x,employment.personal_pos.z)
+	overlay.personal_car_mapped=employment.own_car and not employment.personal_driving
 	taxi_button.visible=false
-	profession_button.visible=profession_switch_safe()
-	if profession=="police": return
+	refresh_work_controls()
+	if profession=="police" and not employment.personal_driving:
+		status.text="ДПС · %s · %d XP · реп. %d/100"%[career.rank_name(),career.xp,career.reputation] if not pursuit.active() else status.text
+		if not pursuit.active(): evidence.text+="\nРост: "+career.next_rank_short()
+		if not driving and employment.near_personal(self):
+			enter_button.visible=true
+			enter_button.text="Личная машина"
+		return
 	for b in [radar_button,target_button,stop_button,citizen_button,career_button,history_button,garage_button,station_button,station_action_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button,siren_button,abort_button]:
 		b.visible=false
 	for b in dispatch_report_buttons: b.visible=false
 	overlay.pursuit_active=false
 	stopped_marker.visible=false
-	status.text=ProfessionSelect.NAMES[profession].to_upper()+"  •  "+climate.time_text()
+	status.text=CityEmployment.NAMES[profession].to_upper()+"  •  "+climate.time_text()
+	if employment.personal_driving:
+		status.text="ЛИЧНЫЙ ТРАНСПОРТ • "+climate.time_text()
+		evidence.text="Остановитесь у обочины, чтобы выйти."
+		enter_button.visible=true
+		enter_button.text="Выйти"
+		overlay.target_visible=false
+		return
+	var has_personal:=employment.near_personal(self)
+	if profession=="none":
+		enter_button.visible=has_personal
+		enter_button.text="Личная машина"
+		evidence.text="Устройся на работу: участок, таксопарк «Янтарь»,\nбольница или депо № 2. Мастерская «Маяк» открыта."
+		overlay.target_visible=false
+		return
 	if not taxi.allowed(self):
-		enter_button.visible=false
+		enter_button.visible=has_personal
+		enter_button.text="Личная машина"
 		overlay.target_visible=true
 		var spot:=taxi.base_for(profession)
 		overlay.target_pos=Vector2(spot.x,spot.z)
@@ -3701,8 +3806,10 @@ func capture_visuals() -> void:
 		get_tree().quit(50)
 		return
 	taxi.detach(self)
-	profession_select.present("police",true)
-	if not await capture_custody_frame(out,"45_profession_select.png"):
+	profession="none"
+	profession_art.change(self,profession)
+	profession_select.present(false)
+	if not await capture_custody_frame(out,"45_work_status.png"):
 		get_tree().quit(51)
 		return
 	profession_select.hide()
@@ -3713,6 +3820,27 @@ func capture_visuals() -> void:
 			get_tree().quit(shot+6)
 			return
 		shot+=1
+	taxi.detach(self)
+	profession="none"
+	profession_art.change(self,profession)
+	ui.visible=true
+	officer.position=CityEmployment.SHOP
+	transfers.jobs.clear()
+	crew_radio_jobs.clear()
+	remove_response()
+	notice="Мастерская «Маяк» · личный транспорт"
+	profession_select.present(true)
+	if not await capture_custody_frame(out,"50_city_shop.png"):
+		get_tree().quit(56)
+		return
+	profession_select.hide()
+	officer.position=STATION_POINT
+	profession_art.change(self,profession)
+	update_camera(1.0)
+	update_hud()
+	if not await capture_custody_frame(out,"51_world_hiring.png"):
+		get_tree().quit(57)
+		return
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
 
@@ -4187,7 +4315,7 @@ func build_tablet() -> void:
 	terminal_style(citizen_release_button,"primary")
 	terminal_style(citizen_detain_button,"danger")
 	career_finance_button=tablet_button("Финансы",toggle_finance_view)
-	career_awards_button=tablet_button("Награды",func(): toggle_career_extra("awards"))
+	career_awards_button=tablet_button("На��рады",func(): toggle_career_extra("awards"))
 	career_specialty_button=tablet_button("Специализация",func(): toggle_career_extra("specialty"))
 	for i in range(CareerState.SPECIALTIES.size()):
 		var spec:=i
@@ -5904,13 +6032,7 @@ func show_career() -> void:
 
 func start_career_shift() -> void:
 	if profession!="police" or profession_select.visible: return
-	if taxi.active(): return
-	if no_open_cases() and career.review_promotion():
-		notice="Аттестация пройдена: "+career.rank_name()
-		if not test_mode and not preview_mode:
-			save_profile()
-		refresh_tablet()
-		return
+	if taxi.active() or (not test_mode and not preview_mode and not employment.at(self,"police")): return
 	if not no_open_cases() or not career.start_shift():
 		return
 	if not test_mode and not preview_mode:
@@ -5949,6 +6071,7 @@ func refresh_career() -> void:
 		"Смена №%d · %s · Завершено смен: %d"%[career.shift_number,shift_state,career.shifts_completed],
 		"Опыт: %d XP · Репутация: %d/100 · Личный баланс: %d AZN"%[career.xp,career.reputation,career.balance],
 		"Следующее повышение: "+career.next_rank_text(),
+		"Оклад и коэффициент премии по новому званию действуют с новой смены.",
 		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
 		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
 		"Задание смены: "+career.objective_text(),
@@ -5961,8 +6084,8 @@ func refresh_career() -> void:
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
 	career_start_button.visible=not career.active
-	career_start_button.text="Аттестация" if career.review_enabled and career.review_status()=="Аттестация доступна" else "Начать смену"
-	career_start_button.disabled=not no_open_cases()
+	career_start_button.text="Начать смену"
+	career_start_button.disabled=not no_open_cases() or (not test_mode and not preview_mode and not employment.at(self,"police"))
 
 func career_smoke() -> int:
 	var probe:=CareerState.new()
@@ -6785,7 +6908,7 @@ func custody_action() -> void:
 				patrol_car.doors.play(3 if patrol_car.to_local(custody_actor.position).x>=0 else 2,1.4)
 				notice="Задержанный в машине. Садитесь и следуйте к синей метке участка."
 			else:
-				notice="Подведите задержанного к остановленной служебной маши��е."
+				notice="Подведите задержанного к остановленной служебной машине."
 		"onboard":
 			var near:=officer.position.distance_to(STATION_POINT)<=8.0 and patrol_car.position.distance_to(STATION_POINT)<=17.0
 			if custody.intake(near,not driving,absf(patrol_car.speed)<0.45):
@@ -7301,7 +7424,7 @@ func apply_fleet() -> void:
 	patrol_car.acceleration=fleet.acceleration()
 	patrol_car.brake_power=fleet.braking()
 	patrol_car.steering_response=fleet.steering_response()
-	patrol_car.traction=fleet.grip(climate.grip())
+	patrol_car.traction=climate.grip() if employment.personal_driving or taxi.allowed(self) else fleet.grip(climate.grip())
 	if int(patrol_car.get_meta("fleet_index",-1))!=fleet.selected:
 		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]),Color(String(info.get("paint","#e7e9e8"))))
 		patrol_car.set_meta("fleet_index",fleet.selected)
@@ -7407,8 +7530,8 @@ func refresh_specialty_view() -> void:
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Текущее: %s · Следующая смена: %s"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"]]
 	career_start_button.visible=not career.active
-	career_start_button.text="Аттестация" if career.review_enabled and career.review_status()=="Аттестация доступна" else "Начать смену"
-	career_start_button.disabled=not no_open_cases()
+	career_start_button.text="Начать смену"
+	career_start_button.disabled=not no_open_cases() or (not test_mode and not preview_mode and not employment.at(self,"police"))
 
 func refresh_finance_view() -> void:
 	tablet_title.text="ЛИЧНЫЕ ФИНАНСЫ · %s"%career.rank_name()
@@ -8268,7 +8391,7 @@ func station_smoke() -> int:
 
 func update_climate(dt: float) -> void:
 	climate.tick(dt)
-	patrol_car.traction=fleet.grip(climate.grip())
+	patrol_car.traction=climate.grip() if employment.personal_driving or taxi.allowed(self) else fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	climate_acc+=dt
 	if climate_acc>=(1.5 if OS.get_name()=="Android" and effective_quality()==0 else 0.65) or sky_condition!=climate.condition():
@@ -8313,7 +8436,7 @@ func apply_climate() -> void:
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
 	world_env.fog_density=0.024 if condition==WorldClimate.FOG else (0.006 if condition==WorldClimate.RAIN else 0.0)
 	art.update_road_surface(day,climate.wetness)
-	patrol_car.traction=fleet.grip(climate.grip())
+	patrol_car.traction=climate.grip() if employment.personal_driving or taxi.allowed(self) else fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	var lamps_needed:=climate.lights_needed()
 	update_street_lighting(lamps_needed)
@@ -9269,18 +9392,15 @@ func autonomous_pursuit_028_smoke() -> int:
 
 func career_traffic_batch_smoke() -> int:
 	var probe:=CareerState.new()
-	probe.review_enabled=true
+	probe.review_enabled=true # rotated objectives do not block automatic rank
 	for i in range(10):
 		probe.register_event("case_correct",10)
-	assert(probe.rank_index==0)
+	assert(probe.rank_index==1 and probe.shift_salary==80)
 	probe.tick(CareerState.SHIFT_SECONDS)
 	assert(not probe.settle(true).is_empty())
-	assert(probe.review_promotion() and probe.rank_index==1)
-	assert(not probe.review_promotion())
 	var restored:=CareerState.new()
 	restored.restore(probe.serialize())
-	assert(restored.review_enabled and restored.rank_index==1 and not restored.review_promotion())
-	assert(restored.start_shift())
+	assert(restored.rank_index==1 and restored.start_shift() and restored.shift_salary==100 and restored.shift_pay_rank==1)
 	restored.register_event("traffic_clear")
 	assert(restored.traffic_jobs==1)
 	var network:=RoadNetwork.new()

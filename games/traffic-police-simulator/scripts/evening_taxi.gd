@@ -261,8 +261,8 @@ func sync_car(g, spawn: Vector3) -> void:
 	c.position=spawn
 	c.rotation.y=PI if spawn.x<0.0 else 0.0
 	c.max_forward=21.0 if role=="taxi" else 19.0
-	c.acceleration=4.2 if role=="taxi" else 3.8
-	c.brake_power=12.0
+	c.acceleration=4.2 if role=="taxi" else (4.9 if role=="medical" and g.employment.upgrades.get("medical",false) else 3.8)
+	c.brake_power=15.0 if role=="taxi" and g.employment.upgrades.get("taxi",false) else 12.0
 	c.steering_response=5.0
 	c.set_inside(false)
 	g.driving=true
@@ -368,7 +368,7 @@ func service(g) -> void:
 	if phase=="pickup":
 		if role=="fire":
 			phase="working"
-			work_remaining=FIRE_WORK_SECONDS
+			work_remaining=2.5 if g.employment.upgrades.get("fire",false) else FIRE_WORK_SECONDS
 			g.notice="Работа на месте. Оставайтесь у метки."
 		else:
 			phase="onboard"
@@ -386,13 +386,17 @@ func service(g) -> void:
 		g.notice="Поездка завершена: +%d AZN. Следующий заказ уже на карте."%fare
 	elif phase=="onboard" and role=="medical":
 		medical_jobs+=1
+		g.career.balance+=26
+		g.career.record_wallet("medical",26,"Доставка пациента")
 		g.patrol_car.doors.play(3)
 		phase="pickup"
-		g.notice="Пациент передан в больницу. Следующий вызов на карте."
+		g.notice="Пациент передан: +26 AZN. Следующий вызов на карте."
 	elif phase=="working" and role=="fire":
 		fire_jobs+=1
+		g.career.balance+=32
+		g.career.record_wallet("fire",32,"Пожарный выезд")
 		phase="pickup"
-		g.notice="Задымление устранено. Следующий вызов на карте."
+		g.notice="Задымление устранено: +32 AZN. Следующий вызов на карте."
 	sync_target(g)
 	persist(g)
 	g.update_hud()
@@ -417,7 +421,7 @@ func request_home(g) -> void:
 func finish(g) -> void:
 	if phase!="home" or not action_available(g): return
 	detach(g)
-	g.notice="Машина сдана. Возьмите её для нового выезда или выберите другую профессию."
+	g.notice="Машина сдана. Возьмите её для нового выезда или обратитесь к стойке."
 	g.update_hud()
 	persist(g)
 

@@ -252,7 +252,7 @@ func make_motorcycle(art,paint: Color,plate: String) -> void:
 	shell.set_meta("red_lens",red_lens)
 	shell.set_meta("vehicle_plate",plate)
 
-func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8"),taxi_livery: bool=false) -> void:
+func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8"),taxi_livery: bool=false,private_livery: bool=false) -> void:
 	if is_instance_valid(shell):
 		remove_child(shell)
 		shell.queue_free()
@@ -265,7 +265,7 @@ func rebuild_shell(art,style: int,plate: String,paint: Color=Color("#e7e9e8"),ta
 	if bike_mode:
 		make_motorcycle(art,paint,plate)
 	else:
-		art.make_vehicle(shell,paint,style,true,plate,true,taxi_livery)
+		art.make_vehicle(shell,paint,style,true,plate,true,taxi_livery,private_livery)
 	doors=shell.get_meta("doors") as PatrolDoors
 	chassis=shell.get_meta("chassis") as Node3D
 	wheel_rigs.assign(shell.get_meta("wheel_rigs",[]))

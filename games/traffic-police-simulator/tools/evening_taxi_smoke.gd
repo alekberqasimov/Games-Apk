@@ -33,13 +33,16 @@ func spawn_game():
 	g.set_physics_process(false)
 
 func go_to_base(role: String) -> void:
-	g.officer.position=g.taxi.base_for(role)
+	g.officer.position=g.STATION_POINT if role=="police" else g.taxi.base_for(role)
 	g.update_hud()
 func choose(role: String) -> void:
-	tap(g.profession_button)
-	check(g.profession_select.visible,"safe menu opens")
-	tap(g.profession_select.cabinet[role])
-	check(g.profession==role and not g.profession_select.visible,"select "+role)
+	if g.profession!="none":
+		go_to_base(g.profession)
+		tap(g.workplace_button)
+		check(g.profession=="none","returns to unemployment before another job")
+	go_to_base(role)
+	tap(g.workplace_button)
+	check(g.profession==role,"world hire "+role)
 func stop_at_goal() -> void:
 	g.cancel_navigation(true)
 	g.patrol_car.position=g.taxi.target()
@@ -74,7 +77,8 @@ func run():
 	var cfg:=ConfigFile.new()
 	check(cfg.load("user://patrol_profile.cfg")==OK,"fixture")
 	cfg.erase_section("civilian_taxi")
-	cfg.erase_section("profession")
+	if cfg.has_section("profession"): cfg.erase_section("profession")
+	cfg.erase_section("employment")
 	cfg.save("user://patrol_profile.cfg")
 	g.load_profile()
 	check(g.career.balance==210 and g.taxi.jobs==0 and not g.taxi.active(),"RC2 without taxi")
@@ -96,12 +100,14 @@ func run():
 	check(g.taxi.order()==g.taxi.START_ROUTES[4] and g.taxi.place_name()=="Стойка таксопарка","old legitimate ride keeps saved destination")
 	g.taxi.restore({"v":2},true)
 	g.stopped_car=0
-	g.open_professions()
-	check(not g.profession_select.visible and not g.profession_switch_safe(),"unfinished police check blocks role switching")
+	go_to_base("police")
+	tap(g.workplace_button)
+	check(g.profession=="police" and g.notice.contains("дело"),"unfinished police check blocks resignation")
 	g.stopped_car=-1
+	g.career.end_early()
 	g.update_hud()
 	choose("taxi")
-	check(g.career.active and not g.career.player_on_duty and g.career.elapsed==60,"police track preserved, taxi independent")
+	check(not g.career.active and not g.career.player_on_duty and g.career.elapsed==60,"police track preserved, taxi independent")
 	var base_wallet: int=g.career.balance
 	var old_xp: int=g.career.xp
 	g.career.tick(48.0)
@@ -114,7 +120,7 @@ func run():
 	g.dash.activate("flash")
 	g.start_career_shift()
 	g.taxi.start(g,"medical")
-	check(g.taxi.role=="taxi" and not g.career.player_on_duty and not g.profession_switch_safe() and not g.patrol_car.siren_on and not g.patrol_car.silent_beacons and not g.dispatch_available(),"mutual exclusion")
+	check(g.taxi.role=="taxi" and not g.career.player_on_duty and not g.workplace_button.visible and not g.patrol_car.siren_on and not g.patrol_car.silent_beacons and not g.dispatch_available(),"mutual exclusion")
 	var paid: int=0
 	var total:=3 if all_roads else 13
 	for trip in range(total):
@@ -223,11 +229,12 @@ func run():
 	if not arrive("fire station return",all_roads): quit(11); return
 	tap(g.taxi_button)
 	check(not g.driving and not g.taxi.active() and not g.taxi.public_services.smoke.visible,"returns fire vehicle")
-	check(g.career.balance==base_wallet+paid,"emergency jobs do not award taxi income")
+	check(g.career.balance==base_wallet+paid+58,"emergency jobs earn separately")
 	choose("police")
-	check(g.career.active and g.career.player_on_duty and g.career.elapsed==60 and not g.taxi_button.visible,"police duty resumes after handback")
+	check(not g.career.active and g.career.player_on_duty and not g.taxi_button.visible,"police rehire after handback")
+	tap(g.shift_board_button)
 	g.career.tick(1.0)
-	check(g.career.elapsed==61,"restored police clock ticks again")
+	check(g.career.elapsed==1.0,"new police shift can start at its base")
 	g.save_profile()
 	g.queue_free()
 	await process_frame
@@ -240,7 +247,7 @@ func run():
 	g.taxi.phase="onboard"
 	g.taxi.vehicle_checked_out=true
 	g.taxi.service(g)
-	check(g.career.balance==base_wallet+paid and g.navigation_goal().is_empty(),"cannot earn or route on police duty")
+	check(g.career.balance==base_wallet+paid+58 and g.navigation_goal().is_empty(),"cannot earn or route on police duty")
 	if issues.is_empty():
 		print("EVENING_TAXI_OK real_touch=true no_duty_jobs=true fares=",g.taxi.jobs," active_resume=true wallet=",paid)
 		print("PUBLIC_SERVICES_OK medical=1 fire=1 actual_roads=",all_roads," mutual_exclusion=true legacy_preserved=true")

@@ -1,3 +1,10 @@
+# 1.4.0-rc.1 • World employment, automatic ranks and useful purchases
+
+- Removed the profession picker. Hire or resign at the current employer's desk, not remotely. New profiles start without employment and can move freely. Active jobs and service vehicles must be returned cleanly.
+- Fixed the threshold promotion bug; rank preserves previously earned tiers and recalculates after XP/rep events and migration. Salary and quality premium follow the rank used when starting a shift.
+- Added staffed-style functional work kiosks, common workshop, a driveable/parkable personal hatchback, mechanical upgrades, and distinct EMS and fire payouts. Once purchased, upgrade flags and personal parking survive restarts.
+- Migrated profession selection to a versioned job profile. Added real fresh-launch and employment regressions for every role. Signed Android Test Code 56, separate from stable/production.
+
 # 1.3.0-rc.1 • Choose Police, Taxi, EMS or Fire (Android Test)
 
 - Added a native profession selector on fresh launch and a safe in-world switch. Each starts independently at its base, with its own outfit, vehicle and dispatch types.

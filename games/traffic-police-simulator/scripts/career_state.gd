@@ -69,6 +69,7 @@ var active := true
 var player_on_duty := true # runtime profession gate; chosen role persists separately
 var elapsed := 0.0
 var shift_salary := 80
+var shift_pay_rank := 0
 var correct_cases := 0
 var calls_done := 0
 var chases_done := 0
@@ -86,44 +87,29 @@ func rank_name() -> String:
 	return String(RANKS[rank_index]["name"])
 
 func next_rank_text() -> String:
-	if rank_index>=RANKS.size()-1:
-		return "Максимальное звание"
+	if rank_index>=RANKS.size()-1: return "Максимальное звание"
 	var row: Dictionary=RANKS[rank_index+1]
-	return "%s: %d XP, реп. %d/100%s"%[row["name"],row["xp"],row["rep"]," · "+review_status() if review_enabled else ""]
+	return "%s · %d/%d XP · репутация %d/%d · автоматически"%[row.name,xp,row.xp,reputation,row.rep]
 
-func review_status() -> String:
-	if rank_index>=RANKS.size()-1:
-		return "Максимум"
-	if active:
-		return "После смены"
-	if shifts_completed<=last_review_shift or statements.is_empty():
-		return "Нужна завершённая смена"
-	var row: Dictionary=RANKS[rank_index+1]
-	if xp<int(row["xp"]) or reputation<int(row["rep"]):
-		return "Нужны XP и репутация"
-	var last: Dictionary=statements.back()
-	if int(last.get("mistakes",99))>1 or int(last.get("cases",0))+int(last.get("calls",0))+int(last.get("chases",0))+int(last.get("traffic",0))<2:
-		return "Нужны 2 успешных задания, до 1 ошибки"
-	return "Аттестация доступна"
-
-func review_promotion() -> bool:
-	if not review_enabled or review_status()!="Аттестация доступна":
-		return false
-	rank_index+=1
-	last_review_shift=shifts_completed
-	return true
+func next_rank_short() -> String:
+	if rank_index>=RANKS.size()-1: return "максимальное звание"
+	var r: Dictionary=RANKS[rank_index+1]
+	return "%d/%d XP · реп. %d/%d → %s"%[xp,r.xp,reputation,r.rep, r.name]
 
 func promote() -> void:
-	if review_enabled:
-		return
+	# Unconditionally recompute from authoritative thresholds; never demote earned ranks.
 	while rank_index<RANKS.size()-1:
 		var row: Dictionary=RANKS[rank_index+1]
-		if xp<int(row["xp"]) or reputation<int(row["rep"]):
-			break
+		if xp<int(row["xp"]) or reputation<int(row["rep"]): break
 		rank_index+=1
 
+func end_early() -> void:
+	# No settlement, salary, award claim or increment of completed shifts.
+	active=false
+	pending_rewards=0
+
 func claim_reputation(person_key: int,reason: String,points: int) -> int:
-	if not active or person_key<0 or reason.is_empty() or points<=0:
+	if not active or not player_on_duty or person_key<0 or reason.is_empty() or points<=0:
 		return 0
 	var claim: String="%d:%s"%[person_key,reason]
 	if reputation_claims.has(claim):
@@ -172,7 +158,8 @@ func register_event(kind: String,value: int=0,rep_points: int=1) -> void:
 	promote()
 
 func quality_bonus() -> int:
-	return maxi(0,mini(60,correct_cases*4+calls_done*8+chases_done*4)-mistakes*6)
+	var base:=maxi(0,mini(60,correct_cases*4+calls_done*8+chases_done*4)-mistakes*6)
+	return base+floori(float(base)*float(shift_pay_rank)*0.06)
 
 func objective_bonus() -> int:
 	if objective_kind<0 or objective_kind>=OBJECTIVES.size():
@@ -302,6 +289,7 @@ func start_shift() -> bool:
 	traffic_jobs=0
 	active=true
 	elapsed=0.0
+	shift_pay_rank=rank_index
 	shift_salary=int(RANKS[rank_index]["salary"])
 	correct_cases=0
 	calls_done=0
@@ -311,7 +299,7 @@ func start_shift() -> bool:
 	return true
 
 func serialize() -> Dictionary:
-	return {"review_enabled":review_enabled,"last_review_shift":last_review_shift,"traffic_jobs":traffic_jobs,"rank_schema":2,"economy_schema":2,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
+	return {"review_enabled":review_enabled,"last_review_shift":last_review_shift,"traffic_jobs":traffic_jobs,"rank_schema":3,"economy_schema":3,"shift_pay_rank":shift_pay_rank,"specialty":specialty,"shift_specialty":shift_specialty,"shift_allowance":shift_allowance,"service_stats":service_stats.duplicate(),"earned_awards":earned_awards.duplicate(),"objective_kind":objective_kind,"wallet_history":wallet_history.duplicate(true),"xp":xp,"reputation":reputation,"reputation_claims":reputation_claims.duplicate(),"rank_index":rank_index,"balance":balance,"shift_number":shift_number,"shifts_completed":shifts_completed,"active":active,"elapsed":elapsed,"shift_salary":shift_salary,"correct_cases":correct_cases,"calls_done":calls_done,"chases_done":chases_done,"mistakes":mistakes,"pending_rewards":pending_rewards,"statements":statements.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
 	review_enabled=review_enabled or bool(data.get("review_enabled",false))
@@ -356,15 +344,16 @@ func restore(data: Dictionary) -> void:
 				continue
 			var kind:=String(item["kind"])
 			var amount:=int(item["amount"])
-			if (kind in ["income","taxi"] and amount>0) or (kind=="expense" and amount<0):
+			if (kind in ["income","taxi","medical","fire"] and amount>0) or (kind=="expense" and amount<0):
 				wallet_history.append(item.duplicate(true))
 		while wallet_history.size()>WALLET_HISTORY_LIMIT:
 			wallet_history.pop_front()
-	shift_number=maxi(1,int(data.get("shift_number",1)))
+	shift_number=maxi(0,int(data.get("shift_number",1)))
 	shifts_completed=clampi(int(data.get("shifts_completed",0)),0,shift_number)
 	active=bool(data.get("active",true))
 	elapsed=clampf(float(data.get("elapsed",0.0)),0.0,SHIFT_SECONDS)
 	shift_salary=maxi(0,int(data.get("shift_salary",80)))
+	shift_pay_rank=clampi(int(data.get("shift_pay_rank",0)),0,RANKS.size()-1)
 	correct_cases=maxi(0,int(data.get("correct_cases",0)))
 	calls_done=maxi(0,int(data.get("calls_done",0)))
 	chases_done=maxi(0,int(data.get("chases_done",0)))

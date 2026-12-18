@@ -265,7 +265,7 @@ func loft(key: String, sections: Array[Vector4], bevel: float) -> ArrayMesh:
 	mesh_cache[key]=shape
 	return shape
 
-func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String,animated: bool=false,taxi_livery: bool=false) -> void:
+func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String,animated: bool=false,taxi_livery: bool=false,private_livery: bool=false) -> void:
 	style=clampi(style,0,2)
 	var body: Node3D=root
 	var rigs: Array[Node3D]=[]
@@ -298,7 +298,7 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 		mesh_node(body,loft("hood%d"%style,hood,0.09),Vector3.ZERO,paint)
 		mesh_node(body,loft("trunk%d"%style,trunk,0.09),Vector3.ZERO,paint)
 		var doors:=PatrolDoors.new()
-		doors.build(self,body,paint,tall,style,taxi_livery)
+		doors.build(self,body,paint,tall,style,taxi_livery,private_livery)
 		root.set_meta("doors",doors)
 	else:
 		mesh_node(body,loft("body%d"%style,body_profile,0.11),Vector3.ZERO,paint)
@@ -369,9 +369,13 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 		if police:
 			cube(body,Vector3(side*0.922,0.70,0.0),Vector3(0.014,0.19,1.85),material(Color("#205b97"),0.52))
 	if police:
-		cube(body,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
+		var light_rack:=cube(body,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
+		light_rack.visible=not private_livery
 		var blue_lens:=cube(body,Vector3(-0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#215ab6"),0.21,0.0,0.7))
 		var red_lens:=cube(body,Vector3(0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#c13d47"),0.21,0.0,0.6))
+		if private_livery:
+			blue_lens.visible=false
+			red_lens.visible=false
 		if taxi_livery:
 			blue_lens.visible=false
 			red_lens.visible=false

@@ -28,6 +28,9 @@ var taxi_depot_pos:=Vector2.ZERO
 var taxi_depot_mapped:=false
 var hospital_pos:=Vector2.ZERO
 var fire_base_pos:=Vector2.ZERO
+var city_shop_pos:=Vector2.ZERO
+var personal_car_pos:=Vector2.ZERO
+var personal_car_mapped:=false
 var station_pos:=Vector2(8.6,-21.0)
 var indoors:=false
 var interior_pos:=Vector2.ZERO
@@ -110,6 +113,12 @@ func _draw() -> void:
 		draw_rect(Rect2(fire-Vector2(3.7,3.7),Vector2(7.4,7.4)),Color("#bb523e"))
 		draw_line(fire+Vector2(-2.0,1.6),fire+Vector2(0,-2.0),Color.WHITE,1.28,true)
 		draw_line(fire+Vector2(0,-2.0),fire+Vector2(2.0,1.6),Color.WHITE,1.28,true)
+		var shop:=map_point(city_shop_pos)
+		draw_circle(shop,3.9,Color("#684895"))
+		draw_line(shop-Vector2(2,0),shop+Vector2(2,0),Color.WHITE,1.3,true)
+		if personal_car_mapped:
+			var car:=map_point(personal_car_pos)
+			draw_rect(Rect2(car-Vector2(4,2.5),Vector2(8,5)),Color("#90caed"))
 	for pos in venue_positions:
 		var poi:=map_point(pos)
 		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)

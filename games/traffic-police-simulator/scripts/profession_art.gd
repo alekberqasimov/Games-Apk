@@ -1,6 +1,7 @@
 extends RefCounted
 # Role silhouettes share the same animated rig and collision envelope.
 const PALETTES := {
+	"none":[Color("#556877"),Color("#30393f"),Color("#a7a199")],
 	"police":[Color("#263e57"),Color("#202e44"),Color("#adbfd4")],
 	"taxi":[Color("#a37435"),Color("#3e4050"),Color("#eab866")],
 	"medical":[Color("#137778"),Color("#1e4451"),Color("#abefe2")],
@@ -38,6 +39,9 @@ func build(g) -> void:
 			var headband: Material=art.material(palette[0].lightened(0.2),0.73)
 			art.taper(group,Vector3(0,1.81,0),0.153,0.158,0.081,headband)
 			match role:
+				"none":
+					art.oval(group,Vector3(0,1.797,0.022),Vector3(0.272,0.102,0.24),dark)
+					art.cube(group,Vector3(0,1.041,0.198),Vector3(0.25,0.19,0.07),dark)
 				"taxi":
 					art.oval(group,Vector3(0,1.83,-0.014),Vector3(0.31,0.145,0.30),paint)
 					art.oval(group,Vector3(0,1.78,-0.16),Vector3(0.237,0.026,0.19),dark)

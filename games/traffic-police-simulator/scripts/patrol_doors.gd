@@ -42,7 +42,7 @@ func tick(dt: float,moving: bool=false) -> void:
 			duration[i]=0.0
 			active_mask&=~(1<<i)
 
-func build(art,body: Node3D,paint: Material,tall: float,style: int,taxi_livery: bool=false) -> void:
+func build(art,body: Node3D,paint: Material,tall: float,style: int,taxi_livery: bool=false,private_livery: bool=false) -> void:
 	var rubber: Material=art.material(Color("#1c2a35"),0.72)
 	var seat: Material=art.material(Color("#425769"),0.92)
 	var blue: Material=art.material(Color("#37332e") if taxi_livery else Color("#175a9c"),0.36,0.1)
@@ -72,7 +72,7 @@ func build(art,body: Node3D,paint: Material,tall: float,style: int,taxi_livery: 
 		hinges.append(pivot)
 		var mid:=length*0.5
 		art.cube(pivot,Vector3(0,(waist+0.44)*0.5,mid),Vector3(0.098,waist-0.44,length),paint)
-		art.cube(pivot,Vector3(side*0.053,0.695,mid),Vector3(0.014,0.19,length-0.01),blue)
+		if not private_livery: art.cube(pivot,Vector3(side*0.053,0.695,mid),Vector3(0.014,0.19,length-0.01),blue)
 		art.cube(pivot,Vector3(side*0.064,0.86+tall*0.5,length-0.16),Vector3(0.04,0.038,0.185),trim)
 		art.cube(pivot,Vector3(-side*0.057,0.76,mid),Vector3(0.043,0.245,length-0.06),rubber)
 		art.cube(pivot,Vector3(-side*0.088,0.78,mid),Vector3(0.045,0.037,0.32),trim)

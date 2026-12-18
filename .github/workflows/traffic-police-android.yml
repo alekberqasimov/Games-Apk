@@ -122,7 +122,7 @@ jobs:
           for role in police taxi medical fire; do
             export XDG_DATA_HOME="$RUNNER_TEMP/profession-$role"
             timeout 85 "$GODOT" --headless --path "$GAME" --script res://tools/profession_launch_smoke.gd -- "$role" 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
-            grep -F "PROFESSION_LAUNCH_OK role=$role first_run=true touch=true actual_task=true restarted=true" "$RUNNER_TEMP/smoke.log"
+            grep -F "EMPLOYMENT_LAUNCH_OK role=$role walk_hire=true resign=true purchase_effect=true restart=true city=48/70" "$RUNNER_TEMP/smoke.log"
           done
           unset TRAFFIC_QA_PROFILE XDG_DATA_HOME
           for rate in 20 60; do
@@ -228,11 +228,13 @@ jobs:
           test -s "$OUT/42_fire_station.png"
           test -s "$OUT/43_fire_duty.png"
           test -s "$OUT/44_medical_duty.png"
-          test -s "$OUT/45_profession_select.png"
+          test -s "$OUT/45_work_status.png"
           test -s "$OUT/46_profession_police.png"
           test -s "$OUT/47_profession_taxi.png"
           test -s "$OUT/48_profession_medical.png"
           test -s "$OUT/49_profession_fire.png"
+          test -s "$OUT/50_city_shop.png"
+          test -s "$OUT/51_world_hiring.png"
       - name: Export signed Android APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEY_ALIAS || '' }}
@@ -316,7 +318,7 @@ jobs:
           unzip -Z1 "$APK_NAME" > entries.txt
           grep -E '^lib/arm64-v8a/libgodot.*\.so$' entries.txt
           grep -E '^lib/armeabi-v7a/libgodot.*\.so$' entries.txt
-          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc scripts/public_services.gdc scripts/profession_select.gdc scripts/profession_art.gdc; do
+          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc scripts/public_services.gdc scripts/profession_select.gdc scripts/profession_art.gdc scripts/city_employment.gdc; do
             grep -Fx "assets/$resource" entries.txt
           done
           ZIP_NAME="${APK_NAME%.apk}.zip"
@@ -334,7 +336,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.3.0-rc.1' && env.BUILD_CHANNEL == 'test')
+        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.4.0-rc.1' && env.BUILD_CHANNEL == 'test')
         shell: bash
         run: |
           set -euo pipefail
@@ -355,7 +357,7 @@ jobs:
           fi
           cp dist/smoke.log dist/certificate.sha256 "$TARGET/"
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.3.0-rc.1" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.4.0-rc.1" ]; then
             printf 'Godot 4.4.1 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -366,7 +368,7 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.3.0-rc.1" && test "$BUILD_CHANNEL" = "test"; }
+          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.4.0-rc.1" && test "$BUILD_CHANNEL" = "test"; }
           # Never publish stale binaries on a branch that advanced during CI.
           published=0
           for attempt in 1 2 3 4; do
