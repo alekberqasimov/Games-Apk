@@ -84,6 +84,8 @@ jobs:
         run: |
           set -euo pipefail
           GODOT=Godot_v4.4.1-stable_linux.x86_64
+          # Previously published binaries/previews are release output, not project inputs.
+          if [ -d "$GAME/builds" ]; then touch "$GAME/builds/.gdignore"; fi
           "$GODOT" --version
           "$GODOT" --headless --path "$GAME" --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
@@ -216,8 +218,9 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           OLD="$RUNNER_TEMP/reactual-rc2-source"
           mkdir -p "$OLD"
-          git archive "$BASE" "$GAME" | tar -xf - -C "$OLD"
+          git archive "$BASE" "$GAME/project.godot" "$GAME/main.tscn" "$GAME/icon.svg" "$GAME/scripts" | tar -xf - -C "$OLD"
           mv "$OLD/$GAME" "$OLD/rc2"
+          mkdir -p "$OLD/rc2/tools"
           cp "$GAME/tools/siren_av_smoke.gd" "$OLD/rc2/tools/siren_av_smoke.gd"
           XDG_DATA_HOME="$RUNNER_TEMP/siren-rc2-import" timeout 90 "$GODOT" --headless --path "$OLD/rc2" --editor --import --quit
           XDG_DATA_HOME="$RUNNER_TEMP/siren-rc2-audio" timeout 55 "$GODOT" --display-driver headless --audio-driver Dummy --path "$OLD/rc2" --script res://tools/siren_av_smoke.gd -- audio medical player "$OUT/rc2" measure-rc2 | tee "$LOG"
