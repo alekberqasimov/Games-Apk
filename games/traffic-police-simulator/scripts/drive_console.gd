@@ -20,6 +20,7 @@ var car
 var keys: Dictionary={}
 var own: Array[Button]=[]
 var context: Array[Button]=[]
+var duty_actions: Array[Button]=[]
 var hidden_info: Array[Control]=[]
 var gear:="D"
 var parked:=false
@@ -222,7 +223,7 @@ func sync() -> void:
 			g.apply_climate()
 			for b in own:
 				b.visible=false
-			for b in keys.values()+context:
+			for b in keys.values()+context+duty_actions:
 				b.modulate=Color.WHITE
 				b.clip_text=false
 				b.add_theme_font_size_override("font_size",int(b.get_meta("original_px",20)))
@@ -245,7 +246,10 @@ func sync() -> void:
 	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.fuel_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
 		if b.visible:
 			context.append(b)
-	for b in keys.values()+context:
+	duty_actions.clear()
+	for b in [g.end_shift_button,g.handback_button]:
+		if b.visible: duty_actions.append(b)
+	for b in keys.values()+context+duty_actions:
 		if not b.has_meta("original_px"):
 			b.set_meta("original_px",b.get_theme_font_size("font_size"))
 		if not b.clip_text or b.modulate.a!=0.0:
@@ -272,6 +276,9 @@ func layout(screen: Vector2) -> void:
 	g.overlay.map_rect=Rect2(w-166,92,146,146)
 	for i in range(context.size()):
 		g.place_control(context[i],Rect2(w-390,92+i*53,213,47))
+	# Service actions stay below the panel, above steering at every dashboard size.
+	for i in range(duty_actions.size()):
+		g.place_control(duty_actions[i],Rect2(20,213+i*51,240,44))
 	panel_rect=Rect2(w*0.5-240,205,424,252)
 	for i in range(OPTIONS.size()):
 		place(OPTIONS[i],panel_rect.position.x+12+(i%2)*203,217+floori(i/2.0)*47,197,42)
@@ -396,7 +403,7 @@ func tool_row() -> void:
 		var id: String=TOOLS[i]
 		if i in [0,1] and not keys[id].visible: continue
 		var r:=area(id)
-		if g.taxi.active() and id=="exit": names[i]="В парк"
+		if g.profession=="taxi" and g.taxi.active() and id=="exit": names[i]="В парк"
 		var ink: Color=[RED,ICE,GREEN,Color("#77b5ff"),GREEN,ICE,ICE,ICE,ICE,RED][i]
 		var on: bool=active[i] or g.action_touches.values().has(keys[id])
 		var outline:=ink if on else EDGE
@@ -430,9 +437,9 @@ func information() -> void:
 			draw_set_transform(Vector2(size.x,0),0,Vector2(-1,1))
 			draw_texture_rect(mirror.get_texture(),r,false)
 			draw_set_transform(Vector2.ZERO)
-	for b in context:
+	for b in context+duty_actions:
 		var r:=b.get_rect()
-		var tag: Color=GOLD if b in [g.stop_button,g.abort_button,g.dispatch_cancel_button] else ICE
+		var tag: Color=GOLD if b in [g.stop_button,g.abort_button,g.dispatch_cancel_button,g.end_shift_button] else ICE
 		box(r,Color("#204461f5") if g.action_touches.values().has(b) else DARK,10,EDGE)
 		box(Rect2(r.position+Vector2(4,11),Vector2(3,25)),tag,2)
 		caption(r.grow(-6),b.text,18,DIM if b.disabled else WHITE)

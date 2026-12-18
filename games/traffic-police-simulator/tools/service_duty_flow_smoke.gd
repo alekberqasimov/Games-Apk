@@ -30,6 +30,31 @@ func place_on_road(p: Vector3,angle: float) -> void:
 	g.patrol_car.speed=0.0
 	g.officer.position=p
 	g.update_hud()
+func assert_duty_touch_layout(role: String) -> void:
+	for safe in [Rect2(Vector2(65,24),Vector2(670,432)),Rect2(Vector2(65,24),Vector2(2210,1032))]:
+		g.fit_interface(safe)
+		g.dash.scale_index=2
+		g.dash.inset_index=2
+		for mode in range(3):
+			g.drive_mode=mode
+			g.update_hud()
+			check(g.end_shift_button.visible,"compact end shift visible")
+			check(g.handback_button.visible if role!="police" else not g.handback_button.visible,"handback at the correct location")
+			for b in [g.end_shift_button,g.handback_button]:
+				if not b.visible: continue
+				var r: Rect2=g.ui.transform*b.get_rect()
+				check(safe.encloses(r) and g.hit_button(b.get_rect().get_center())==b,"true touch ownership "+b.text)
+				for other in g.action_buttons:
+					if other==b or not other.visible: continue
+					var rect: Rect2=g.ui.transform*other.get_rect()
+					check(not r.grow(-1).intersects(rect),b.text+" compact overlap "+other.text)
+		tap(g.dash.keys["setup"])
+		check(g.dash.settings and not g.end_shift_button.visible and not g.handback_button.visible,"settings hides both independent duty actions")
+		tap(g.dash.keys["close"])
+		check(not g.dash.settings and g.end_shift_button.visible,"settings returns to the current safe HUD")
+	# Perform the actual end-shift tap on the original problematic short/notched HUD.
+	g.fit_interface(Rect2(Vector2(65,24),Vector2(670,432)))
+	g.update_hud()
 func run() -> void:
 	if FileAccess.file_exists("user://patrol_profile.cfg"): quit(2); return
 	var role: String=OS.get_cmdline_user_args()[0]
@@ -82,6 +107,7 @@ func run() -> void:
 	check((g.dispatch.phase if role=="police" else g.taxi.phase)==phase,"exit preserves open work")
 	tap(g.enter_button)
 	check(g.driving and g.patrol_car.transform==pose and (g.dispatch.phase if role=="police" else g.taxi.phase)==phase,"re-enters same vehicle, same assignment")
+	assert_duty_touch_layout(role)
 	# Active physical responder is intentionally in progress at shift closure.
 	g.service_radio.phase="outbound"
 	g.service_radio.car.show()
@@ -113,5 +139,5 @@ func run() -> void:
 	check(g.profession==role and g.workplace_button.text.contains("Подтвердить"),"resign stays a separate explicit action")
 	tap(g.workplace_button)
 	check(g.profession=="none" and g.career.balance==result,"resignation preserves accrued balance without old handback gate")
-	if failures==0: print("DUTY_FLOW_OK role=",role," wallet=",result)
+	if failures==0: print("DUTY_FLOW_OK role=",role," wallet=",result," compact_touch=true cab_settings=true")
 	quit(0 if failures==0 else 1)
