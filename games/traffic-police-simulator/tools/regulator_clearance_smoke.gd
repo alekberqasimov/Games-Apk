@@ -27,7 +27,12 @@ func probe():
 	var routes:=0
 	var segments:=0
 	var violating:=0
+	# For each node test the same protected route table used when the player enters.
 	for e in g.roads.edges:
+		if not g.roads.set_manual(e.to,-1,0):
+			printerr("REGULATOR_FAIL activate fixture")
+			quit(1)
+			return
 		for n in g.roads.choices(e.id):
 			var path: Dictionary=g.roads.connectors[g.roads.connector_key(e.id,n)]
 			var pts: PackedVector3Array=path.points
@@ -39,6 +44,27 @@ func probe():
 			if single<Game.REGULATOR_RING_RADIUS:
 				violating+=1
 			routes+=1
+	g.roads.clear_manual()
+	# Do not replace a curve underneath a car; after release restore original
+	# timings for unattended intersections (including 60 Hz station journeys).
+	var key=-1
+	g.roads.set_manual(4,-1,0)
+	for saved in g.roads.regulator_originals[4]:
+		key=saved
+		break
+	if key<0:
+		quit(1)
+		return
+	var normal=g.roads.regulator_originals[4][key]
+	var protected=g.roads.connectors[key]
+	g.roads.reserve(4,910)
+	g.roads.clear_manual()
+	var held: bool=g.roads.connectors[key]==protected and not g.roads.set_manual(4,-1,0)
+	g.roads.release(4,910)
+	if not held or g.roads.connectors[key]!=normal:
+		printerr("REGULATOR_FAIL changed occupied or unattended turn")
+		quit(1)
+		return
 	if violating>0 or routes==0:
 		printerr("REGULATOR_FAIL intersecting_routes=",violating," of ",routes," minimum_clearance=",worst)
 		quit(1)
@@ -53,6 +79,9 @@ func probe():
 		quit(1)
 		return
 	g.officer.position=g.roads.nodes[node]+Vector3(0,0.08,0)
+	for wait in range(240):
+		if g.roads.junction_available(node): break
+		g.advance_traffic(0.05)
 	g.toggle_traffic_control()
 	if g.roads.manual_node!=node:
 		printerr("REGULATOR_FAIL could not enter centre ring")

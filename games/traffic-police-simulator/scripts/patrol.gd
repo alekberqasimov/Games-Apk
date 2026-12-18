@@ -8665,12 +8665,15 @@ func toggle_traffic_control() -> void:
 		notice="Встаньте внутрь голубого круга в центре перекрёстка (1,5 м)."
 		update_hud()
 		return
+	if not roads.set_manual(node,-1,clock):
+		notice="Дождитесь, пока машина освободит перекрёсток, затем начните регулирование."
+		update_hud()
+		return
 	traffic_job_node=-1
 	officer.position=Vector3(roads.nodes[node].x,officer.position.y,roads.nodes[node].z)
 	traffic_initial=queued_traffic(node)
 	traffic_passed=0
 	traffic_started=clock
-	roads.set_manual(node,-1,clock)
 	update_regulator_marker()
 	baton.visible=true
 	selected=-1

@@ -28,6 +28,9 @@ var connectors: Dictionary={}
 # Immutable directed adjacency, built once; consumers must not mutate it.
 var lane_choices: Array=[]
 var owners: Dictionary={}
+# Only the occupied regulator island uses alternate left turns. Ordinary trips
+# retain their verified geometry and timing. Never switch a moving car's path.
+var regulator_originals: Dictionary={}
 var parallel_lanes: Dictionary={}
 var manual_node := -1
 var manual_axis := -1
@@ -36,13 +39,40 @@ var manual_ready := 0.0
 func set_manual(node: int,axis: int,clock: float) -> bool:
 	if node<0 or node>=nodes.size() or axis < -1 or axis>1:
 		return false
+	if manual_node!=node:
+		if owners.has(node):
+			return false
+		clear_manual()
+		activate_regulator_curves(node)
 	if manual_node!=node or manual_axis!=axis:
 		manual_node=node
 		manual_axis=axis
 		manual_ready=clock+2.0
 	return true
 
+func activate_regulator_curves(node: int) -> void:
+	if regulator_originals.has(node):
+		return
+	var old: Dictionary={}
+	for incoming in edges:
+		if int(incoming["to"])!=node: continue
+		for next in choices(int(incoming["id"])):
+			var dest: Dictionary=edges[next]
+			if posmod(int(dest["dir"])-int(incoming["dir"]),4)!=3: continue
+			var key:=connector_key(int(incoming["id"]),next)
+			old[key]=connectors[key]
+			connectors[key]=make_connector(incoming,dest,true)
+	regulator_originals[node]=old
+
+func restore_regulator_curves(node: int) -> void:
+	if not regulator_originals.has(node) or owners.has(node):
+		return
+	var old: Dictionary=regulator_originals[node]
+	for key in old: connectors[key]=old[key]
+	regulator_originals.erase(node)
+
 func clear_manual() -> void:
+	restore_regulator_curves(manual_node)
 	manual_node=-1
 	manual_axis=-1
 	manual_ready=0.0
@@ -109,6 +139,7 @@ func prepare() -> void:
 	connectors.clear()
 	lane_choices.clear()
 	owners.clear()
+	regulator_originals.clear()
 	parallel_lanes.clear()
 	# Preserve core node/edge indexes for saved assumptions and regression fixtures.
 	for z in range(-1,2):
@@ -167,7 +198,7 @@ static func occupies(c: Dictionary,edge_id: int) -> bool:
 func connector_key(incoming: int, outgoing_id: int) -> int:
 	return incoming*1000+outgoing_id
 
-func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
+func make_connector(in_edge: Dictionary,out_edge: Dictionary,protect_island: bool=false) -> Dictionary:
 	var a: Vector3=in_edge["end"]
 	var b: Vector3=out_edge["start"]
 	var v1:=direction_vector(int(in_edge["dir"]))
@@ -175,7 +206,7 @@ func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
 	var handle:=7.0 if in_edge["dir"]==out_edge["dir"] else 9.0
 	# A long left-turn handle previously cut through the regulator's marked island.
 	# Keep endpoint positions/headings and cached topology; bend left turns earlier.
-	if posmod(int(out_edge["dir"])-int(in_edge["dir"]),4)==3:
+	if protect_island:
 		handle=2.25
 	var c1:=a+v1*handle
 	var c2:=b-v2*handle
@@ -251,6 +282,8 @@ func reserve(node: int, car_id: int) -> void:
 func release(node: int,car_id: int) -> void:
 	if int(owners.get(node,-1))==car_id:
 		owners.erase(node)
+		if node!=manual_node:
+			restore_regulator_curves(node)
 
 func validate() -> int:
 	assert(nodes.size()==JUNCTION_COUNT)
