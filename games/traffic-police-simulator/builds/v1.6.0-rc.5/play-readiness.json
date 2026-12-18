@@ -1,0 +1,75 @@
+{
+  "assessment": "NOT_PLAY_READY",
+  "scope": "APK evidence, not a console or policy determination",
+  "manifest": {
+    "package": "az.demo.trafficpolice.test",
+    "version_code": 63,
+    "version_name": "1.6.0-rc.5",
+    "min_sdk": 21,
+    "target_sdk": 34,
+    "permissions": []
+  },
+  "signer_sha256_from_ci": "447813540af0c5f5841f51d819ca0dba679d2f6fd4e1548f33e2d77efe72eef5",
+  "libraries": {
+    "lib/arm64-v8a/libc++_shared.so": {
+      "abi": "arm64-v8a",
+      "stored": false,
+      "load_segments_16k": false,
+      "elf_loads": [
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": true
+        },
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": false
+        },
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": false
+        }
+      ]
+    },
+    "lib/arm64-v8a/libgodot_android.so": {
+      "abi": "arm64-v8a",
+      "stored": false,
+      "load_segments_16k": false,
+      "elf_loads": [
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": true
+        },
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": false
+        },
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": false
+        },
+        {
+          "alignment": 4096,
+          "offset_congruent_16k": false
+        }
+      ]
+    },
+    "lib/armeabi-v7a/libc++_shared.so": {
+      "abi": "armeabi-v7a",
+      "stored": false
+    },
+    "lib/armeabi-v7a/libgodot_android.so": {
+      "abi": "armeabi-v7a",
+      "stored": false
+    }
+  },
+  "open": [
+    "PUBLIC_TEST_PACKAGE_OR_SIGNER_NOT_FOR_PLAY",
+    "TARGET_SDK_BELOW_36",
+    "NATIVE_16KB_FIX_REQUIRED:lib/arm64-v8a/libc++_shared.so",
+    "NATIVE_16KB_FIX_REQUIRED:lib/arm64-v8a/libgodot_android.so",
+    "STORE_AAB_AND_SPLIT_APK_NOT_VERIFIED",
+    "PROTECTED_UPLOAD_KEY_AND_PLAY_APP_SIGNING_NOT_VERIFIED",
+    "PHYSICAL_ANDROID_UPGRADE_AND_THERMAL_GATE_PENDING",
+    "STORE_LISTING_CONTENT_RATING_AND_PRIVACY_REVIEW_PENDING"
+  ]
+}
