@@ -217,8 +217,23 @@ func start_reaction(key: int, behavior: String, node: Node3D, source_index: int,
 	g.notice="Проверенный человек побежал. Догоните пешком." if behavior=="flee" else "Человек резко приблизился. Отступите или задержите его."
 	return true
 
+func pause_verified_reaction(key: int,seconds: float) -> bool:
+	if reaction.is_empty() or int(reaction.key)!=key or not reaction.kind in ["flee","threat"]: return false
+	reaction["marker_pause"]=minf(6.0,maxf(float(reaction.get("marker_pause",0.0)),seconds))
+	reaction["shove"]=false
+	return true
+
 func tick_reaction(dt: float) -> void:
 	if reaction.is_empty(): return
+	if float(reaction.get("marker_pause",0.0))>0.0:
+		reaction.marker_pause=maxf(0.0,float(reaction.marker_pause)-dt)
+		var halted: Node3D=reaction.node
+		var posed: Dictionary=city.by_key(int(reaction.key))
+		if not posed.is_empty():
+			for limb in posed.arms: (limb as Node3D).rotation.x=-0.52
+			for limb in posed.legs: (limb as Node3D).rotation.x=0.0
+		city.face(halted,g.officer.position)
+		return
 	reaction.elapsed=float(reaction.elapsed)+dt
 	var n: Node3D=reaction.node
 	var delta: Vector3=n.position-g.officer.position

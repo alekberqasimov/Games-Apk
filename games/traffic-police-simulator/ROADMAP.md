@@ -1,3 +1,9 @@
+## 1.6.0-rc.4 candidate: whole-game regression and city services
+
+- Native audit covers all four jobs, live traffic, social/police dispatch, save and economy, controls and actual siren output. Added three real interiors, fuel and map counters, and fixed verified state bugs. See [the coverage matrix](docs/FULL_GAME_AUDIT_QA.md).
+- Before stable: verify in-place update and retained progress on physical Android, run the complete job/shop/empty fuel/room checklist, confirm audible sirens and visible lenses across mobile quality settings, and check crowded-city frame pacing and heat during a 20–30 min play session.
+- Carryover: property ownership, detailed clinical gameplay and new professions are outside the candidate. Running police dispatch/short-lived street events and reserve runs intentionally restart at safe states, not mid-animation.
+
 ## 1.5 candidate: social city and police contacts
 
 Android Test 1.6.0-rc.2: [district events, routed assistance and siren/yield acceptance](docs/INCIDENTS_AND_RESPONSE_QA.md). New interior, fuel, equipment and spending work remains staged separately.

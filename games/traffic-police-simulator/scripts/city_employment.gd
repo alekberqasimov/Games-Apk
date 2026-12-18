@@ -1,4 +1,5 @@
 extends RefCounted
+const Vehicle=preload("res://scripts/patrol_vehicle.gd")
 const ROLES := ["police","taxi","medical","fire"]
 const SHOP := Vector3(-8.4,0.16,23.5)
 const PERSONAL_BAY := Vector3(-7.76,0.08,26.5)
@@ -60,8 +61,9 @@ func restore(g,d: Dictionary) -> void:
 	own_car=d.get("personal",false)==true
 	var park: Variant=d.get("park",PERSONAL_BAY)
 	var heading:=float(d.get("yaw",PI))
-	personal_pos=park if park is Vector3 and is_finite(heading) and (curb_valid(g,park,heading) or public_park_save(g,park,heading)) else PERSONAL_BAY
-	personal_yaw=heading if personal_pos!=PERSONAL_BAY else PI
+	var legal: bool=park is Vector3 and is_finite(heading) and (curb_valid(g,park,heading) or public_park_save(g,park,heading))
+	personal_pos=park if legal else PERSONAL_BAY
+	personal_yaw=heading if legal else PI
 	personal_driving=false
 
 func blocked_cases(g) -> bool:
@@ -144,10 +146,9 @@ func curb_valid(g, p: Vector3, angle: float) -> bool:
 	return false
 
 func public_park_save(g,p: Vector3,angle: float) -> bool:
-	if not p.is_finite() or absf(cos(angle))<0.955: return false
 	for zone in ["market","cinema"]:
 		for slot in g.parking.CENTERS[zone]:
-			if absf(slot.x-p.x)<0.34 and absf(slot.z-p.z)<0.61: return true
+			if g.parking.fits_pose(p,angle,Vehicle.HALF_WIDTH,Vehicle.HALF_LENGTH,slot): return true
 	return false
 
 func near_personal(g) -> bool:

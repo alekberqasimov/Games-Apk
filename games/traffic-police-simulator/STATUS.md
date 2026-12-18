@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.4 · Full-game regression and city services
+
+Separate **Android Test candidate**, versionCode 62, based on verified 1.6.0-rc.3 source `91d2f7ac467277bf600bbc1473407acf5e133cc3`. Main and all earlier candidates remain untouched. Scope includes three playable interiors, paid per-vehicle fuel, fictional arcade light marker and five targeted reliability fixes. The [whole-game coverage matrix and Android procedure](docs/FULL_GAME_AUDIT_QA.md) separate simulator evidence from outstanding physical checks.
+
+Stable is not authorized; in-place installation, touch/audio on a phone and a 20–30 min thermal test are pending. See the Android CI evidence appended by the workflow upon success.
+
+---
+
 # Traffic Police 1.6.0-rc.3 · Siren and roof-flash hotfix
 
 Separate Android Test candidate, code 61, based on verified 1.6.0-rc.2 source `4081d32971ee152cd0dab75ec2fac25303d79274`. Corrects missing/weak siren cues only: unoccluded rooftop lenses on Low/Ultra Low, audible player and routed spatial mixes, and service HUD availability at checkout. Prior branches and unrelated mechanics unchanged. [Audio, rendered-pixel evidence and phone steps](docs/SIREN_AV_QA.md). Physical Android follow-up pending.

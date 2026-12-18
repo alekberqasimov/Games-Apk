@@ -120,7 +120,7 @@ func settle(district: String) -> void:
 		"patrol":
 			var key: int=info.unit
 			ambient_units.erase(key)
-			if key<g.cars.size() and not g.crew_radio_jobs.has(key) and not g.transfers.jobs.has(key):
+			if key<g.cars.size() and key!=g.escort_unit_id and not g.crew_radio_jobs.has(key) and not g.transfers.jobs.has(key):
 				g.restore_radio_unit(key,{"goals":info.old_goals})
 			if is_instance_valid(info.lights): info.lights.queue_free()
 		_: g.social.end_gathering(int(info.zone))

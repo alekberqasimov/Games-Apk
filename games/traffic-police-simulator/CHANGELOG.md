@@ -1,3 +1,11 @@
+## 1.6.0-rc.4 (Android Test, code 62) · Whole-game audit and city services
+
+- Opened the police station, hospital and fire depot as walkable rooms with four workers each, same-door return and contextual interactions. The hospital has four occupied beds; police has a live report, without extra promotion hurdles or payouts.
+- Added three actual fueling forecourts; occupied cab/vehicle, correct pump pose, stopped speed and wallet authorization apply. Each supported vehicle keeps its own tank. Empty vehicles stop; the player can leave them, get a limited reserve under the recovery rules or still return an exactly parked fleet vehicle.
+- Added a deliberately fictional, police-duty light marker and replenishment at a map counter: finite charges, line-of-sight, visible reactions, no damage and no automatic detention. An inappropriate use is logged and costs reputation.
+- Fixed a failed EMS tow leaving a freed traffic obstacle, exact public bay losing a correctly parked personal car during reload, and ambient patrol double-assignment/route overwrite during custody or escort. Added backup/recovery for interrupted saves and prevented repeated loads duplicating case history.
+- Preserved real road, taxi, social, police and HUD regressions plus measured siren audio/pixel gates. Added direct entry-point regressions and interior renders. Phone performance is not signed off.
+
 # 1.5.0-rc.2 • Park and plaza camera clearance (Android Test)
 
 ## 1.6.0-rc.3 (Android Test, code 61)

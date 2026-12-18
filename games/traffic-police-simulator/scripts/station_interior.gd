@@ -3,7 +3,7 @@ extends RefCounted
 const ORIGIN := Vector3(310,0,0)
 const ENTRY := Vector3(310,0.16,6.6)
 const ZONES := [
-	{"name":"Кабинет инспектора","point":Vector3(-7.5,0,-3.0),"action":"Личное дело"},
+	{"name":"Рапорт и аттестация","point":Vector3(-7.5,0,-3.0),"action":"Подать рапорт · звание"},
 	{"name":"Диспетчерская","point":Vector3(0,0,-3.0),"action":"Журнал вызовов"},
 	{"name":"Раздевалка","point":Vector3(7.5,0,-3.0),"action":"Сменить жилет"}
 ]

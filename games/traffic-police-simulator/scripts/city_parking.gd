@@ -62,15 +62,15 @@ func build() -> void:
 		marker.visibility_range_end=52.0
 		signs[role]=marker
 
-func fits(car,center: Vector3) -> bool:
-	if absf(car.speed)>0.42 or absf(car.position.y-center.y)>0.45: return false
-	var angle:=float(car.rotation.y)
+func fits_pose(p: Vector3,angle: float,w: float,l: float,center: Vector3) -> bool:
+	if not p.is_finite() or not is_finite(angle) or absf(p.y-center.y)>0.45: return false
 	if absf(cos(angle))<0.955: return false
-	var w:=float(car.hull_width)
-	var l:=float(car.hull_length)
 	var lateral:=absf(cos(angle))*w+absf(sin(angle))*l
 	var longitudinal:=absf(sin(angle))*w+absf(cos(angle))*l
-	return absf(car.position.x-center.x)+lateral<SLOT_HALF.x and absf(car.position.z-center.z)+longitudinal<SLOT_HALF.y
+	return absf(p.x-center.x)+lateral<SLOT_HALF.x and absf(p.z-center.z)+longitudinal<SLOT_HALF.y
+
+func fits(car,center: Vector3) -> bool:
+	return absf(car.speed)<=0.42 and fits_pose(car.position,car.rotation.y,car.hull_width,car.hull_length,center)
 
 func parked(role: String,car) -> bool:
 	if not CENTERS.has(role): return false

@@ -162,6 +162,13 @@ func priority_near_crossing(center: Vector3,units: Array[Node3D]) -> bool:
 			return true
 	return false
 
+func startle(key: int,clock: float) -> void:
+	for p in people:
+		if p.citizen_id!=key or p.crossing: continue
+		p["marker_startle_until"]=clock+3.0
+		p.ready=maxf(float(p.ready),clock+3.2)
+		break
+
 func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,priority_units: Array[Node3D]=[],weather_factor: float=1.0,vehicle_index=null) -> void:
 	for person in people:
 		var junction: int=person["junction"]
@@ -171,6 +178,10 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 		var a: Vector3=person["a"]
 		var b: Vector3=person["b"]
 		if not person["crossing"]:
+			if person.has("marker_startle_until"):
+				var remaining: float=float(person.marker_startle_until)-clock
+				for arm in person.arms: (arm as Node3D).rotation.x=-0.88*clampf(remaining,0.0,1.0)
+				if remaining<=0.0: person.erase("marker_startle_until")
 			# Voluntary contact only on the sidewalk; never hold a crossing.
 			if int(person["id"])==contact_id:
 				continue

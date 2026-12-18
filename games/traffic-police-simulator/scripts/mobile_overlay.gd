@@ -4,6 +4,7 @@ const RoadNetwork = preload("res://scripts/road_network.gd")
 var joy_center:=Vector2(128,594)
 var joy_radius:=78.0
 var joy_vector:=Vector2.ZERO
+var fuel_points: Array[Vector2]=[]
 var map_rect:=Rect2(1100,82,144,144)
 var player_pos:=Vector2.ZERO
 var player_yaw:=0.0
@@ -37,6 +38,7 @@ var social_points: Array[Vector2]=[]
 var station_pos:=Vector2(8.6,-21.0)
 var indoors:=false
 var interior_pos:=Vector2.ZERO
+var interior_kind:=""
 var response_visible:=false
 var response_pos:=Vector2.ZERO
 var rain_strength := 0.0
@@ -82,10 +84,23 @@ func _draw() -> void:
 		var center:=map_rect.get_center()
 		var scale:=5.0
 		draw_rect(Rect2(center-Vector2(12,8)*scale,Vector2(24,16)*scale),Color("#627c8a"),false,2.0)
-		for x in [-4.0,4.0]:
-			draw_line(center+Vector2(x,-8)*scale,center+Vector2(x,1.7)*scale,Color("#95aab6"),2.0,true)
-		for x in [-7.5,0.0,7.5]:
-			draw_circle(center+Vector2(x,-3)*scale,5.0,Color("#70d6e8"))
+		var points: Array[Vector2]=[]
+		match interior_kind:
+			"medical":
+				points.assign([Vector2(-5.6,2.1),Vector2(2.15,-3.50)])
+				for x in [4.22,8.85]:
+					for z in [-5.12,-1.40]:
+						draw_rect(Rect2(center+Vector2(x-0.73,z-1.26)*scale,Vector2(1.46,2.52)*scale),Color("#7faeb6"))
+			"fire":
+				points.assign([Vector2(6.10,-2.55),Vector2(-5.80,1.65)])
+				draw_rect(Rect2(center+Vector2(-6.88,-4.64)*scale,Vector2(2.10,4.51)*scale),Color("#cd856d"))
+			_:
+				for x in [-4.0,4.0]:
+					draw_line(center+Vector2(x,-8)*scale,center+Vector2(x,1.7)*scale,Color("#95aab6"),2.0,true)
+				points.assign([Vector2(-7.5,-3),Vector2(0,-3),Vector2(7.5,-3)])
+		for pt in points:
+			draw_circle(center+pt*scale,4.5,Color("#70d6e8"))
+		draw_rect(Rect2(center+Vector2(-1.9,6.55)*scale,Vector2(3.8,0.61)*scale),Color("#f1cc7c"))
 		draw_circle(center+interior_pos*scale,4.0,Color.WHITE)
 		return
 	for axis in RoadNetwork.AXES:
@@ -127,6 +142,10 @@ func _draw() -> void:
 	if social_scene_visible:
 		var scene:=map_point(social_scene_pos)
 		draw_arc(scene,6.8,0,TAU,16,Color("#ffad6a"),2.0,true)
+	for pos in fuel_points:
+		var fuel:=map_point(pos)
+		draw_rect(Rect2(fuel-Vector2(3.1,3.1),Vector2(6.2,6.2)),Color("#ffbc57"),false,1.1)
+		draw_line(fuel+Vector2(0,-2.8),fuel+Vector2(0,1.4),Color("#ffe8b9"),1.1,true)
 	for pos in venue_positions:
 		var poi:=map_point(pos)
 		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)

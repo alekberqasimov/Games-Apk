@@ -295,7 +295,7 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 			if near:
 				var lane: Vector3=p.get("leave_direction",Vector3.BACK)
 				var step_target:=node.position+lane*(step*1.38)
-				if game.walkable(step_target) and not game.RoadNetwork.corridor(Vector2(step_target.x,step_target.z),-0.15):
+				if game.guest_step(node,step_target) and not game.RoadNetwork.corridor(Vector2(step_target.x,step_target.z),-0.15):
 					node.position=step_target
 					face(node,step_target+lane)
 				for i in range(2): (p.legs[i] as Node3D).rotation.x=0.48*sin(clock_acc*7.0)*(-1.0 if i==0 else 1.0)
@@ -358,6 +358,18 @@ func wake(p: Dictionary) -> void:
 	if p.state=="sleeping":
 		set_pose(p,"standing")
 		p.until=clock_acc+18.0
+
+func startle(key: int,origin: Vector3) -> void:
+	var guest:=by_key(key)
+	if guest.is_empty(): return
+	var actor: Node3D=guest.node
+	var before:=actor.position
+	set_pose(guest,"walking")
+	actor.position=before
+	guest["leaving_until"]=clock_acc+3.8
+	guest["leave_direction"]=Vector3(0,0,1.0 if actor.position.z>=origin.z else -1.0)
+	guest.away_until=clock_acc+12.0
+	guest.until=guest.away_until
 
 func depart(key: int, shift: int, action: String) -> void:
 	var p:=by_key(key)

@@ -1,3 +1,7 @@
+## Android Test 1.6.0-rc.4: аудит, помещения и топливо
+
+У участка, больницы и пожарного депо есть входы в рабочие помещения. На трёх АЗС можно заправиться с игрового кошелька; запас сохраняется отдельно для машин. У участка доступен условный световой маркер для полицейского на смене: он не наносит урон и не заменяет проверку и оформление. [Проверенные сценарии и приёмка на телефоне](docs/FULL_GAME_AUDIT_QA.md).
+
 ## Android Test 1.5.0-rc.2: люди, проверки и живые вызовы
 
 Android Test 1.6.0-rc.2: [district events, routed assistance and siren/yield acceptance](docs/INCIDENTS_AND_RESPONSE_QA.md). New interior, fuel, equipment and spending work remains staged separately.

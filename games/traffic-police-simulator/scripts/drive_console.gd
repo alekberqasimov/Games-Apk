@@ -28,7 +28,10 @@ var scale_index:=1
 var opacity_index:=2
 var inset_index:=0
 var rpm:=850.0
-var fuel:=1.0
+var fuel: float:
+	get: return g.fuel_stops.ratio() if is_instance_valid(g) else 1.0
+	set(value):
+		if is_instance_valid(g): g.fuel_stops.set_level(45.0*value)
 var siren_mix:=40
 var gas_depth:=0.0
 var brake_depth:=0.0
@@ -81,7 +84,7 @@ func write_settings(cfg: ConfigFile) -> void:
 	cfg.set_value("controls","pedal_scale",scale_index)
 	cfg.set_value("controls","opacity",opacity_index)
 	cfg.set_value("controls","inset",inset_index)
-	cfg.set_value("vehicle","fuel",fuel)
+	g.fuel_stops.write_cfg(cfg)
 	cfg.set_value("audio","service_siren",siren_mix)
 	cfg.set_value("graphics","rear_view",mirror_enabled)
 
@@ -89,7 +92,7 @@ func read_settings(cfg: ConfigFile) -> void:
 	scale_index=clampi(int(cfg.get_value("controls","pedal_scale",1)),0,2)
 	opacity_index=clampi(int(cfg.get_value("controls","opacity",2)),0,2)
 	inset_index=clampi(int(cfg.get_value("controls","inset",0)),0,2)
-	fuel=clampf(float(cfg.get_value("vehicle","fuel",1.0)),0.0,1.0)
+	g.fuel_stops.read_cfg(cfg)
 	siren_mix=clampi(int(cfg.get_value("audio","service_siren",40)),0,100)
 	g.apply_siren_volume(siren_mix)
 	mirror_enabled=bool(cfg.get_value("graphics","rear_view",OS.get_name()!="Android"))
@@ -155,12 +158,8 @@ func activate(id: String) -> void:
 			g.notice="Зеркало включено." if mirror_enabled else "Зеркало отключено для плавности."
 			save=true
 		"fill":
-			if absf(car.speed)<=0.4:
-				fuel=1.0
-				g.notice="Бак заправлен."
-				save=true
-			else:
-				g.notice="Для заправки остановитесь."
+			g.fuel_stops.action()
+			return
 	if save and not g.test_mode and not g.preview_mode:
 		g.save_profile()
 	g.update_hud()
@@ -194,8 +193,6 @@ func tick(dt: float,throttle: float,braking: bool) -> void:
 		load=0.6 if kph>2.0 else 0.0
 	var ratio:=1.0+floorf(kph/25.0)*0.61
 	rpm=move_toward(rpm,minf(7100.0,850.0+kph*138.0/ratio+load*1180.0),dt*5200.0)
-	# An arcade gauge only. A low tank cannot strand an active dispatch.
-	fuel=maxf(0.0,fuel-dt*absf(car.speed)*(1.0+0.35*load)/30000.0)
 	gas_depth=move_toward(gas_depth,1.0 if g.held.get("gas",false) or (load>0.0 and not g.navigation.active) else 0.0,dt*9.0)
 	brake_depth=move_toward(brake_depth,1.0 if braking and (g.held.get("brake",false) or Input.is_physical_key_pressed(KEY_SPACE)) else 0.0,dt*11.0)
 	car.update_instruments(dt,rpm,g.overlay.rain_strength>0.0,g.climate.daylight()<0.45)
@@ -242,7 +239,7 @@ func sync() -> void:
 	keys["flash"].visible=g.can_use_siren()
 	keys["siren"].visible=g.can_use_siren()
 	context.clear()
-	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
+	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.fuel_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
 		if b.visible:
 			context.append(b)
 	for b in keys.values()+context:
@@ -444,7 +441,7 @@ func information() -> void:
 
 func preferences() -> void:
 	box(panel_rect,Color("#081522ff"),16,EDGE)
-	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),"Заправить  %d%%"%roundi(fuel*100),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово","Сирена: %d%%"%siren_mix]
+	var texts:=["Размер  %d%%"%roundi(100*SIZES[scale_index]),"Видимость  %d%%"%roundi(100*OPACITY[opacity_index]),"Отступ  %d"%int(INSET[inset_index]),g.fuel_stops.quote(),g.sensitivity_button.text,g.quality_button.text,g.weather_button.text,"Зеркало: ВКЛ" if mirror_enabled else "Зеркало: ВЫКЛ","Готово","Сирена: %d%%"%siren_mix]
 	for i in range(OPTIONS.size()):
 		var r:=area(OPTIONS[i])
 		box(r,Color("#1d5367") if OPTIONS[i]=="close" else Color("#182e40"),9,ICE if OPTIONS[i]=="close" else EDGE)

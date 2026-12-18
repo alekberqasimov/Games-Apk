@@ -451,9 +451,7 @@ func begin_return(update_message:=true) -> void:
 	car.set_siren(false)
 	helper.hide()
 	partner.hide()
-	if is_instance_valid(scene_item):
-		scene_item.queue_free()
-		scene_item=null
+	clear_scene()
 	route=make_goal(home_bay(aid_role),true)
 	if not route.is_empty() and nav.start(g.roads,car):
 		phase="return"
