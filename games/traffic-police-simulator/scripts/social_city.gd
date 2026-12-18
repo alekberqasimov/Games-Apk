@@ -11,7 +11,7 @@ const ZONES := [
 const SLOTS := [
 	[["bench",Vector3(-141.5,0.16,60.0)],["path",Vector3(-130,0.16,57.1)],["talk",Vector3(-120.8,0.16,57.6)],["talk",Vector3(-119.0,0.16,57.7)],["shelter",Vector3(-138.4,0.16,68.3)],["linger",Vector3(-129.0,0.16,69.0)]],
 	[["platform",Vector3(10.6,0.16,35.5)],["platform",Vector3(11.5,0.16,37.2)],["talk",Vector3(10.0,0.16,39.2)],["talk",Vector3(11.6,0.16,39.8)],["bench",Vector3(11.7,0.16,42.85)],["linger",Vector3(10.0,0.16,44.1)]],
-	[["trade",Vector3(-12.0,0.16,-68.9)],["path",Vector3(-9.75,0.16,-68.3)],["talk",Vector3(-11.6,0.16,-66.0)],["talk",Vector3(-10.0,0.16,-65.8)],["trade",Vector3(-12.0,0.16,-63.6)],["shelter",Vector3(-11.4,0.16,-71.8)]],
+	[["trade",Vector3(-12.0,0.16,-68.9)],["path",Vector3(-9.75,0.16,-68.3)],["talk",Vector3(-11.6,0.16,-66.0)],["talk",Vector3(-10.75,0.16,-65.85)],["trade",Vector3(-12.0,0.16,-63.6)],["shelter",Vector3(-11.4,0.16,-71.8)]],
 	[["bench",Vector3(11.65,0.16,-57.2)],["path",Vector3(10.0,0.16,-55.7)],["linger",Vector3(11.8,0.16,-54.2)],["shelter",Vector3(11.65,0.16,-52.0)],["shelter",Vector3(10.1,0.16,-50.9)],["linger",Vector3(11.7,0.16,-47.5)]],
 	[["bench",Vector3(11.5,0.16,62.6)],["talk",Vector3(10.0,0.16,64.8)],["talk",Vector3(11.7,0.16,65.1)],["path",Vector3(10.0,0.16,67.4)],["bench",Vector3(11.6,0.16,69.0)],["linger",Vector3(9.9,0.16,70.3)]]
 ]
@@ -274,7 +274,8 @@ func tick(dt: float,hour: float,viewer: Vector3,police_approaching:=false) -> vo
 			p.motion+=step*1.42
 			var home: Vector3=p.home
 			var direction:=Vector3(1,0,0) if p.zone==0 else Vector3(0,0,1)
-			node.position=home+direction*(sin(float(p.motion))*1.18)
+			var step_target:=home+direction*(sin(float(p.motion))*1.18)
+			if game.guest_step(node,step_target): node.position=step_target
 			face(node,node.position+direction*signf(cos(float(p.motion))))
 			for k in range(2):
 				var swing:=0.48*sin(clock_acc*6.0+float(p.id))*(-1.0 if k==0 else 1.0)

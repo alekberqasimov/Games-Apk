@@ -445,18 +445,20 @@ func decorate_building(root: Node3D, x: float, z: float, h: float, sx: int, sz: 
 		cube(root,Vector3(x-sx*8.03,3.12,z),Vector3(1.02,0.16,8.2),awning)
 		cube(root,Vector3(x,3.52,z-sz*7.66),Vector3(6.8,0.53,0.10),awning)
 
-func street_details(root: Node3D) -> void:
+func street_details(root: Node3D,parking=null) -> void:
 	var steel:=material(Color("#526065"),0.62,0.2)
 	var wood:=material(Color("#9c7658"),0.85)
 	var white:=material(Color("#e2e1d9"),0.8)
 	for side in [-1,1]:
 		for z in [-58,-25,26,59]:
 			var x: float=side*9.25
+			if parking!=null and parking.infrastructure(Vector3(x,0,z),1.1): continue
 			for off in [-0.78,0.78]:
 				cube(root,Vector3(x,0.37,z+off),Vector3(0.48,0.67,0.11),steel)
 			cube(root,Vector3(x,0.72,z),Vector3(0.53,0.10,2.0),wood)
 			cube(root,Vector3(x+side*0.28,1.07,z),Vector3(0.09,0.41,2.0),wood)
 		for z in [-47,-17,17,47]:
+			if parking!=null and parking.infrastructure(Vector3(side*9.6,0,z)): continue
 			cube(root,Vector3(side*9.6,0.46,z),Vector3(0.48,0.86,0.48),steel)
 			cube(root,Vector3(side*9.6,0.90,z),Vector3(0.53,0.08,0.53),white)
 		for i in range(14,90,13):

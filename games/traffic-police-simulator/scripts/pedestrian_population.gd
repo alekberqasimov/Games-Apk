@@ -9,6 +9,7 @@ const WAIT_PROFILES := [1.25,1.0,0.82]
 var varied_behavior := false
 var priority_deferrals := 0
 var contact_id := -1
+var player_body: Node3D
 var people: Array[Dictionary]=[]
 var bodies: Array[Node3D]=[]
 # Two walkers on opposite sides of the same zebra can share a walk phase.
@@ -195,7 +196,7 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 		var segment_length:=a.distance_to(b)
 		var progress:=minf(segment_length,float(person["progress"])+dt*walking_speed(person,weather_factor))
 		var candidate:=a.lerp(b,progress/segment_length)
-		if not point_clear(candidate,cars,patrol,vehicle_index):
+		if (is_instance_valid(player_body) and candidate.distance_squared_to(player_body.position)<0.56*0.56 and candidate.distance_squared_to(player_body.position)<=body.position.distance_squared_to(player_body.position)) or not point_clear(candidate,cars,patrol,vehicle_index):
 			for limb in person["legs"]:
 				(limb as Node3D).rotation.x=0.0
 			for limb in person["arms"]:

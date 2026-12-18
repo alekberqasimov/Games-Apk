@@ -59,6 +59,7 @@ var body_pitch := 0.0
 var body_roll := 0.0
 var motion_decel := 0.0
 var beacon_enabled := false
+var city_space # injected for the player and service navigation units
 
 func axes(angle: float) -> Array[Vector2]:
 	return [Vector2(cos(angle),-sin(angle)),Vector2(-sin(angle),-cos(angle))]
@@ -68,9 +69,9 @@ func road_clear(pos: Vector3, angle: float) -> bool:
 	for x in [-hull_width,hull_width]:
 		for z in [-hull_length,hull_length]:
 			var point:=Vector2(pos.x,pos.z)+basis2[0]*float(x)+basis2[1]*float(z)
-			if not RoadNetwork.corridor(point):
+			if not (city_space.vehicle_ground(point) if city_space!=null else RoadNetwork.corridor(point)):
 				return false
-	return true
+	return city_space==null or city_space.box_clear(pos,angle,hull_width,hull_length)
 
 func overlap_depth(pos: Vector3, angle: float, other: Node3D) -> float:
 	var delta:=Vector2(other.position.x-pos.x,other.position.z-pos.z)
@@ -96,7 +97,7 @@ func move_clear(pos: Vector3,angle: float,obstacles: Array[Node3D],pedestrians: 
 	if not road_clear(pos,angle):
 		return false
 	for other in obstacles:
-		if not is_instance_valid(other) or other==self:
+		if not is_instance_valid(other) or other==self or not other.visible:
 			continue
 		var depth:=overlap_depth(pos,angle,other)
 		if depth>0.0:

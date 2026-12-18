@@ -1,3 +1,9 @@
+# Traffic Police 1.6.0-rc.1 · Streets, bays and dispatch
+
+Separate **Android Test candidate**, code 59, based on verified 1.5.0-rc.2 source `43c966eb5a9bf5ef9daa4d514c25e0ddaa383d00`. Prior candidates and main are not modified. This package is limited to priorities 1–3: physical outdoor navigation, station/public parking and on-duty service radio with a mobile reserve. See [the 15-point engineering and playtest record](docs/STREETS_AND_RADIO_QA.md). Device installation, heat and frame pacing are not signed off; the game is not marked stable.
+
+---
+
 # Traffic Police 1.5.0-rc.2 · Park and plaza camera
 
 Follow-up on isolated branch `traffic-police-v1.5.0-rc.2`, based on tested social-world source `2081b575f941f67f2eeeeb705b9ab1eee73bb509`. Android Test code 58, original package/signing identity. 1.5 RC1 and the 1.4 employment build remain unchanged.

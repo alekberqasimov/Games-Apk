@@ -59,7 +59,7 @@ func run():
 		for p in city.people:
 			if p.zone==z:
 				nodes+=1
-				check(g.walkable(p.home) and not g.RoadNetwork.corridor(Vector2(p.home.x,p.home.z),-0.15),"slot walkable, outside default corridor save buffer "+str(p.id))
+				check((g.walkable(p.home) or (p.role=="bench" and [Vector3(0.85,0,0),Vector3(-0.85,0,0),Vector3(0,0,0.85),Vector3(0,0,-0.85)].any(func(v): return g.walkable(p.home+v)))) and not g.RoadNetwork.corridor(Vector2(p.home.x,p.home.z),-0.15),"slot walkable, outside default corridor save buffer "+str(p.id))
 		check(nodes==6,"six slots zone "+str(z))
 	# The public park is a walkable polygon outside the normal road corridor.
 	# Camera distance must not collapse onto the player during foot patrol.

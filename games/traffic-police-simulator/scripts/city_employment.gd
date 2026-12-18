@@ -60,24 +60,24 @@ func restore(g,d: Dictionary) -> void:
 	own_car=d.get("personal",false)==true
 	var park: Variant=d.get("park",PERSONAL_BAY)
 	var heading:=float(d.get("yaw",PI))
-	personal_pos=park if park is Vector3 and is_finite(heading) and curb_valid(g,park,heading) else PERSONAL_BAY
+	personal_pos=park if park is Vector3 and is_finite(heading) and (curb_valid(g,park,heading) or public_park_save(g,park,heading)) else PERSONAL_BAY
 	personal_yaw=heading if personal_pos!=PERSONAL_BAY else PI
 	personal_driving=false
 
 func blocked_cases(g) -> bool:
-	return not g.no_open_cases() or not g.crew_radio_jobs.is_empty() or not g.transfers.jobs.is_empty() or g.field_support.active() or g.escort_unit_id>=0 or (g.response_id>=0 and g.response_role!="return")
+	return g.service_radio.active() or not g.no_open_cases() or not g.crew_radio_jobs.is_empty() or not g.transfers.jobs.is_empty() or g.field_support.active() or g.escort_unit_id>=0 or (g.response_id>=0 and g.response_role!="return")
 
 func vehicle_returned(g) -> bool:
-	return not g.driving and not personal_driving and not g.taxi.active() and absf(g.patrol_car.speed)<0.48 and g.patrol_car.position.distance_to(g.STATION_POINT)<13.0
+	return not g.driving and not personal_driving and not g.taxi.active() and g.parking.parked("police",g.patrol_car)
 
 func reason(g) -> String:
-	if g.driving: return "Сначала припаркуйте и сдайте служебную машину."
+	if g.driving: return "Сначала припаркуйте и сдайте служебную машин��."
 	if g.profession=="none": return "Вы не трудоустроены."
 	if not at(g,g.profession): return "Подойдите к стойке своей базы: "+PLACES[g.profession]+"."
 	if blocked_cases(g): return "Завершите открытое дело, передачу задержанного или выезд экипажа."
 	if g.taxi.active(): return "Закройте выезд и сдайте машину у своей базы."
 	if g.profession=="police":
-		if not vehicle_returned(g): return "Верните патрульную машину к синей отметке участка и выйдите."
+		if not vehicle_returned(g): return "Припаркуйте машину целиком в размеченном месте «P · ДПС», остановитесь и выйдите."
 		if g.career.active: return "Закройте полицейскую смену у стойки участка."
 	return ""
 
@@ -143,6 +143,13 @@ func curb_valid(g, p: Vector3, angle: float) -> bool:
 				if clear: return true
 	return false
 
+func public_park_save(g,p: Vector3,angle: float) -> bool:
+	if not p.is_finite() or absf(cos(angle))<0.955: return false
+	for zone in ["market","cinema"]:
+		for slot in g.parking.CENTERS[zone]:
+			if absf(slot.x-p.x)<0.34 and absf(slot.z-p.z)<0.61: return true
+	return false
+
 func near_personal(g) -> bool:
 	return own_car and not personal_driving and not g.indoors and g.officer.position.distance_squared_to(personal_pos)<5.5*5.5
 
@@ -184,7 +191,7 @@ func drive_personal(g) -> void:
 func park_personal(g) -> void:
 	if not personal_driving or not g.driving: return
 	var c=g.patrol_car
-	if absf(c.speed)>0.45 or not curb_valid(g,c.position,c.rotation.y):
+	if absf(c.speed)>0.45 or (not curb_valid(g,c.position,c.rotation.y) and not g.parking.parked("market",c) and not g.parking.parked("cinema",c)):
 		g.notice="Остановитесь вдоль обочины, не на перекрёстке."
 		g.update_hud()
 		return
@@ -253,4 +260,5 @@ func build(g) -> void:
 	g.add_child(personal_stand)
 	g.art.make_vehicle(personal_stand,Color("#47728c"),0,false,"PRIVATE")
 	g.art.optimize_civilian(personal_stand)
+	g.parked_bodies.append(personal_stand)
 	sync_park()

@@ -69,9 +69,9 @@ func build_facade(g, helper, role: String) -> void:
 			for j in range(4):
 				art.cube(g,Vector3(12.72,0.72+j*0.39,zz),Vector3(0.11,0.047,3.93),trim)
 			helper.label3(g,"0%d"%(i+1),Vector3(12.65,2.41,zz),0.006,Color("#ffe4c0"),-PI/2)
-	# Low, curbside service counter; does not protrude into the driveable corridor.
-	art.cube(g,Vector3(9.77,0.76,z-2),Vector3(0.22,1.50,0.24),trim)
-	art.cube(g,Vector3(9.77,1.51,z-2),Vector3(0.32,0.19,0.55),lit)
+	# Wall-mounted desk beacon: keep both marked exits physically clear.
+	art.cube(g,Vector3(12.68,0.76,z-2),Vector3(0.22,1.50,0.24),trim)
+	art.cube(g,Vector3(12.68,1.51,z-2),Vector3(0.32,0.19,0.55),lit)
 	art.cube(g,Vector3(8.95,0.158,z),Vector3(0.26,0.019,5.6),lit)
 	for end in [-1,1]:
 		art.cube(g,Vector3(9.46,0.158,z+end*2.74),Vector3(1.18,0.019,0.16),lit)
@@ -106,12 +106,14 @@ func dress_truck(g, root: Node3D, role: String) -> void:
 func build(g) -> void:
 	for role in SERVICE_ROLES:
 		var standby:=Node3D.new()
-		standby.position=base(role)+Vector3(2.2,0,0)
+		standby.position=g.parking.pose(role)
+		standby.rotation.y=g.parking.yaw(role)
 		g.add_child(standby)
 		g.art.make_vehicle(standby,truck_paint(role),1,false,plates(role))
 		dress_truck(g,standby,role)
 		g.art.optimize_civilian(standby)
 		stands[role]=standby
+		g.parked_bodies.append(standby)
 	smoke=Node3D.new()
 	g.add_child(smoke)
 	var material: Material=g.art.material(Color("#8d98a6"),0.96)

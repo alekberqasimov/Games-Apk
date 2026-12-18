@@ -32,6 +32,7 @@ var placard: Label3D
 var cached_goal: Dictionary={}
 var marker_materials: Dictionary={}
 var standby: Node3D
+var world: Node3D
 
 func active() -> bool: return phase!="off"
 func allowed(g) -> bool: return active() and g.profession==role and vehicle_checked_out
@@ -58,8 +59,9 @@ func curb_for(which: String) -> Vector3:
 func base_name() -> String:
 	return "Таксопарк «Янтарь»" if role=="taxi" else public_services.name_for(role)
 func destination_is_base() -> bool:
-	return phase in ["off","home"] or (role=="medical" and phase=="onboard")
+	return phase in ["off","home","awaiting"] or (role=="medical" and phase=="onboard")
 func target() -> Vector3:
+	if phase=="home" and is_instance_valid(world): return world.parking.pose(role)
 	return curb_for(role) if destination_is_base() else STOPS[stop_index()]["point"]
 func place_name() -> String:
 	return base_name() if destination_is_base() else String(STOPS[stop_index()]["name"])
@@ -75,7 +77,7 @@ func restore(d: Dictionary, on_police_duty: bool) -> void:
 	role=saved_role if saved_role in ["taxi","medical","fire"] else "taxi"
 	var p:=String(d.get("phase","off"))
 	if p=="working" and role=="fire": p="pickup" # restart the timed exercise, never the reward
-	if not p in ["pickup","onboard","home"] or (p=="onboard" and role=="fire"): p="off"
+	if not p in ["awaiting","pickup","onboard","home"] or (p=="onboard" and role=="fire"): p="off"
 	phase="off" if on_police_duty else p
 	legacy_order=-1
 	if role=="taxi" and phase in ["pickup","onboard"]:
@@ -139,6 +141,7 @@ func building(g, z: float, kind: int) -> void:
 				art.cube(g,Vector3(-12.84,3.37+row*0.19,z-5.9+col*0.38+row*0.19),Vector3(0.13,0.19,0.19),warm)
 
 func build(g) -> void:
+	world=g
 	target_node.name="TaxiCurb"
 	g.add_child(target_node)
 	var art=g.art
@@ -194,54 +197,40 @@ func tick(g, dt: float) -> void:
 
 func sync_target(g) -> void:
 	target_node.position=target()
-	target_node.visible=allowed(g)
+	target_node.visible=allowed(g) and phase!="awaiting"
 	placard.text=place_name()
 	beacon.material_override=marker_materials[role]
 	passenger.visible=allowed(g) and phase=="pickup" and role!="fire"
 	if passenger.visible: passenger.position=STOPS[stop_index()]["wait"]
 	cached_goal={}
 	public_services.sync(g,self)
-	if allowed(g):
+	if allowed(g) and phase!="awaiting":
 		var best:=INF
 		for e in g.roads.edges:
 			var dir: Vector3=g.roads.direction_vector(int(e["dir"]))
 			var s:=clampf((target()-Vector3(e["start"])).dot(dir),5.0,float(e["length"])-5.0)
 			var pp: Vector3=e["start"]+dir*s
+			if phase=="home" and Vector3(e["start"]).x*target().x<0.0: continue
 			if pp.distance_squared_to(target())<best:
 				best=pp.distance_squared_to(target())
 				cached_goal={"node":target_node,"turning":false,"edge":int(e["id"]),"s":s,"stop_position":pp}
+		if phase=="home" and not cached_goal.is_empty():
+			cached_goal["parking_position"]=target()
+			cached_goal["parking_yaw"]=g.parking.yaw(role)
 
 func build_stand(g) -> void:
 	standby=Node3D.new()
-	standby.position=Vector3(-10.6,0.17,-23)
+	standby.position=g.parking.pose("taxi")
+	standby.rotation.y=PI
 	g.add_child(standby)
 	g.art.make_vehicle(standby,Color("#e9a741"),0,false,"TX 017")
 	g.art.cube(standby,Vector3(0,1.68,0.11),Vector3(0.78,0.25,0.36),g.art.material(Color("#ffd777"),0.45,0,0.55))
 	g.art.optimize_civilian(standby)
+	g.parked_bodies.append(standby)
 
 func free_curb(g) -> Vector3:
-	# Only at handover, not in the simulation hot path. Keep clear of live traffic.
-	var spawn_curb:=curb_for(role)
-	# Sample within the base block only, not inside intersections.
-	for dz in [0.0,5.5,-5.5,11.0,-11.0,16.5,-16.5]:
-		var p:=spawn_curb+Vector3(0,0,dz)
-		if absf(p.z)<14.0 or absf(p.z)>65.0: continue
-		var free:=true
-		for c in g.cars:
-			var n: Node3D=c["node"]
-			if n.visible and handover_occupied(p,n.position):
-				free=false
-				break
-		if free:
-			for person in g.population.bodies:
-				if person.visible and handover_occupied(p,person.position):
-					free=false
-					break
-		if free: return p
-	return Vector3.INF
-
-func handover_occupied(p: Vector3,q: Vector3) -> bool:
-	return absf(p.x-q.x)<3.15 and absf(p.z-q.z)<5.1
+	var stand: Node3D=standby if role=="taxi" else public_services.stands[role]
+	return g.parking.find_free(role,stand)
 
 func sync_car(g, spawn: Vector3) -> void:
 	if g.profession!=role or not active() or vehicle_checked_out: return
@@ -300,7 +289,7 @@ func start(g, which: String) -> void:
 		return
 	# Decline stale offers without creating or modifying a police incident.
 	if g.dispatch.phase=="offered": g.cancel_dispatch()
-	phase="pickup"
+	phase="pickup" if role=="taxi" else "awaiting"
 	return_prompt_at=-999.0
 	work_remaining=FIRE_WORK_SECONDS
 	if role=="taxi" and g.climate.hour()>=6.0 and g.climate.hour()<20.0:
@@ -355,10 +344,11 @@ func ready_at(g) -> bool:
 	# Same roadside, stopped, not merely the opposite side of the carriageway.
 	var p: Vector3=g.patrol_car.position
 	var dest:=target()
+	if phase=="home": return allowed(g) and g.driving and not g.navigation.active and g.parking.parked(role,g.patrol_car)
 	return allowed(g) and g.driving and not g.navigation.active and absf(g.patrol_car.speed)<0.48 and absf(p.y-dest.y)<1.0 and p.distance_to(dest)<5.9
 
 func action_available(g) -> bool:
-	return ready_at(g) and not g.tablet_open and not g.history_open and not g.dash.settings and (phase!="working" or work_remaining<=0.0)
+	return phase!="awaiting" and ready_at(g) and not g.tablet_open and not g.history_open and not g.dash.settings and (phase!="working" or work_remaining<=0.0)
 
 func service(g) -> void:
 	if not action_available(g): return
@@ -369,6 +359,7 @@ func service(g) -> void:
 		if role=="fire":
 			phase="working"
 			work_remaining=2.5 if g.employment.upgrades.get("fire",false) else FIRE_WORK_SECONDS
+			if g.service_radio.aid_effect: work_remaining=maxf(0.8,work_remaining-1.7)
 			g.notice="Работа на месте. Оставайтесь у метки."
 		else:
 			phase="onboard"
@@ -385,18 +376,20 @@ func service(g) -> void:
 		phase="pickup"
 		g.notice="Поездка завершена: +%d AZN. Следующий заказ уже на карте."%fare
 	elif phase=="onboard" and role=="medical":
+		g.service_radio.completed("medical",place_name())
 		medical_jobs+=1
 		g.career.balance+=26
 		g.career.record_wallet("medical",26,"Доставка пациента")
 		g.patrol_car.doors.play(3)
-		phase="pickup"
-		g.notice="Пациент передан: +26 AZN. Следующий вызов на карте."
+		phase="awaiting"
+		g.notice="Пациент передан: +26 AZN. Следующий вызов ждёт в рации."
 	elif phase=="working" and role=="fire":
+		g.service_radio.completed("fire",place_name())
 		fire_jobs+=1
 		g.career.balance+=32
 		g.career.record_wallet("fire",32,"Пожарный выезд")
-		phase="pickup"
-		g.notice="Задымление устранено: +32 AZN. Следующий вызов на карте."
+		phase="awaiting"
+		g.notice="Задымление устранено: +32 AZN. Следующий вызов ждёт в рации."
 	sync_target(g)
 	persist(g)
 	g.update_hud()
@@ -414,12 +407,16 @@ func request_home(g) -> void:
 	phase="home"
 	return_prompt_at=-999.0
 	sync_target(g)
-	g.notice="Возвращайтесь к метке базы и сдайте машину."
+	g.notice="Вернитесь к метке базы, поставьте машину целиком в размеченное место и сдайте её."
 	persist(g)
 	g.update_hud()
 
 func finish(g) -> void:
 	if phase!="home" or not action_available(g): return
+	if g.service_radio.active():
+		g.notice="Дождитесь, пока вспомогательный экипаж закончит выезд или сообщит о сбое."
+		g.update_hud()
+		return
 	detach(g)
 	g.notice="Машина сдана. Возьмите её для нового выезда или обратитесь к стойке."
 	g.update_hud()

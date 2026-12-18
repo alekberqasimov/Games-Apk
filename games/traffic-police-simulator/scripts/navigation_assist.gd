@@ -4,6 +4,9 @@ const RoadNetwork = preload("res://scripts/road_network.gd")
 const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
 const OWNER := -2
+var owner_key:=OWNER
+var extra_obstacles: Array[Node3D]=[]
+var extra_people: Array[Node3D]=[]
 const FOLLOW_GAP := 7.2
 const PASS_OFFSET := -1.3
 const PASS_CLEARANCE := 2.50
@@ -19,6 +22,7 @@ var next_edge := -1
 var turning := false
 var aligning := false
 var locked_junction := -1
+var parking_final:=false
 var state := "idle"
 var route: Array[int]=[]
 var planned_goal := -1
@@ -76,7 +80,7 @@ func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:
 		var distance:=vehicle.position.distance_to(flat)
 		var angle_error:=absf(wrapf(vehicle.rotation.y-float(pose["yaw"]),-PI,PI))
 		var cost:=distance+angle_error*2.5
-		if distance<=6.5 and angle_error<=1.15 and cost<best:
+		if distance<=(9.8 if vehicle.city_space!=null and vehicle.city_space.vehicle_ground(Vector2(vehicle.position.x,vehicle.position.z)) else 6.5) and angle_error<=1.15 and cost<best:
 			best=cost
 			chosen=int(e["id"])
 			chosen_s=projection
@@ -89,6 +93,7 @@ func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:
 	next_edge=-1
 	turning=false
 	aligning=true
+	parking_final=false
 	locked_junction=-1
 	route.clear()
 	planned_goal=-1
@@ -99,7 +104,7 @@ func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:
 
 func stop(roads: RoadNetwork,vehicle: PatrolVehicle,brake: bool=true) -> void:
 	if locked_junction>=0:
-		roads.release(locked_junction,OWNER)
+		roads.release(locked_junction,owner_key)
 	locked_junction=-1
 	active=false
 	aligning=false
@@ -116,6 +121,12 @@ func stop(roads: RoadNetwork,vehicle: PatrolVehicle,brake: bool=true) -> void:
 func clear_pose(vehicle: PatrolVehicle,pos: Vector3,angle: float,cars: Array[Dictionary],population: PedestrianPopulation) -> bool:
 	if not vehicle.road_clear(pos,angle) or population.blocks_vehicle(pos,angle):
 		return false
+	if is_instance_valid(population.player_body) and vehicle.footprint_hits_point(pos,angle,population.player_body.position) and pos.distance_squared_to(population.player_body.position)<10.5:
+		return false
+	for body in extra_people:
+		if is_instance_valid(body) and body.visible and pos.distance_squared_to(body.position)<10.5 and vehicle.footprint_hits_point(pos,angle,body.position): return false
+	for obstacle in extra_obstacles:
+		if is_instance_valid(obstacle) and obstacle.visible and obstacle!=vehicle and vehicle.overlaps(pos,angle,obstacle): return false
 	for c in cars:
 		if c["state"]=="impounded":
 			continue
@@ -204,7 +215,17 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 	var body:=target["node"] as Node3D
 	var waypoint:=target.has("stop_position")
 	var reached:=not turning and edge==int(target["edge"]) and vehicle.position.distance_to(target["stop_position"])<=1.6 if waypoint else vehicle.position.distance_to(body.position)<=7.6
-	if not chasing and reached:
+	if not chasing and (reached or parking_final):
+		if target.has("parking_position"):
+			parking_final=true
+			var final: Vector3=target["parking_position"]
+			final.y=vehicle.position.y
+			if vehicle.position.distance_to(final)>0.09:
+				var next:=vehicle.position.move_toward(final,2.5*dt)
+				var heading:=lerp_angle(vehicle.rotation.y,float(target["parking_yaw"]),clampf(dt*4,0,1))
+				if place(vehicle,{"position":next,"yaw":heading},cars,population,dt): state="parking"
+				else: state="wait"
+				return ""
 		stop(roads,vehicle,true)
 		return "arrived"
 	if aligning:
@@ -267,7 +288,7 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 	if s>=end-0.001:
 		if turning:
 			if first_on_edge(roads,next_edge,cars)>=FOLLOW_GAP:
-				roads.release(junction,OWNER)
+				roads.release(junction,owner_key)
 				locked_junction=-1
 				edge=next_edge
 				next_edge=-1
@@ -278,7 +299,7 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 		elif next_edge>=0 and absf(lateral_offset)<0.001 and roads.junction_available(junction) and not population.junction_blocked(junction) and (roads.green(junction,int(e["dir"]),clock) or (vehicle.siren_on and connector_clear(roads,vehicle,cars,population))) and first_on_edge(roads,next_edge,cars)>=FOLLOW_GAP+1.0:
 			if not roads.green(junction,int(e["dir"]),clock):
 				priority_entries+=1
-			roads.reserve(junction,OWNER)
+			roads.reserve(junction,owner_key)
 			locked_junction=junction
 			turning=true
 			s=0.0

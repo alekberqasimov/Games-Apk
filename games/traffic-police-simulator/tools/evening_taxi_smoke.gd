@@ -46,6 +46,7 @@ func choose(role: String) -> void:
 func stop_at_goal() -> void:
 	g.cancel_navigation(true)
 	g.patrol_car.position=g.taxi.target()
+	if g.taxi.phase=="home": g.patrol_car.rotation.y=g.parking.yaw(g.taxi.role)
 	g.patrol_car.speed=0
 	g.officer.position=g.patrol_car.position
 	g.update_hud()
@@ -58,6 +59,12 @@ func drive_to_stop() -> bool:
 		if not g.navigation.active:
 			g.update_hud()
 			return g.taxi.ready_at(g)
+	var b: Node3D=g.patrol_car
+	var d: Dictionary=g.roads.edge_pose(g.navigation.edge,g.navigation.s)
+	var pos: Vector3=b.position.move_toward(d["position"],0.12)
+	print("ROUTE_DEBUG ",g.navigation.edge," align=",g.navigation.aligning," nav_state=",g.navigation.state," pos=",b.position," next=",pos," road=",b.road_clear(pos,b.rotation.y)," blockers=",g.population.blocks_vehicle(pos,b.rotation.y))
+	for c in g.cars:
+		if b.overlaps(pos,b.rotation.y,c.node): print("CAR_BLOCKER ",c.id," ",c.state," ",c.node.position)
 	return false
 func arrive(label: String, actual:=false) -> bool:
 	if actual:
@@ -196,6 +203,9 @@ func run():
 
 	choose("medical")
 	tap(g.taxi_button)
+	tap(g.dispatch_request_button)
+	for i in range(4): await process_frame
+	tap(g.service_radio_controls[0])
 	check(g.taxi.role=="medical" and g.taxi.phase=="pickup" and not g.taxi.public_services.stands["medical"].visible,"hospital checkout")
 	check(not g.taxi.can_begin(g,"taxi") and not g.taxi.can_begin(g,"fire"),"medical locked to one job")
 	if not arrive("medical pickup",all_roads): quit(7); return
@@ -205,7 +215,7 @@ func run():
 	check(g.taxi.phase=="onboard","a single accidental press cannot abandon passenger")
 	if not arrive("medical delivery",all_roads): quit(8); return
 	tap(g.taxi_button)
-	check(g.taxi.medical_jobs==1 and g.taxi.phase=="pickup","medical completed and repeatable")
+	check(g.taxi.medical_jobs==1 and g.taxi.phase=="awaiting","medical completed and repeatable")
 	tap(g.enter_button)
 	if not arrive("return ambulance"): quit(9); return
 	tap(g.taxi_button)
@@ -213,6 +223,9 @@ func run():
 
 	choose("fire")
 	tap(g.taxi_button)
+	tap(g.dispatch_request_button)
+	for i in range(4): await process_frame
+	tap(g.service_radio_controls[0])
 	check(g.taxi.role=="fire" and g.taxi.public_services.smoke.visible,"real fire depot and incident marker")
 	if not arrive("fire response",all_roads): quit(10); return
 	tap(g.taxi_button)
@@ -224,7 +237,7 @@ func run():
 	g.taxi.tick(g,4.0)
 	g.update_hud()
 	tap(g.taxi_button)
-	check(g.taxi.fire_jobs==1 and g.taxi.phase=="pickup","fire dispatch completed and repeatable")
+	check(g.taxi.fire_jobs==1 and g.taxi.phase=="awaiting","fire dispatch completed and repeatable")
 	tap(g.enter_button)
 	if not arrive("fire station return",all_roads): quit(11); return
 	tap(g.taxi_button)

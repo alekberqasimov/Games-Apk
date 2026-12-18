@@ -1,5 +1,7 @@
 ## 1.5 candidate: social city and police contacts
 
+Android Test 1.6.0-rc.1: see [street, parking and radio QA](docs/STREETS_AND_RADIO_QA.md). This candidate covers priorities 1–3 only; broader city and service expansion is still tracked separately.
+
 - Preserve the original traffic and employment work; verify all new states, roster, visual cues, journal and optional calls on a real phone before stable consideration.
 - Complete in-place update and a 20–30 minute evening session through busy zones; flag thermal or control concerns. No new professions or detailed social simulations.
 

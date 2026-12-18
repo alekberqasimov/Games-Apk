@@ -238,7 +238,7 @@ func tick_reaction(dt: float) -> void:
 		var speeds: Array[Vector3]=[direction,(direction+Vector3(direction.z,0,-direction.x)).normalized(),(direction+Vector3(-direction.z,0,direction.x)).normalized(),Vector3.FORWARD,Vector3.BACK]
 		for d in speeds:
 			var p:=n.position+d*3.65*span
-			if g.walkable(p) and g.population.point_clear(p,g.cars,g.patrol_car):
+			if g.guest_step(n,p):
 				n.position=p
 				city.face(n,p+d)
 				break
@@ -252,7 +252,7 @@ func tick_reaction(dt: float) -> void:
 			for limb in guest.arms: (limb as Node3D).rotation.x=-0.9
 		if delta.length()>1.45 and delta.length()<7.0:
 			var q:=n.position-delta.normalized()*2.05*span
-			if g.walkable(q) and g.population.point_clear(q,g.cars,g.patrol_car): n.position=q
+			if g.guest_step(n,q): n.position=q
 		elif delta.length()<=1.75 and not g.driving and not reaction.shove:
 			reaction.shove=true
 			g.stagger_until=g.clock+1.8

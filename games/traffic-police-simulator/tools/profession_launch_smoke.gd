@@ -30,15 +30,38 @@ func base(role: String) -> Vector3:
 	return g.STATION_POINT if role=="police" else g.taxi.base_for(role)
 func walk(point: Vector3) -> void:
 	g.yaw=0.0
-	for axis in [2,0]:
-		for i in range(1600):
-			var delta: Vector3=point-g.officer.position
-			if absf(delta[axis])<0.20: break
-			g.move_officer(Vector2(signf(delta.x),0.0) if axis==0 else Vector2(0.0,signf(delta.z)),0.02,true)
+	var start: Vector3=g.officer.position
+	var scale:=0.5
+	var first:=Vector2i(roundi(start.x/scale),roundi(start.z/scale))
+	var last:=Vector2i(roundi(point.x/scale),roundi(point.z/scale))
+	var grid:=AStarGrid2D.new()
+	var lo:=Vector2i(mini(first.x,last.x)-11,mini(first.y,last.y)-11)
+	var hi:=Vector2i(maxi(first.x,last.x)+12,maxi(first.y,last.y)+12)
+	grid.region=Rect2i(lo,hi-lo)
+	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for xx in range(lo.x,hi.x):
+		for zz in range(lo.y,hi.y):
+			var pos:=Vector3(xx*scale,0.13,zz*scale)
+			if not g.foot_body_clear(pos,pos): grid.set_point_solid(Vector2i(xx,zz))
+	grid.set_point_solid(first,false)
+	grid.set_point_solid(last,false)
+	var route:=grid.get_id_path(first,last)
+	for id in route:
+		var pos:=Vector3(id.x*scale,0.13,id.y*scale)
+		for tick in range(16):
+			var delta: Vector3=pos-g.officer.position
+			if Vector2(delta.x,delta.z).length()<0.095: break
+			g.move_officer(Vector2(delta.x,delta.z).limit_length(0.15)/0.15,0.02,true)
+	for tick in range(16):
+		var delta: Vector3=point-g.officer.position
+		if Vector2(delta.x,delta.z).length()<0.095: break
+		g.move_officer(Vector2(delta.x,delta.z).limit_length(0.15)/0.15,0.02,true)
 	g.update_hud()
-	check(g.officer.position.distance_to(point)<0.42,"physical walk to "+str(point)+" got "+str(g.officer.position))
+	check(g.officer.position.distance_to(point)<0.42,"physical walk to "+str(point)+" got "+str(g.officer.position)+" route "+str(route.size()))
 func arrive() -> void:
 	g.patrol_car.position=g.taxi.target()
+	if g.taxi.phase=="home": g.patrol_car.rotation.y=g.parking.yaw(g.taxi.role)
 	g.officer.position=g.taxi.target()
 	g.patrol_car.speed=0
 	g.update_hud()
@@ -111,8 +134,12 @@ func run():
 		buy(which,g.career.balance)
 		var cash: int=g.career.balance
 		tap(g.taxi_button)
+		if which!="taxi":
+			tap(g.dispatch_request_button)
+			for i in range(4): await process_frame
+			tap(g.service_radio_controls[0])
 		check(g.taxi.allowed(g) and g.driving and g.taxi.phase=="pickup","role has real vehicle and assignment")
-		check(not g.workplace_button.visible and not g.dispatch_request_button.visible,"checkout and duties exclusive")
+		check(not g.workplace_button.visible and (g.dispatch_request_button.visible==(which!="taxi")),"checkout and own-role radio exclusive")
 		check(not g.career.player_on_duty and not g.career.can_accept(),"no police powers")
 		if which=="taxi": check(g.patrol_car.brake_power==15.0,"taxi brakes have effect")
 		if which=="medical": check(g.patrol_car.acceleration==4.9,"ambulance upgrade has effect")

@@ -1,5 +1,13 @@
 # 1.5.0-rc.2 • Park and plaza camera clearance (Android Test)
 
+## 1.6.0-rc.1 (Android Test, code 59)
+
+- Outdoor walls and posts now stop feet and vehicles; the marked courtyard arch and street furniture routes remain traversable.
+- Six destinations gain 12 marked bays; handback checks the full parked, nearly parallel footprint. Legal parking for personal transport remains available.
+- Police, ambulance and fire have an on-shift radio with dispatcher actions and a persisted log. Each can request its own visible reserve for a matching call; real road junctions and blockage apply.
+- Added geometry, role radio and old-profile regression gates. No changes to published builds or production signing. Priorities 4 and 6–10 and general crew support are deferred.
+
+
 - The follow camera can enter the same open park/plaza areas as players, instead of collapsing to the character when the ground is outside the street corridor.
 - Verify three park locations viewed from four headings; preserve the full social/crew/employment and Android Test identity gates. New test code 58.
 
