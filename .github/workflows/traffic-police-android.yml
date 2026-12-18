@@ -36,6 +36,20 @@ jobs:
       TEST_FIXTURE_BLOB: af8bab9be9fa2a143a857e6abb4724ad5501647a
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Download this game and signing metadata, not gigabytes of previously
+          # published APKs, duplicate ZIPs, and rendered regression screenshots.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/traffic-police-android.yml
+            /.github/test-fixtures/traffic-police/
+            /games/traffic-police-simulator/
+            !/games/traffic-police-simulator/builds/**/*.apk
+            !/games/traffic-police-simulator/builds/**/*.zip
+            !/games/traffic-police-simulator/builds/**/*.png
+            !/games/traffic-police-simulator/builds/**/*.jpg
+            !/games/traffic-police-simulator/builds/**/*.webp
+            !/games/traffic-police-simulator/builds/**/*.log
       - name: Verify version before downloading SDK or signing
         shell: bash
         run: |
@@ -240,7 +254,7 @@ jobs:
           LOG="$RUNNER_TEMP/siren-av.log"
           mkdir -p "$OUT"/{rc2,candidate} "$PREVIEW"
           BASE="4081d32971ee152cd0dab75ec2fac25303d79274"
-          git fetch --no-tags --depth=1 origin "$BASE"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE"
           OLD="$RUNNER_TEMP/reactual-rc2-source"
           mkdir -p "$OLD"
           git archive "$BASE" "$GAME/project.godot" "$GAME/main.tscn" "$GAME/icon.svg" "$GAME/scripts" | tar -xf - -C "$OLD"
@@ -471,7 +485,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f "$TARGET/"
+          git add --sparse -f "$TARGET/"
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
@@ -480,7 +494,7 @@ jobs:
           published=0
           for attempt in 1 2 3 4; do
             base="$(git rev-parse HEAD^)"
-            git fetch --depth=1 origin "$branch:refs/remotes/origin/$branch"
+            git fetch --depth=1 --filter=blob:none origin "$branch:refs/remotes/origin/$branch"
             if git cat-file -e "origin/$branch:$TARGET/$APK_NAME" 2>/dev/null || git cat-file -e "origin/$branch:$TARGET/$ZIP_NAME" 2>/dev/null; then
               echo "Version already published; refusing to overwrite"
               exit 1
@@ -492,7 +506,7 @@ jobs:
             if git push origin "HEAD:$branch"; then published=1; break; fi
           done
           test "$published" -eq 1
-          git fetch --depth=1 origin "$branch:refs/remotes/origin/$branch"
+          git fetch --depth=1 --filter=blob:none origin "$branch:refs/remotes/origin/$branch"
           for item in "$APK_NAME" "$ZIP_NAME"; do
             test "$(git rev-parse "origin/$branch:$TARGET/$item")" = "$(git hash-object "$TARGET/$item")"
             git show "origin/$branch:$TARGET/$item" | cmp - "$TARGET/$item"
