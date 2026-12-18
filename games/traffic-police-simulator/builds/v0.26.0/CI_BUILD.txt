@@ -1,0 +1,5 @@
+Godot 4.4.1 Android Test CI
+Source commit: 2a305ef511b3596f003d709689b14484dc3e698a
+Workflow run: 50238548145
+Signature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.
+Physical device acceptance pending.

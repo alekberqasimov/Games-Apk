@@ -12,18 +12,46 @@ var signals: Array[MeshInstance3D] = []
 var materials: Dictionary = {}
 var officer: Node3D
 var camera: Camera3D
+const FrameBudget = preload("res://scripts/frame_budget.gd")
+var frame_budget:=FrameBudget.new()
+var frame_stamp_usec:=0
+var application_suspended:=false
+var profile_saved_on_background:=false
+const DriveConsole = preload("res://scripts/drive_console.gd")
+var dash: DriveConsole
 const MobileOverlay = preload("res://scripts/mobile_overlay.gd")
 const CityArt = preload("res://scripts/city_art.gd")
 const PatrolVehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const Rulebook = preload("res://scripts/rulebook.gd")
 const PedestrianPopulation = preload("res://scripts/pedestrian_population.gd")
+const EveningTaxi=preload("res://scripts/evening_taxi.gd")
+var taxi:=EveningTaxi.new()
+var taxi_button: Button
+const ProfessionSelect=preload("res://scripts/profession_select.gd")
+const ProfessionArt=preload("res://scripts/profession_art.gd")
+var profession_art:=ProfessionArt.new()
+var profession_select:=ProfessionSelect.new()
+var profession_button: Button
+var profession:="police"
+var has_play_profile:=false
+var role_jacket: Array[MeshInstance3D]=[]
+var role_trousers: Array[MeshInstance3D]=[]
+var police_only_avatar: Array[Node3D]=[]
+const CityVenues = preload("res://scripts/city_venues.gd")
+var city_venues := CityVenues.new()
+const StreetCrime = preload("res://scripts/street_crime.gd")
+var street_crime := StreetCrime.new()
+const FootPatrol = preload("res://scripts/foot_patrol.gd")
+var foot_patrol := FootPatrol.new()
 const PoliceRecords = preload("res://scripts/police_records.gd")
 const CitizenContact = preload("res://scripts/citizen_contact.gd")
 const DebtLedger = preload("res://scripts/debt_ledger.gd")
 const FieldSupport = preload("res://scripts/field_support.gd")
 const CustodySession = preload("res://scripts/custody_session.gd")
 var custody:=CustodySession.new()
+const CrewTransport=preload("res://scripts/crew_transport.gd")
+var transfers:=CrewTransport.new()
 var custody_actor: Node3D
 var custody_cuffs: Node3D
 var custody_label: Label3D
@@ -51,6 +79,7 @@ var citizen_detain_button: Button
 var citizen_log_button: Button
 var citizen_log_view := false
 const PursuitSession = preload("res://scripts/pursuit_session.gd")
+const AutonomousPatrol = preload("res://scripts/autonomous_patrol.gd")
 const DispatchMission = preload("res://scripts/dispatch_mission.gd")
 const CareerState = preload("res://scripts/career_state.gd")
 const WorldClimate = preload("res://scripts/world_climate.gd")
@@ -120,6 +149,47 @@ var drive_mode_button: Button
 var auto_button: Button
 var auto_label: Label
 var career: CareerState=CareerState.new()
+var baton: Node3D
+var traffic_button: Button
+var traffic_ns: Button
+var traffic_ew: Button
+var traffic_stop: Button
+var radio_panel: PanelContainer
+var radio_scroll: ScrollContainer
+var radio_close_button: Button
+var radio_close_float: Button
+var radio_menu_actions: Array[Button]=[]
+var radio_info: Label
+var radio_units: OptionButton
+var radio_buttons: Array[Button]=[]
+var radio_selected_unit: int=-1
+var radio_pending: Array[int]=[]
+var radio_next_at:=0.0
+var crew_radio_jobs: Dictionary={}
+var crew_radio_completed:=0
+var crew_radio_failed:=0
+var crew_radio_recalled:=0
+var autonomous_patrol_enabled:=true
+var autonomous_patrol_next:=65.0
+var autonomous_patrol_cursor:=0
+var autonomous_patrol_cases:=0
+var autonomous_patrol_completed:=0
+var crew_order_button: Button
+var crew_escort_button: Button
+var crew_recall_button: Button
+var escort_unit_id := -1
+var escort_previous_goals: Array=[]
+var escort_arrival_count := 0
+var escort_started := 0.0
+var escort_marker: Label3D
+var traffic_started := 0.0
+var traffic_initial := 0
+var traffic_passed := 0
+var traffic_job_node: int=-1
+var regulator_marker: MeshInstance3D
+const REGULATOR_RING_RADIUS:=1.28
+const REGULATOR_ENTRY_RADIUS:=1.5
+var crew_order_at := -100.0
 var career_view := false
 var career_button: Button
 var history_career_tab: Button
@@ -161,13 +231,17 @@ var population: PedestrianPopulation=PedestrianPopulation.new()
 var red_events := 0
 var yield_events := 0
 var lane_change_events := 0
-const AMBIENT_PATROL_COUNT := 2
+const AMBIENT_PATROL_COUNT := 8
 var ambient_patrol_ids: Array[int]=[]
 var incident_detours := 0
 var lane_change_checks := 0
 var signal_updates := 0
 const TrafficIndex = preload("res://scripts/traffic_index.gd")
 var traffic_index: TrafficIndex=TrafficIndex.new()
+# Scratch containers are reused; the ordered snapshot is refreshed every tick.
+var traffic_order: Array[Dictionary]=[]
+var traffic_priority_units: Array[Node3D]=[]
+var signal_mask_cache:=PackedInt32Array()
 var sky_day := -2.0
 var sky_condition := -1
 var sky_sun_step := -999
@@ -175,6 +249,7 @@ var last_street_flag := -1
 var sky_updates := 0
 var traffic_ticks := 0
 var modal_refresh_acc := 0.0
+var tablet_hidden_clean:=false
 var perf_samples := 0
 var perf_worst_usec := 0
 var perf_slow_ticks := 0
@@ -255,12 +330,18 @@ var joy_vector := Vector2.ZERO
 var joy_center := Vector2(138,570)
 var look_touches: Dictionary = {}
 var action_touches: Dictionary = {}
+# Touch events are consumed by our HUD (mouse emulation is disabled).
+var radio_finger:=NO_TOUCH
+var radio_down:=Vector2.ZERO
+var radio_start_scroll:=0
+var radio_dragging:=false
 var sensitivity := 1.0
 var camera_distance := 6.5
 var ambient_audio_acc := 0.0
 var ambient_audio_density := 0.0
 var sprint_enabled := false
 var quality := 1
+var ultra_low := false
 var sun_light: DirectionalLight3D
 var overlay: MobileOverlay
 var hud_panel: ColorRect
@@ -309,18 +390,32 @@ func _ready() -> void:
 	build_custody_actor()
 	station.build(self,art)
 	build_uniform_details()
+	profession_art.build(self)
 	build_traffic()
 	if not test_mode:
 		configure_city_traffic()
 	population.build(self,roads,art)
+	street_crime.setup(self,art,city_venues)
+	foot_patrol.setup(self,art,city_venues)
 	population.varied_behavior=not test_mode
 	build_incident_scene()
+	taxi.clock_square(self)
+	taxi.build(self)
+	taxi.build_stand(self)
+	taxi.public_services.build(self)
 	build_hud()
 	if not test_mode and not preview_mode and not route_qa:
+		career.review_enabled=true
 		load_profile()
 		sync_citizen_roles()
 		restore_custody_world()
+		transfers.restore(self)
 	apply_fleet()
+	profession_art.change(self,profession)
+	if profession!="police": place_at_profession()
+	taxi.resume(self)
+	if OS.get_name()=="Android" and not route_qa and not test_mode and not preview_mode:
+		frame_budget.start_mobile()
 	apply_quality()
 	apply_climate()
 	layout_hud()
@@ -334,6 +429,8 @@ func _ready() -> void:
 		call_deferred("smoke_test")
 	elif preview_mode:
 		call_deferred("capture_visuals")
+	elif not has_play_profile:
+		open_professions(true)
 
 func mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()
@@ -397,26 +494,35 @@ func build_world() -> void:
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 	sun_light=sun
-	art.cube(self,Vector3(0,-0.21,0),Vector3(376,0.4,376),art.grass_mat)
+	art.cube(self,Vector3(0,-0.21,0),Vector3(RoadNetwork.MAP_BOUND*2.0+16.0,0.4,RoadNetwork.Z_BOUND*2.0+16.0),art.grass_mat)
 	# Shared axes with physical bounds, graph and minimap.
 	for axis in RoadNetwork.AXES:
 		var wide:=RoadNetwork.wide_axis(float(axis))
+		var z_axis_active:=absf(float(axis))<=RoadNetwork.Z_BOUND
 		var half_width:=10.0 if wide else 7.0
-		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,360),art.road_mat)
-		art.cube(self,Vector3(0,0.02,axis),Vector3(360,0.06,half_width*2.0),art.road_mat)
+		art.cube(self,Vector3(axis,0.01,0),Vector3(14,0.06,RoadNetwork.Z_BOUND*2.0),art.road_mat)
+		if z_axis_active:
+			art.cube(self,Vector3(0,0.02,axis),Vector3(RoadNetwork.MAP_BOUND*2.0,0.06,half_width*2.0),art.road_mat)
 		for side in [-1,1]:
-			for seg in RoadNetwork.SEGMENTS:
+			for seg in RoadNetwork.Z_SEGMENTS:
 				art.cube(self,Vector3(axis+side*8.15,0.07,seg),Vector3(2.25,0.16,64),art.stone_mat)
-				art.cube(self,Vector3(seg,0.08,axis+side*(half_width+1.15)),Vector3(64,0.16,2.25),art.stone_mat)
-		for seg in RoadNetwork.SEGMENTS:
+			if z_axis_active:
+				for seg in RoadNetwork.SEGMENTS:
+					art.cube(self,Vector3(seg,0.08,axis+side*(half_width+1.15)),Vector3(64,0.16,2.25),art.stone_mat)
+		for seg in RoadNetwork.Z_SEGMENTS:
 			for k in range(-28,29,8):
 				art.road_mark(self,Vector3(axis,0.118,seg+k),Vector3(0.20,0.022,3.6),Color("#e5d7ad"))
+		if not z_axis_active:
+			continue
+		for seg in RoadNetwork.SEGMENTS:
+			for k in range(-28,29,8):
 				art.road_mark(self,Vector3(seg+k,0.118,axis),Vector3(3.6,0.022,0.20),Color("#e5d7ad"))
 				if wide:
 					for side in [-1,1]:
 						art.road_mark(self,Vector3(seg+k,0.118,axis+side*4.9),Vector3(3.6,0.022,0.18),Color("#f0eee4"))
 						art.road_mark(self,Vector3(seg+k,0.118,axis+side*9.65),Vector3(7.5,0.022,0.17),Color("#e4e6e0"))
 	# One signal and stop line per approach, shared by its parallel lanes.
+	var mounts: Dictionary={}
 	for edge in roads.edges:
 		if int(edge["lane"])!=0:
 			continue
@@ -439,13 +545,13 @@ func build_world() -> void:
 		lamp.position=center-forward*cut+right*(11.4 if wide_approach else 8.4)
 		add_child(lamp)
 		lamp.rotation.y=roads.heading(d)
-		cylinder(lamp,Vector3(0,1.8,0),0.09,3.6,Color("#586168"))
-		box(lamp,Vector3(0,3.72,0),Vector3(0.53,1.10,0.36),Color("#253038"))
-		for level in [3.38,3.73,4.08]:
-			art.oval(lamp,Vector3(0,level,0.20),Vector3(0.28,0.28,0.10),art.material(Color("#232b2d"),0.35))
+		if not mounts.has(node_id):
+			mounts[node_id]=[]
+		mounts[node_id].append(lamp.transform)
 		var lens:=art.oval(lamp,Vector3(0,3.73,0.25),Vector3(0.26,0.26,0.085),art.material(Color.RED,0.25,0.0,0.65))
 		traffic_signals.append({"node":node_id,"dir":d,"lens":lens})
 
+	art.signal_hardware(self,mounts,mat(Color("#586168")),mat(Color("#253038")))
 	# Varied masonry blocks, inset facades, shop fronts and rooftop details.
 	for sx in [-1,1]:
 		for sz in [-1,1]:
@@ -457,12 +563,17 @@ func build_world() -> void:
 					var variant:=rng.randi_range(0,4)
 					if sx==1 and sz==-1 and ix==0 and iz==0:
 						build_station()
+					elif sx==-1 and sz==-1 and ix==0:
+						taxi.building(self,z,iz)
+					elif sx==1 and sz==1 and ix==0 and iz<2:
+						taxi.public_services.build_facade(self,taxi,["medical","fire"][iz])
 					else:
 						art.decorate_building(self,x,z,height,sx,sz,variant,ix==0 or iz==0)
 			for t in range(5):
 				var z: float = sz*minf(15.0+16.0*t,70.0)
 				var x: float = sx*11.6
 				var planting:=Vector3(x,0,z)
+				if sx==1 and sz==1 and (absf(z-taxi.public_services.HOSPITAL.z)<8.5 or absf(z-taxi.public_services.FIRE_STATION.z)<8.5): continue
 				if not RoadNetwork.roadside_clear(planting,2.2):
 					continue
 				vegetation_sites.append({"position":planting,"radius":2.2})
@@ -482,6 +593,7 @@ func build_world() -> void:
 	build_outer_districts()
 	build_street_lighting()
 	art.street_details(self)
+	city_venues.build(self,art)
 	art.batch_static(self)
 	patrol_car=PatrolVehicle.new()
 	add_child(patrol_car)
@@ -501,12 +613,14 @@ func build_street_lighting() -> void:
 	var pole_mat:=art.material(Color("#59656a"),0.8)
 	for axis_value in RoadNetwork.AXES:
 		var axis:=float(axis_value)
-		for segment_value in RoadNetwork.SEGMENTS:
+		for segment_value in RoadNetwork.Z_SEGMENTS:
 			var segment:=float(segment_value)
 			for k in range(3):
 				var along:=segment+float(k-1)*24.0
 				var side:=1.0 if posmod(roundi(segment/42.0)+k,2)==0 else -1.0
 				for direction in range(2):
+					if direction==1:
+						continue
 					var lamp_side:= -signf(axis) if absf(axis)>160.0 else side
 					var wide:=direction==1 and RoadNetwork.wide_axis(axis)
 					var pole_offset:=13.0 if wide else 10.1
@@ -523,6 +637,27 @@ func build_street_lighting() -> void:
 					art.cube(self,head,Vector3(1.25,0.17,0.44) if direction==0 else Vector3(0.44,0.17,1.25),pole_mat)
 					art.cube(self,head+Vector3(0,-0.14,0),Vector3(1.08,0.07,0.34) if direction==0 else Vector3(0.34,0.07,1.08),lamp_surface)
 					street_light_sites.append(head+Vector3(0,-0.35,0))
+	for axis_value in RoadNetwork.Z_AXES:
+		var axis:=float(axis_value)
+		for segment_value in RoadNetwork.SEGMENTS:
+			var segment:=float(segment_value)
+			for k in range(3):
+				var along:=segment+float(k-1)*24.0
+				var side:=1.0 if posmod(roundi(segment/42.0)+k,2)==0 else -1.0
+				var wide:=RoadNetwork.wide_axis(axis)
+				var pole_offset:=13.0 if wide else 10.1
+				var head_offset:=6.4 if wide else 3.9
+				var lamp_side:= -signf(axis) if absf(axis)>160.0 else side
+				var pole:=Vector3(along,0,axis+lamp_side*pole_offset)
+				var head:=Vector3(along,5.50,axis+lamp_side*head_offset)
+				if not RoadNetwork.roadside_clear(pole,0.15):
+					continue
+				art.cube(self,pole+Vector3(0,2.70,0),Vector3(0.17,5.4,0.17),pole_mat)
+				var mid:=Vector3(pole.x,5.37,pole.z).lerp(Vector3(head.x,5.37,head.z),0.5)
+				art.cube(self,mid,Vector3(0.15,0.15,pole_offset-head_offset+0.2),pole_mat)
+				art.cube(self,head,Vector3(0.44,0.17,1.25),pole_mat)
+				art.cube(self,head+Vector3(0,-0.14,0),Vector3(0.34,0.07,1.08),lamp_surface)
+				street_light_sites.append(head+Vector3(0,-0.35,0))
 	for i in range(8):
 		var light:=OmniLight3D.new()
 		light.name="StreetLightPool_%d"%i
@@ -537,10 +672,12 @@ func build_street_lighting() -> void:
 
 func update_street_lighting(enabled: bool) -> void:
 	lamp_surface.emission_energy_multiplier=2.3 if enabled else 0.0
-	var nearest:=street_light_sites.duplicate()
-	var focus:=officer.position
-	nearest.sort_custom(func(a: Vector3,b: Vector3)->bool: return a.distance_squared_to(focus)<b.distance_squared_to(focus))
-	var count:=mini([4,6,8][quality],nearest.size()) if enabled and not indoors else 0
+	var count:=mini(2 if ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0) else [4,6,8][effective_quality()],street_light_sites.size()) if enabled and not indoors else 0
+	var nearest: Array[Vector3]=[]
+	if count>0:
+		nearest.assign(street_light_sites)
+		var focus:=officer.position
+		nearest.sort_custom(func(a: Vector3,b: Vector3)->bool: return a.distance_squared_to(focus)<b.distance_squared_to(focus))
 	for i in range(street_lights.size()):
 		var light:=street_lights[i]
 		if i<count:
@@ -558,13 +695,13 @@ func build_officer() -> void:
 	var skin:=art.material(Color("#b89278"),0.84)
 	var belt:=art.material(Color("#242c32"),0.72)
 	var badge:=art.material(Color("#b5a474"),0.44,0.3)
-	art.oval(officer,Vector3(0,1.16,0),Vector3(0.54,0.65,0.33),uniform)
-	art.oval(officer,Vector3(0,0.79,0),Vector3(0.43,0.26,0.32),dark)
+	role_jacket.append(art.oval(officer,Vector3(0,1.16,0),Vector3(0.54,0.65,0.33),uniform))
+	role_trousers.append(art.oval(officer,Vector3(0,0.79,0),Vector3(0.43,0.26,0.32),dark))
 	art.cube(officer,Vector3(0,0.78,0),Vector3(0.46,0.085,0.34),belt)
 	art.cube(officer,Vector3(0,0.78,-0.181),Vector3(0.105,0.075,0.025),badge)
-	art.cube(officer,Vector3(-0.13,1.23,-0.16),Vector3(0.075,0.095,0.02),badge)
-	art.cube(officer,Vector3(0.11,1.26,-0.16),Vector3(0.15,0.045,0.02),belt)
-	art.cube(officer,Vector3(0,1.22,0.17),Vector3(0.34,0.075,0.02),art.material(Color("#afbec7"),0.75))
+	police_only_avatar.append(art.cube(officer,Vector3(-0.13,1.23,-0.16),Vector3(0.075,0.095,0.02),badge))
+	police_only_avatar.append(art.cube(officer,Vector3(0.11,1.26,-0.16),Vector3(0.15,0.045,0.02),belt))
+	police_only_avatar.append(art.cube(officer,Vector3(0,1.22,0.17),Vector3(0.34,0.075,0.02),art.material(Color("#afbec7"),0.75)))
 	art.taper(officer,Vector3(0,1.51,0),0.085,0.096,0.14,skin)
 
 	for side in [-1,1]:
@@ -572,38 +709,60 @@ func build_officer() -> void:
 		leg.position=Vector3(side*0.14,0.73,0)
 		officer.add_child(leg)
 		legs.append(leg)
-		art.taper(leg,Vector3(0,-0.20,0),0.108,0.091,0.42,dark)
-		art.taper(leg,Vector3(0,-0.49,0),0.091,0.066,0.31,dark)
+		role_trousers.append(art.taper(leg,Vector3(0,-0.20,0),0.108,0.091,0.42,dark))
+		role_trousers.append(art.taper(leg,Vector3(0,-0.49,0),0.091,0.066,0.31,dark))
 		art.oval(leg,Vector3(0,-0.66,-0.065),Vector3(0.20,0.15,0.32),belt)
 		var arm := Node3D.new()
 		arm.position=Vector3(side*0.32,1.29,0)
 		officer.add_child(arm)
 		arms.append(arm)
-		art.oval(arm,Vector3(0,-0.045,0),Vector3(0.20,0.23,0.21),uniform)
-		art.taper(arm,Vector3(0,-0.22,0),0.083,0.063,0.32,uniform)
-		art.taper(arm,Vector3(0,-0.40,0),0.063,0.052,0.15,uniform)
+		role_jacket.append(art.oval(arm,Vector3(0,-0.045,0),Vector3(0.20,0.23,0.21),uniform))
+		role_jacket.append(art.taper(arm,Vector3(0,-0.22,0),0.083,0.063,0.32,uniform))
+		role_jacket.append(art.taper(arm,Vector3(0,-0.40,0),0.063,0.052,0.15,uniform))
 		art.oval(arm,Vector3(0,-0.52,0),Vector3(0.115,0.15,0.10),skin)
-		art.cube(arm,Vector3(side*0.066,-0.08,0),Vector3(0.035,0.075,0.08),badge)
+		police_only_avatar.append(art.cube(arm,Vector3(side*0.066,-0.08,0),Vector3(0.035,0.075,0.08),badge))
 	art.oval(officer,Vector3(0,1.67,0),Vector3(0.26,0.30,0.25),skin)
 	for side in [-1,1]:
 		art.oval(officer,Vector3(side*0.13,1.66,0),Vector3(0.05,0.09,0.065),skin)
 		art.oval(officer,Vector3(side*0.047,1.69,-0.122),Vector3(0.030,0.025,0.016),belt)
 	art.oval(officer,Vector3(0,1.64,-0.135),Vector3(0.053,0.063,0.046),skin)
-	art.taper(officer,Vector3(0,1.82,0),0.175,0.15,0.09,dark)
-	art.oval(officer,Vector3(0,1.86,0),Vector3(0.36,0.105,0.34),uniform)
-	art.oval(officer,Vector3(0,1.78,-0.14),Vector3(0.29,0.035,0.19),belt)
-	art.cube(officer,Vector3(0,1.815,-0.169),Vector3(0.065,0.045,0.025),badge)
+	police_only_avatar.append(art.taper(officer,Vector3(0,1.82,0),0.175,0.15,0.09,dark))
+	police_only_avatar.append(art.oval(officer,Vector3(0,1.86,0),Vector3(0.36,0.105,0.34),uniform))
+	police_only_avatar.append(art.oval(officer,Vector3(0,1.78,-0.14),Vector3(0.29,0.035,0.19),belt))
+	police_only_avatar.append(art.cube(officer,Vector3(0,1.815,-0.169),Vector3(0.065,0.045,0.025),badge))
 
+	baton=Node3D.new()
+	arms[1].add_child(baton)
+	baton.position=Vector3(0,-0.52,-0.07)
+	baton.rotation.x=PI/2.0
+	for i in range(5):
+		art.cube(baton,Vector3(0,float(i)*0.075,0),Vector3(0.046,0.075,0.046),art.material(Color("#f4f5ec") if i%2==0 else Color("#303b42"),0.65))
+	baton.visible=false
+	regulator_marker=MeshInstance3D.new()
+	regulator_marker.name="RegulatorSafeCircle"
+	var ring:=TorusMesh.new()
+	ring.inner_radius=1.06
+	ring.outer_radius=REGULATOR_RING_RADIUS
+	ring.rings=32
+	ring.ring_segments=8
+	regulator_marker.mesh=ring
+	var ring_material:=StandardMaterial3D.new()
+	ring_material.albedo_color=Color(0.16,0.88,1.0,0.85)
+	ring_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	regulator_marker.material_override=ring_material
+	regulator_marker.visible=false
+	add_child(regulator_marker)
 	camera=Camera3D.new()
 	camera.fov=65
 	camera.far=220.0
 	add_child(camera)
 	camera.make_current()
 
-func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ 10-AA-001") -> Node3D:
+func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ 10-AA-001", hinged: bool=false) -> Node3D:
 	var n:=Node3D.new()
 	add_child(n)
-	art.make_vehicle(n,color,style,police,plate)
+	art.make_vehicle(n,color,style,police,plate,hinged)
 	if not police:
 		art.optimize_civilian(n)
 	return n
@@ -611,9 +770,11 @@ func car_model(color: Color, police: bool=false, style: int=0, plate: String="AZ
 # Each car owns a directed edge or its reserved intersection connector.
 func build_traffic() -> void:
 	for edge in roads.edges:
+		if cars.size()>=RoadNetwork.CIVILIAN_COUNT:
+			break
 		var eid: int=edge["id"]
 		# Retain the original 24 cars and spread 24 more across the outer lanes.
-		if eid>=24 and posmod(eid-24,3)!=0:
+		if eid>=24 and posmod(eid-24,2)!=0:
 			continue
 		var id:=cars.size()
 		var color: Color=COLORS[id%COLORS.size()]
@@ -638,8 +799,25 @@ func build_traffic() -> void:
 func is_ambient_patrol(c: Dictionary) -> bool:
 	return String(c.get("service_role",""))=="ambient_patrol"
 
+func motorcycle_model() -> Node3D:
+	var unit:=Node3D.new()
+	add_child(unit)
+	var rubber: Material=art.material(Color("#20262a"),0.94)
+	var paint: Material=art.material(Color("#e7ecf0"),0.35)
+	var blue: Material=art.material(Color("#285eab"),0.45)
+	var uniform: Material=art.material(Color("#293f55"),0.85)
+	for z in [-0.83,0.83]:
+		var tire:=art.taper(unit,Vector3(0,0.34,z),0.34,0.34,0.18,rubber)
+		tire.rotation.z=PI*0.5
+	art.oval(unit,Vector3(0,0.75,-0.18),Vector3(0.48,0.45,1.05),paint)
+	art.cube(unit,Vector3(0,0.78,0.48),Vector3(0.45,0.18,0.65),blue)
+	art.oval(unit,Vector3(0,1.19,0.20),Vector3(0.47,0.62,0.38),uniform)
+	art.oval(unit,Vector3(0,1.64,0.12),Vector3(0.32,0.34,0.32),paint)
+	art.cube(unit,Vector3(0,1.04,-0.65),Vector3(0.72,0.08,0.10),rubber)
+	return unit
+
 func configure_city_traffic() -> void:
-	# Replace two existing slots, preserving the 48-vehicle population and stable IDs.
+	# Convert reserved traffic slots to patrol units while retaining stable IDs.
 	if not ambient_patrol_ids.is_empty():
 		return
 	for i in range(mini(cars.size(),RoadNetwork.CIVILIAN_COUNT)):
@@ -655,7 +833,11 @@ func configure_city_traffic() -> void:
 			continue
 		var old:=c["node"] as Node3D
 		var plate: String="DPS %02d"%(i+1)
-		var unit:=car_model(Color("#e7ecf0"),true,1,plate)
+		var motorcycle:=i>=AMBIENT_PATROL_COUNT-2
+		var unit:=motorcycle_model() if motorcycle else car_model(Color("#e7ecf0"),true,1,plate,true)
+		c["unit_kind"]="motorcycle" if motorcycle else "car"
+		if motorcycle:
+			plate="MOTO %02d"%(i+1)
 		unit.position=old.position
 		unit.rotation=old.rotation
 		drive_obstacles.erase(old)
@@ -681,6 +863,8 @@ func configure_city_traffic() -> void:
 		ambient_patrol_ids.append(index)
 
 func ambient_next_edge(c: Dictionary) -> int:
+	if transfers.jobs.has(int(c["id"])):
+		return transfers.next_edge(roads,c)
 	var current:=int(c["edge"])
 	var goals: Array=c["patrol_goals"]
 	var index:=int(c["patrol_goal_index"])
@@ -747,8 +931,10 @@ func car_pose(c: Dictionary,s: float,override_offset: float=-1.0,change_progress
 	return pose
 
 func update_car(c: Dictionary) -> void:
+	apply_car_pose(c,car_pose(c,float(c["s"])))
+
+func apply_car_pose(c: Dictionary,pose: Dictionary) -> void:
 	var node:=c["node"] as Node3D
-	var pose:=car_pose(c,float(c["s"]))
 	var next_pos: Vector3=pose["position"]
 	var next_yaw: float=pose["yaw"]
 	if node.position!=next_pos:
@@ -788,7 +974,9 @@ func leader_limit(c: Dictionary) -> float:
 	return maxf(progress,end)
 
 func pose_clear(c: Dictionary,s: float,override_offset: float=-1.0,change_progress: float=-1.0) -> bool:
-	var pose:=car_pose(c,s,override_offset,change_progress)
+	return car_pose_clear(c,car_pose(c,s,override_offset,change_progress))
+
+func car_pose_clear(c: Dictionary,pose: Dictionary) -> bool:
 	var pos: Vector3=pose["position"]
 	var angle: float=pose["yaw"]
 	if population.blocks_vehicle(pos,angle):
@@ -885,12 +1073,24 @@ func may_run_red(c: Dictionary) -> bool:
 	return not c.has("service_role") and int(c.get("personality",0))==2 and posmod(int(c["id"])+int(c["hops"]),3)==0
 
 func record_signal_entry(c: Dictionary,junction: int,green_now: bool) -> void:
+	if junction==roads.manual_node and green_now:
+		traffic_passed+=1
 	if not green_now:
 		c["red_light"]=true
 		c["red_junction"]=junction
 		red_events+=1
 
-func advance_car(c: Dictionary,dt: float) -> void:
+func may_enter_junction(c: Dictionary,junction: int,direction: int) -> bool:
+	if not roads.junction_available(junction) or population.junction_blocked(junction) or float(c["yield_offset"])>=0.025:
+		return false
+	# Patrols and civilian traffic honor the central officer's manual phase.
+	if not roads.green(junction,direction,clock) and (junction==roads.manual_node or not may_run_red(c)):
+		return false
+	if not ((c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)):
+		return false
+	return first_on_edge(int(c["next_edge"]))>=GAP+1.0
+
+func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor: float=-1.0) -> void:
 	if c["state"]=="impounded":
 		try_replace_impounded(c)
 		return
@@ -906,17 +1106,18 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	var s: float=c["s"]
 	var limit: float=c["desired"]
 	if c.get("fleeing",false):
-		limit=maxf(limit,19.0)
-	limit*=climate.traffic_factor()
+		var escape_speed: float=19.0+float(pursuit.behavior)*0.65 if pursuit.active() and int(pursuit.target)==int(c["id"]) else 19.0
+		limit=maxf(limit,escape_speed)
+	limit*=traffic_factor if traffic_factor>=0.0 else climate.traffic_factor()
 	if not c.has("service_role") and not c.get("fleeing",false):
-		limit*=climate.flow_factor()
+		limit*=flow_factor if flow_factor>=0.0 else climate.flow_factor()
 	var end: float=edge["length"]
 	var junction: int=edge["to"]
-	var can_enter:=false
 	var yielding:=update_yield(c,dt)
 	if yielding:
 		limit=minf(limit,1.2)
 	elif priority_oncoming(c):
+		# Oncoming motorists stop rather than driving toward an emergency unit.
 		limit=0.0
 	elif not c["turning"] and try_lane_change(c):
 		advance_lane_change(c,dt)
@@ -927,18 +1128,24 @@ func advance_car(c: Dictionary,dt: float) -> void:
 	else:
 		if int(c["next_edge"])<0:
 			c["next_edge"]=choose_traffic_edge(c)
-		var green_now:=roads.green(junction,int(edge["dir"]),clock)
-		var admitted: bool=(c.has("service_role") and not is_ambient_patrol(c)) or c.get("fleeing",false) or not patrol_priority_at(junction) or waiting_behind_leader(c)
-		can_enter=admitted and roads.junction_available(junction) and not population.junction_blocked(junction) and (green_now or may_run_red(c)) and first_on_edge(int(c["next_edge"]))>=GAP+1.0 and float(c["yield_offset"])<0.025
 	var stop_at:=end if c["turning"] else leader_limit(c)
+	if not c["turning"] and transfers.jobs.has(int(c["id"])):
+		stop_at=minf(stop_at,transfers.stop_limit(c))
 	# Slow down near the junction whether proceeding or waiting.
 	if not c["turning"] and end-s<12.0:
 		limit=minf(limit,8.0)
 	var target:=minf(limit,sqrt(maxf(0.0,2.0*5.0*(stop_at-s))))
 	c["speed"]=move_toward(float(c["speed"]),target,(6.5 if target<float(c["speed"]) else driver_acceleration(c))*dt)
 	var candidate:=minf(s+float(c["speed"])*dt,stop_at)
-	if candidate>s+0.00001 and pose_clear(c,candidate):
-		c["s"]=candidate
+	# Reuse the exact transform checked against the current traffic snapshot.
+	var accepted: Dictionary
+	if candidate>s+0.00001:
+		var proposed:=car_pose(c,candidate)
+		if car_pose_clear(c,proposed):
+			accepted=proposed
+			c["s"]=candidate
+		else:
+			c["speed"]=0.0
 	else:
 		c["speed"]=0.0
 	if float(c["s"])>=stop_at-0.001 and stop_at<end-0.005:
@@ -962,7 +1169,7 @@ func advance_car(c: Dictionary,dt: float) -> void:
 				c["turning"]=false
 			else:
 				c["speed"]=0.0
-		elif can_enter and roads.junction_available(junction) and not population.junction_blocked(junction) and first_on_edge(int(c["next_edge"]))>=GAP+1.0:
+		elif may_enter_junction(c,junction,int(edge["dir"])):
 			record_signal_entry(c,junction,roads.green(junction,int(edge["dir"]),clock))
 			c["yield_offset"]=0.0
 			roads.reserve(junction,int(c["id"]))
@@ -970,43 +1177,67 @@ func advance_car(c: Dictionary,dt: float) -> void:
 			c["s"]=0.0
 		else:
 			c["speed"]=0.0
-	update_car(c)
+		update_car(c)
+	elif not accepted.is_empty():
+		apply_car_pose(c,accepted)
 
 func advance_traffic(dt: float) -> void:
 	var started_usec:=Time.get_ticks_usec()
 	clock+=dt
-	var priority_units: Array[Node3D]=[]
+	if roads.manual_node>=0 and (driving or indoors or clock-traffic_started>=90.0 or officer.position.distance_to(roads.nodes[roads.manual_node])>24.0):
+		finish_traffic_control(false)
+	traffic_priority_units.clear()
 	if patrol_car.siren_on:
-		priority_units.append(patrol_car)
+		traffic_priority_units.append(patrol_car)
 	var emergency:=active_emergency_body()
 	if is_instance_valid(emergency):
-		priority_units.append(emergency)
-	population.tick(dt,clock,roads,cars,patrol_car,priority_units,clampf(climate.traffic_factor(),0.85,1.0))
+		traffic_priority_units.append(emergency)
+	var traffic_factor:=climate.traffic_factor()
+	var flow_factor:=climate.flow_factor()
+	traffic_index.begin(cars)
+	# Cars do not move during the pedestrian pass; reuse the exact vehicle grid.
+	population.tick(dt,clock,roads,cars,patrol_car,traffic_priority_units,clampf(traffic_factor,0.85,1.0),traffic_index)
+	population.begin_vehicle_pass()
 	# Finish reserved crossings first, then process each lane front-to-back.
-	var ordered: Array[Dictionary]=[]
-	ordered.assign(cars)
-	ordered.sort_custom(func(a: Dictionary,b: Dictionary)->bool:
+	traffic_order.assign(cars)
+	traffic_order.sort_custom(func(a: Dictionary,b: Dictionary)->bool:
 		if a["turning"]!=b["turning"]:
 			return bool(a["turning"])
 		if a["edge"]==b["edge"]:
 			return float(a["s"])>float(b["s"])
 		return int(a["edge"])<int(b["edge"]))
-	traffic_index.begin(cars)
-	for car in ordered:
-		# Remove the old pose and membership before moving; insert the exact new pose.
-		traffic_index.erase(car)
-		advance_car(car,dt)
-		traffic_index.insert(car)
+	for car in traffic_order:
+		if car["state"]=="impounded":
+			try_replace_impounded(car)
+			traffic_index.insert(car)
+			continue
+		var old_cell:=traffic_index.cell((car["node"] as Node3D).position)
+		var old_edge: int=-1 if car["turning"] else int(car["edge"])
+		var old_change:=int(car.get("change_to",-1)) if old_edge>=0 else -1
+		advance_car(car,dt,traffic_factor,flow_factor)
+		traffic_index.relocate(car,old_cell,old_edge,old_change)
 	traffic_index.finish()
+	population.end_vehicle_pass()
+	update_escort_duty()
 	traffic_ticks+=1
+	# Opposing signal heads share an axis. Recompute once per junction per tick,
+	# after pedestrians and vehicles have updated; never cache across ticks.
+	if signal_mask_cache.size()!=roads.nodes.size():
+		signal_mask_cache.resize(roads.nodes.size())
+	signal_mask_cache.fill(-1)
 	for item in traffic_signals:
-		var green_now:=roads.green(int(item["node"]),int(item["dir"]),clock)
+		var node_id:=int(item["node"])
+		if signal_mask_cache[node_id]<0:
+			signal_mask_cache[node_id]=traffic_signal_mask(node_id,clock)
+		var green_now: bool=(signal_mask_cache[node_id] & (1 << (int(item["dir"])%2)))!=0
 		if item.has("green") and bool(item["green"])==green_now:
 			continue
 		item["green"]=green_now
 		var lens:=item["lens"] as MeshInstance3D
 		lens.material_override=art.material(Color("#6cdb96") if green_now else Color("#e45445"),0.25,0.0,0.75)
 		signal_updates+=1
+	patrol_car.doors.tick(dt,absf(patrol_car.speed)>0.55)
+	transfers.tick(self,dt)
 	update_response(dt)
 	update_field_support(dt)
 	update_custody(dt)
@@ -1018,21 +1249,46 @@ func advance_traffic(dt: float) -> void:
 	if elapsed_usec>16667:
 		perf_slow_ticks+=1
 
+# Two bits represent the NS and EW phases; pedestrian priority still wins.
+func traffic_signal_mask(node_id: int,at: float) -> int:
+	if population.junction_blocked(node_id):
+		return 0
+	var mask:=0
+	if roads.green(node_id,0,at):
+		mask|=1
+	if roads.green(node_id,1,at):
+		mask|=2
+	return mask
+
+func effective_quality() -> int:
+	return mini(clampi(quality,0,2),frame_budget.limit)
+
 func apply_quality() -> void:
 	quality=clampi(quality,0,2)
-	sun_light.shadow_enabled=quality>0
-	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][quality]
-	camera.far=[100.0,140.0,180.0][quality]
-	Engine.max_fps=[30,45,60][quality]
+	var render_quality:=effective_quality()
+	var ultra:=ultra_low or (OS.get_name()=="Android" and render_quality==0)
+	sun_light.shadow_enabled=render_quality>0
+	sun_light.directional_shadow_max_distance=[0.0,30.0,52.0][render_quality]
+	camera.far=75.0 if ultra else [100.0,140.0,180.0][render_quality]
+	Engine.max_fps=30 if ultra else [30,45,60][render_quality]
 	# Scale only 3D rendering on actual Android; keep HUD at native resolution.
 	if OS.get_name()=="Android":
-		get_viewport().scaling_3d_scale=[0.75,0.85,1.0][quality]
+		get_viewport().scaling_3d_scale=0.5 if ultra else [0.65,0.85,1.0][render_quality]
 	for c in cars:
 		if not c.has("service_role"):
-			art.set_civilian_range(c["node"],[28.0,40.0,55.0][quality])
+			art.set_civilian_range(c["node"],18.0 if ultra else [28.0,40.0,55.0][render_quality])
 
 func cycle_quality() -> void:
-	quality=(quality+1)%3
+	if ultra_low:
+		ultra_low=false
+		quality=0
+	elif quality==2:
+		ultra_low=true
+		quality=0
+	else:
+		quality+=1
+	frame_budget.reset()
+	frame_stamp_usec=0
 	apply_quality()
 	apply_climate()
 	if not test_mode:
@@ -1063,31 +1319,81 @@ func clear_touches() -> void:
 	wheel_angle=0.0
 	look_touches.clear()
 	action_touches.clear()
+	radio_finger=NO_TOUCH
+	radio_dragging=false
 	held.clear()
+	if is_instance_valid(dash):
+		dash.release_controls()
 	if is_instance_valid(overlay):
 		overlay.joy_vector=Vector2.ZERO
 		overlay.queue_redraw()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		if what==NOTIFICATION_APPLICATION_PAUSED:
+			application_suspended=true
 		clear_touches()
-		if is_instance_valid(ui) and not test_mode and not preview_mode:
+		frame_stamp_usec=0
+		frame_budget.reset_window()
+		if is_instance_valid(dash):
+			dash.update_mirror(0.0)
+		if is_instance_valid(ui) and not test_mode and not preview_mode and not profile_saved_on_background:
 			save_profile()
+			profile_saved_on_background=true
+	elif what==NOTIFICATION_APPLICATION_FOCUS_IN or what==NOTIFICATION_APPLICATION_RESUMED:
+		if what==NOTIFICATION_APPLICATION_RESUMED:
+			application_suspended=false
+		profile_saved_on_background=false
+		frame_stamp_usec=0
+		frame_budget.reset_window()
+		clear_touches()
+		if is_instance_valid(overlay):
+			layout_hud()
+
+func _process(_dt: float) -> void:
+	if OS.get_name()!="Android" or test_mode or preview_mode or application_suspended or not is_instance_valid(dash):
+		return
+	var now:=Time.get_ticks_usec()
+	if frame_stamp_usec>0 and frame_budget.observe(float(now-frame_stamp_usec)/1000000.0,quality):
+		apply_quality()
+		apply_climate()
+		update_hud()
+	frame_stamp_usec=now
+
+func button_hit_at(b: Button,pos: Vector2,margin: float=0.0) -> bool:
+	if not is_instance_valid(b) or not b.is_visible_in_tree():
+		return false
+	# Map UI-local touches to the actual nested, scaled button.
+	var local_point: Vector2=b.get_global_transform().affine_inverse()*pos
+	return Rect2(Vector2.ZERO,b.size).grow(margin).has_point(local_point)
 
 func hit_button(pos: Vector2) -> Button:
+	if profession_select.visible:
+		for role_button in profession_select.actions:
+			if button_hit_at(role_button,pos): return role_button
+		return null
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		if button_hit_at(radio_close_float,pos):
+			return radio_close_float
+		for b in radio_buttons:
+			if radio_scroll.is_ancestor_of(b) and not radio_scroll.get_global_rect().has_point(pos):
+				continue
+			if button_hit_at(b,pos):
+				return b
+		return null
 	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
 	for b in candidates:
-		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos):
+		if button_hit_at(b,pos):
 			return b
 	return null
 
 func has_touch(id: int) -> bool:
-	return id==joy_id or look_touches.has(id) or action_touches.has(id)
+	return id==radio_finger or id==joy_id or look_touches.has(id) or action_touches.has(id)
 
 func update_joystick(pos: Vector2) -> void:
 	if driving and drive_mode==2:
 		if wheel_linear:
-			wheel_angle=clampf((pos.x-wheel_origin.x)/JOY_RADIUS*1.5,-1.5,1.5)
+			wheel_angle=clampf((pos.x-wheel_origin.x)/overlay.joy_radius*1.5,-1.5,1.5)
 		elif pos.distance_to(joy_center)>16.0:
 			var current: float=(pos-joy_center).angle()
 			wheel_angle=clampf(wheel_angle+wrapf(current-wheel_last,-PI,PI),-1.5,1.5)
@@ -1096,25 +1402,47 @@ func update_joystick(pos: Vector2) -> void:
 		overlay.joy_vector=joy_vector
 		overlay.queue_redraw()
 		return
-	var raw: Vector2=((pos-joy_center)/JOY_RADIUS).limit_length(1.0)
+	var raw: Vector2=((pos-joy_center)/overlay.joy_radius).limit_length(1.0)
 	var amount:=raw.length()
 	joy_vector=Vector2.ZERO if amount<0.10 else raw.normalized()*((amount-0.10)/0.90)
 	overlay.joy_vector=joy_vector
 	overlay.queue_redraw()
 
+func take_wheel() -> void:
+	if driving and navigation.active:
+		cancel_navigation(false)
+		notice="Ручное управление."
+
+func set_hold(key: String, pressed: bool) -> void:
+	held[key]=pressed
+	if key=="horn":
+		patrol_car.sound_horn(pressed and driving and not test_mode and not preview_mode)
+	elif pressed:
+		take_wheel()
+	if is_instance_valid(dash):
+		dash.queue_redraw()
+
 func touch_begin(id: int, pos: Vector2) -> void:
 	if has_touch(id):
 		return
 	var b:=hit_button(pos)
+	if radio_panel.visible and b!=radio_close_float and radio_scroll.get_global_rect().has_point(pos):
+		if radio_finger!=NO_TOUCH:
+			return
+		radio_finger=id
+		radio_down=pos
+		radio_start_scroll=radio_scroll.scroll_vertical
+		radio_dragging=false
 	if b!=null:
 		action_touches[id]=b
 		if not b.disabled and b.has_meta("hold_key"):
-			held[String(b.get_meta("hold_key"))]=true
+			set_hold(String(b.get_meta("hold_key")),true)
 		return
-	if tablet_open or history_open:
+	if profession_select.visible or tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
 		return
-	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=JOY_RADIUS+35.0 and joy_id==NO_TOUCH:
+	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=overlay.joy_radius+(17.0 if driving else 35.0) and joy_id==NO_TOUCH:
 		joy_id=id
+		take_wheel()
 		if driving and drive_mode==2:
 			wheel_angle=0.0
 			wheel_origin=pos
@@ -1133,8 +1461,20 @@ func pinch_span() -> float:
 	return a.distance_to(b)
 
 func touch_move(id: int, pos: Vector2) -> void:
+	if id==radio_finger:
+		var delta:=pos-radio_down
+		if not radio_dragging and delta.length()>=10.0:
+			radio_dragging=true
+			action_touches.erase(id)
+		if radio_dragging:
+			radio_scroll.scroll_vertical=radio_start_scroll-roundi(delta.y)
+		return
 	if id==joy_id:
 		update_joystick(pos)
+	elif action_touches.has(id):
+		var key_button: Button=action_touches[id]
+		if key_button.has_meta("hold_key") and not button_hit_at(key_button,pos,20.0):
+			touch_end(id,pos,true)
 	elif look_touches.has(id):
 		var old: Vector2=look_touches[id]
 		var old_span:=pinch_span()
@@ -1149,6 +1489,10 @@ func touch_move(id: int, pos: Vector2) -> void:
 			pitch=clampf(pitch+delta.y*0.0036*sensitivity,-0.65,1.05)
 
 func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
+	if id==radio_finger:
+		cancelled=cancelled or radio_dragging or not radio_scroll.get_global_rect().has_point(pos) or pos.distance_to(radio_down)>=10.0
+		radio_finger=NO_TOUCH
+		radio_dragging=false
 	if id==joy_id:
 		joy_id=NO_TOUCH
 		joy_vector=Vector2.ZERO
@@ -1159,48 +1503,61 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 		var b: Button=action_touches[id]
 		action_touches.erase(id)
 		if is_instance_valid(b) and b.has_meta("hold_key"):
-			held[String(b.get_meta("hold_key"))]=false
+			set_hold(String(b.get_meta("hold_key")),action_touches.values().has(b))
 			return
-		if not cancelled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
-			b.pressed.emit()
+		if not cancelled and is_instance_valid(b) and not b.disabled and button_hit_at(b,pos):
+			if b==radio_units:
+				if radio_units.item_count>0:
+					var next_index:=posmod(radio_units.selected+1,radio_units.item_count)
+					radio_units.select(next_index)
+					radio_selected_unit=radio_units.get_item_id(next_index)
+			else:
+				b.pressed.emit()
 	else:
 		look_touches.erase(id)
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(overlay):
 		return
+	if profession_select.visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		close_professions()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
-			touch_begin(event.index,event.position)
+			touch_begin(event.index,(ui.transform.affine_inverse()*event.position))
 		else:
-			touch_end(event.index,event.position,event.canceled)
+			touch_end(event.index,(ui.transform.affine_inverse()*event.position),event.canceled)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		touch_move(event.index,event.position)
+		touch_move(event.index,(ui.transform.affine_inverse()*event.position))
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT:
-			if event.pressed and hit_button(event.position)==null:
-				touch_begin(MOUSE_TOUCH,event.position)
+			if event.pressed and hit_button((ui.transform.affine_inverse()*event.position))==null:
+				touch_begin(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 				get_viewport().set_input_as_handled()
 			elif not event.pressed and has_touch(MOUSE_TOUCH):
-				touch_end(MOUSE_TOUCH,event.position)
+				touch_end(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 				get_viewport().set_input_as_handled()
-		elif event.pressed and not first_person:
+		elif event.pressed and not first_person and not radio_panel.visible and not tablet_open and not history_open:
 			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
 				camera_distance=clampf(camera_distance-0.7,3.0,12.0)
 			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
 				camera_distance=clampf(camera_distance+0.7,3.0,12.0)
 	elif event is InputEventMouseMotion and has_touch(MOUSE_TOUCH):
-		touch_move(MOUSE_TOUCH,event.position)
+		touch_move(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
 		get_viewport().set_input_as_handled()
 
 func walkable(pos: Vector3) -> bool:
 	if indoors:
 		return station.walkable(pos)
-	return RoadNetwork.corridor(Vector2(pos.x,pos.z),0.75)
+	return RoadNetwork.corridor(Vector2(pos.x,pos.z),0.75) or city_venues.public_walkable(pos)
 
 func move_officer(input: Vector2, dt: float, running: bool) -> void:
+	# Remain in the central safety ring while directing traffic.
+	if roads.manual_node>=0:
+		return
 	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
 	var speed:=7.5 if running else 3.6
 	var step:=motion*speed*dt
@@ -1227,38 +1584,48 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 		arms[i].rotation.x=lerpf(arms[i].rotation.x,-signed_swing*0.8,clampf(dt*14.0,0.0,1.0))
 
 func _physics_process(dt: float) -> void:
-	if test_mode or preview_mode:
+	if test_mode or preview_mode or application_suspended or profession_select.visible:
 		return
 	update_career(dt)
 	update_climate(dt)
+	taxi.tick(self,dt)
 	var input:=Vector2(float(int(Input.is_physical_key_pressed(KEY_D)))-float(int(Input.is_physical_key_pressed(KEY_A))),float(int(Input.is_physical_key_pressed(KEY_S)))-float(int(Input.is_physical_key_pressed(KEY_W))))
 	input=(input+joy_vector).limit_length(1.0)
 	var turn:=float(int(Input.is_physical_key_pressed(KEY_E)))-float(int(Input.is_physical_key_pressed(KEY_Q)))
 	yaw=wrapf(yaw-turn*dt*1.65,-PI,PI)
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		# Radio is a non-blocking overlay: driving remains active, not just traffic AI.
+		if driving:
+			step_driver_input(input,dt)
+		advance_traffic(dt)
+		patrol_car.update_lights(dt)
+		update_camera(dt)
+		clock_acc+=dt
+		if clock_acc>=0.15:
+			clock_acc=0.0
+			update_hud()
+		return
 	if tablet_open or history_open:
 		advance_traffic(dt)
 		patrol_car.update_motion_audio(false,false,climate.wetness,0.0)
 		patrol_car.update_lights(dt)
 		modal_refresh_acc+=dt
-		if (career_view or field_support.active()) and modal_refresh_acc>=0.25:
+		if (career_view or custody_history_view or field_support.active()) and modal_refresh_acc>=0.25:
 			modal_refresh_acc=0.0
 			refresh_tablet()
 		return
 	if driving:
-		var throttle: float=-input.y
-		var steer:=input.x
-		if drive_mode==1:
-			steer=clampf(steer+float(int(bool(held.get("steer_right",false))))-float(int(bool(held.get("steer_left",false)))),-1.0,1.0)
-		if held.get("gas",false):
-			throttle=1.0
-		if held.get("reverse",false):
-			throttle=-1.0
-		var braking: bool=bool(held.get("brake",false)) or Input.is_physical_key_pressed(KEY_SPACE)
-		apply_drive_controls(throttle,steer,braking,dt)
+		step_driver_input(input,dt)
 	else:
 		move_officer(input,dt,sprint_enabled or Input.is_physical_key_pressed(KEY_SHIFT))
 	advance_traffic(dt)
 	update_realism(dt)
+	if not indoors:
+		var street_notice:=street_crime.tick(dt,officer.position,walkable,no_open_cases() and career.can_accept(),climate.hour())
+		foot_patrol.tick(dt,officer.position,climate.hour(),walkable,street_crime)
+		street_crime.backup_near=foot_patrol.backup_near
+		if not street_notice.is_empty():
+			notice=street_notice
 	patrol_car.update_lights(dt)
 	update_camera(dt)
 	clock_acc+=dt
@@ -1266,10 +1633,36 @@ func _physics_process(dt: float) -> void:
 		clock_acc=0.0
 		update_hud()
 
+func step_driver_input(input: Vector2,dt: float) -> void:
+	var throttle: float=-input.y
+	var steer:=input.x
+	if drive_mode==1:
+		steer=clampf(steer+float(int(bool(held.get("steer_right",false))))-float(int(bool(held.get("steer_left",false)))),-1.0,1.0)
+	if held.get("gas",false):
+		throttle=1.0
+	if held.get("reverse",false):
+		throttle=-1.0
+	var braking: bool=bool(held.get("brake",false)) or Input.is_physical_key_pressed(KEY_SPACE)
+	if dash.gear=="R":
+		throttle=-absf(throttle)
+	elif dash.gear=="P" or dash.gear=="N":
+		throttle=0.0
+	braking=braking or dash.parked or dash.gear=="P"
+	apply_drive_controls(throttle,steer,braking,dt)
+	dash.tick(dt,throttle,braking)
+
 func nearby_patrol_car() -> bool:
 	return is_instance_valid(patrol_car) and officer.position.distance_to(patrol_car.position)<5.5
 
 func enter_exit_vehicle() -> void:
+	if taxi.active():
+		taxi.request_home(self)
+		return
+	if profession!="police":
+		taxi_action()
+		return
+	if roads.manual_node>=0:
+		finish_traffic_control(false)
 	if indoors:
 		return
 	if not driving and custody.active() and custody.stage()!="onboard":
@@ -1287,6 +1680,7 @@ func enter_exit_vehicle() -> void:
 			notice="Нет места для выхода. Припаркуйтесь."
 			return
 		cancel_navigation(true)
+		patrol_car.doors.play(0 if patrol_car.to_local(exit_pos).x<0.0 else 1)
 		driving=false
 		patrol_car.speed=0.0
 		patrol_car.set_siren(false)
@@ -1300,12 +1694,13 @@ func enter_exit_vehicle() -> void:
 		if not nearby_patrol_car():
 			notice="Подойдите ближе к служебной машине."
 			return
+		patrol_car.doors.play(0 if patrol_car.to_local(officer.position).x<0.0 else 1)
 		driving=true
 		patrol_car.speed=0.0
 		officer.position=patrol_car.position
 		yaw=patrol_car.rotation.y
 		camera_distance=8.0
-		notice="Газ и задний ход справа. Руль слева. Тормоз перед выходом."
+		notice="Слева переключайте управление. Справа газ и тормоз. Для выхода остановитесь."
 	first_person=false
 	pitch=0.33
 	layout_hud()
@@ -1313,7 +1708,7 @@ func enter_exit_vehicle() -> void:
 	update_hud()
 
 func toggle_siren() -> void:
-	if not driving:
+	if not driving or profession!="police":
 		return
 	patrol_car.set_siren(not patrol_car.siren_on,not test_mode and not preview_mode)
 	update_hud()
@@ -1416,7 +1811,7 @@ func update_realism(dt: float) -> void:
 			if distance<35.0:
 				ambient_audio_density+=(1.0-distance/35.0)*clampf(float(c["speed"])/7.0,0.0,1.0)
 	patrol_car.update_motion_audio(driving,not indoors and not test_mode and not preview_mode,climate.wetness,ambient_audio_density)
-	patrol_car.beacon_enabled=quality>0 and not indoors and (climate.daylight()<0.6 or climate.condition()!=WorldClimate.CLEAR)
+	patrol_car.beacon_enabled=effective_quality()>0 and not indoors and (climate.daylight()<0.6 or climate.condition()!=WorldClimate.CLEAR)
 	overlay.rain_speed=clampf(absf(patrol_car.speed)/maxf(1.0,patrol_car.max_forward),0.0,1.0) if driving else 0.0
 
 func update_vehicle_camera(dt: float) -> void:
@@ -1510,8 +1905,16 @@ func target_candidates(radar_only: bool=false) -> Array[int]:
 		result.append(int(row["index"]))
 	return result
 
+func personal_dispatch_active() -> bool:
+	return dispatch.active() and dispatch.phase!="offered"
+
+func field_stop_allowed() -> bool:
+	return not indoors and not tablet_open and not history_open and career.can_accept() and stopped_car<0 and citizen_target<0 and not pursuit.active() and not personal_dispatch_active() and not custody.active() and roads.manual_node<0 and (not driving or absf(patrol_car.speed)<12.0)
+
 func cycle_target(radar_only: bool) -> void:
-	if indoors or tablet_open or history_open or stopped_car>=0 or pursuit.active() or dispatch.active() or custody.active() or not career.can_accept():
+	if not field_stop_allowed():
+		notice="Завершите текущую работу или снизьте скорость."
+		update_hud()
 		return
 	var candidates:=target_candidates(radar_only)
 	if candidates.is_empty():
@@ -1558,7 +1961,7 @@ func pick_target() -> void:
 		notice="Начните следующую смену в разделе «Карьера»."
 		update_hud()
 		return
-	if pursuit.active() or dispatch.active():
+	if pursuit.active() or personal_dispatch_active():
 		return
 	if stopped_car>=0:
 		notice="Сначала завершите текущую проверку."
@@ -1566,9 +1969,9 @@ func pick_target() -> void:
 	cycle_target(false)
 
 func request_stop() -> void:
-	if indoors or not career.can_accept() or custody.active():
-		return
-	if stopped_car>=0 or pursuit.active() or dispatch.active() or citizen_target>=0:
+	if not field_stop_allowed():
+		notice="Остановка недоступна: завершите текущую работу или снизьте скорость."
+		update_hud()
 		return
 	if selected<0:
 		selected=closest()
@@ -1584,8 +1987,9 @@ func request_stop() -> void:
 		c["refused_once"]=true
 		c["refusal"]=true
 		c["fleeing"]=true
-		pursuit.start(selected)
-		notice="Отказ остановиться. Приблизьтесь пешком или на машине; сирена не обязательна."
+		var threat: int=2 if c.get("wanted",false) or c.get("stolen",false) else (1 if int(c.get("driver_style",1))==2 else 0)
+		pursuit.start(selected,threat)
+		notice="%s. Отказ остановиться. Подкрепление ускоряет сдачу; сирена не обязательна."%pursuit.behavior_title()
 		update_hud()
 		return
 	park_target(selected)
@@ -1763,8 +2167,9 @@ func close_tablet() -> void:
 	update_hud()
 
 func show_history() -> void:
+	if profession!="police" or profession_select.visible: return
 	custody_history_view=false
-	if driving or pursuit.active() or dispatch.active() or field_support.active() or citizen_target>=0 or custody.active():
+	if driving or pursuit.active() or personal_dispatch_active() or field_support.active() or citizen_target>=0 or custody.active():
 		return
 	debt_history_view=false
 	garage_view=false
@@ -1852,7 +2257,7 @@ func resolve_case(action: String) -> void:
 				notice+=" Сопроводите задержанного."
 			else:
 				protocols.back()["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
-				custody.handoff("driver",PoliceRecords.citizen_profile(driver_key(c)),career.shift_number,correct)
+				transfers.enqueue(self,custody.handoff("driver",PoliceRecords.citizen_profile(driver_key(c)),career.shift_number,correct),officer.position)
 				next_dispatch_at=clock+5.0
 				notice+=" Экипаж принял задержанного."
 		impound_vehicle(c)
@@ -1879,13 +2284,17 @@ func resolve_case(action: String) -> void:
 
 
 func save_profile() -> void:
+	if not has_play_profile and profession_select.visible and profession_select.first_entry: return
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
+	cfg.set_value("civilian_taxi","state",taxi.saved())
+	cfg.set_value("profession","selected",profession)
 	cfg.set_value("citizens","state",citizens.serialize())
 	cfg.set_value("debts","state",debts.serialize())
 	cfg.set_value("custody","state",custody.serialize())
+	cfg.set_value("street_crime","state",street_crime.serialize())
 	cfg.set_value("station","uniform",uniform_variant)
 	cfg.set_value("climate","state",climate.serialize())
 	cfg.set_value("career","cases",cases)
@@ -1902,15 +2311,31 @@ func save_profile() -> void:
 	cfg.set_value("career","protocols",protocols)
 	cfg.set_value("controls","sensitivity",sensitivity)
 	cfg.set_value("controls","drive_mode",drive_mode)
+	dash.write_settings(cfg)
 	cfg.set_value("graphics","quality",quality)
+	cfg.set_value("graphics","ultra_low",ultra_low)
 	cfg.save("user://patrol_profile.cfg")
 
 func load_profile() -> void:
 	var cfg:=ConfigFile.new()
 	if cfg.load("user://patrol_profile.cfg")==OK:
+		has_play_profile=true
 		var career_data: Variant=cfg.get_value("progression","state",{})
 		if career_data is Dictionary:
 			career.restore(career_data)
+		var taxi_data: Variant=cfg.get_value("civilian_taxi","state",{})
+		var saved_role:=String(cfg.get_value("profession","selected",""))
+		if not saved_role in ProfessionSelect.ORDER:
+			saved_role="police"
+			# A real off-duty legacy trip becomes its full profession, preserving its route.
+			if not career.active and taxi_data is Dictionary and String(taxi_data.get("phase","off")) in ["pickup","onboard","working","home"]:
+				var legacy_role:=String(taxi_data.get("role","taxi"))
+				if legacy_role in ["taxi","medical","fire"]: saved_role=legacy_role
+		profession=saved_role
+		career.player_on_duty=profession=="police"
+		if taxi_data is Dictionary:
+			taxi.restore(taxi_data,profession=="police")
+			if taxi.active() and taxi.role!=profession: taxi.phase="off"
 		var fleet_data: Variant=cfg.get_value("garage","state",{})
 		if fleet_data is Dictionary:
 			fleet.restore(fleet_data,career.rank_index)
@@ -1924,6 +2349,9 @@ func load_profile() -> void:
 		var custody_data: Variant=cfg.get_value("custody","state",{})
 		if custody_data is Dictionary:
 			custody.restore(custody_data)
+		var street_data: Variant=cfg.get_value("street_crime","state",{})
+		if street_data is Dictionary:
+			street_crime.restore(street_data)
 		var climate_data: Variant=cfg.get_value("climate","state",{})
 		if climate_data is Dictionary:
 			climate.restore(climate_data)
@@ -1956,7 +2384,9 @@ func load_profile() -> void:
 				protocols.pop_front()
 		sensitivity=clampf(float(cfg.get_value("controls","sensitivity",1.0)),0.7,1.4)
 		drive_mode=clampi(int(cfg.get_value("controls","drive_mode",0)),0,2)
+		dash.read_settings(cfg)
 		quality=clampi(int(cfg.get_value("graphics","quality",1)),0,2)
+		ultra_low=bool(cfg.get_value("graphics","ultra_low",false))
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
 	var l:=Label.new()
@@ -1979,22 +2409,48 @@ func button_at(text_value: String, rect: Rect2, action: Callable, key: String=""
 	b.text=text_value
 	b.focus_mode=Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",20)
-	var style:=StyleBoxFlat.new()
-	style.bg_color=Color("#294353e8")
-	style.set_corner_radius_all(8)
-	b.add_theme_stylebox_override("normal",style)
-	var active:=style.duplicate() as StyleBoxFlat
-	active.bg_color=Color("#54798e")
-	b.add_theme_stylebox_override("pressed",active)
+	hud_button_style(b,"default")
 	if key!="":
 		b.set_meta("hold_key",key)
-		b.button_down.connect(func(): held[key]=true)
-		b.button_up.connect(func(): held[key]=false)
+		b.button_down.connect(func(): set_hold(key,true))
+		b.button_up.connect(func(): set_hold(key,false))
 	else:
 		b.pressed.connect(action)
 	ui.add_child(b)
 	action_buttons.append(b)
 	return b
+
+func hud_button_style(b: Button, role: String) -> void:
+	var base:=Color("#182c40")
+	var edge:=Color("#58748d")
+	if role=="radio":
+		base=Color("#173e65")
+		edge=Color("#76baff")
+	elif role=="access":
+		base=Color("#18534d")
+		edge=Color("#79dfc5")
+	elif role=="alert":
+		base=Color("#593b28")
+		edge=Color("#ffc47c")
+	for state in ["normal","hover","pressed","disabled"]:
+		var skin:=StyleBoxFlat.new()
+		skin.bg_color=base
+		skin.border_color=edge
+		skin.set_corner_radius_all(12)
+		skin.set_border_width_all(1)
+		skin.border_width_bottom=3
+		if state=="hover":
+			skin.bg_color=base.lightened(0.12)
+		elif state=="pressed":
+			skin.bg_color=base.lightened(0.25)
+			skin.border_width_bottom=1
+		elif state=="disabled":
+			skin.bg_color=Color("#18232e")
+			skin.border_color=Color("#354555")
+		b.add_theme_stylebox_override(state,skin)
+	for state in ["font_color","font_hover_color","font_pressed_color"]:
+		b.add_theme_color_override(state,Color("#f2f7ff"))
+	b.add_theme_color_override("font_disabled_color",Color("#8796a5"))
 
 func build_hud() -> void:
 	ui=CanvasLayer.new()
@@ -2025,6 +2481,7 @@ func build_hud() -> void:
 	fine_button=button_at("Штраф",Rect2(0,0,120,64),func(): conclude(true))
 	release_button=button_at("Отпустить",Rect2(0,0,124,64),func(): conclude(false))
 	enter_button=button_at("Сесть",Rect2(0,0,128,58),enter_exit_vehicle)
+	hud_button_style(enter_button,"access")
 	drive_mode_button=button_at("Управление",Rect2(0,0,184,48),cycle_drive_mode)
 	auto_button=button_at("Автопилот",Rect2(0,0,184,48),toggle_navigation)
 	auto_label=label_at("",Rect2(0,0,214,64),17)
@@ -2037,21 +2494,37 @@ func build_hud() -> void:
 	brake_button=button_at("ТОРМОЗ",Rect2(0,0,118,75),Callable(),"brake")
 	reverse_button=button_at("НАЗАД",Rect2(0,0,118,65),Callable(),"reverse")
 	siren_button=button_at("Сирена",Rect2(0,0,132,58),toggle_siren)
+	hud_button_style(siren_button,"alert")
 	recover_button=button_at("На полосу",Rect2(0,0,210,44),recover_patrol_car)
 	terminal_style(recover_button,"primary")
 	history_button=button_at("Журнал",Rect2(0,0,132,48),show_history)
 	career_button=button_at("Карьера",Rect2(0,0,180,48),show_career)
 	garage_button=button_at("Участок",Rect2(0,0,184,48),show_garage)
 	station_button=button_at("Войти",Rect2(0,0,184,48),toggle_station)
+	hud_button_style(station_button,"access")
 	station_action_button=button_at("Взаимодействовать",Rect2(0,0,240,62),station_interact)
+	hud_button_style(station_action_button,"access")
 	weather_button=button_at("Погода",Rect2(0,0,210,48),cycle_weather)
 	headlamp_button=button_at("Фары: авто",Rect2(0,0,210,48),cycle_headlamps)
+	hud_button_style(headlamp_button,"alert")
 	climate_label=label_at("",Rect2(0,0,370,48),19)
 	district_label=label_at("",Rect2(0,0,360,40),19)
 	climate_label.add_theme_color_override("font_color",Color("#eff4ff"))
 	backup_button=button_at("Подкрепление",Rect2(0,0,240,62),call_backup)
+	hud_button_style(backup_button,"radio")
 	abort_button=button_at("Завершить погоню",Rect2(0,0,240,62),abort_pursuit)
-	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),func(): offer_dispatch())
+	traffic_button=button_at("Жезл",Rect2(0,0,200,48),toggle_traffic_control)
+	traffic_ns=button_at("Север ↔ Юг",Rect2(0,0,200,48),func(): traffic_axis(0))
+	traffic_ew=button_at("Запад ↔ Восток",Rect2(0,0,200,48),func(): traffic_axis(1))
+	traffic_stop=button_at("Всем стоп",Rect2(0,0,200,48),func(): traffic_axis(-1))
+	crew_order_button=button_at("Экипаж в район",Rect2(0,0,200,48),assign_patrol_district)
+	crew_escort_button=button_at("Сопровождение",Rect2(0,0,200,48),begin_escort_duty)
+	crew_recall_button=button_at("Отозвать экипаж",Rect2(0,0,200,48),func(): end_escort_duty(false))
+	terminal_style(crew_escort_button,"primary")
+	terminal_style(traffic_stop,"primary")
+	dispatch_request_button=button_at("Вызовы",Rect2(0,0,130,48),toggle_radio_panel)
+	hud_button_style(dispatch_request_button,"radio")
+	build_radio_panel()
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
 	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
 	terminal_style(custody_action_button,"primary")
@@ -2059,16 +2532,39 @@ func build_hud() -> void:
 	for i in range(DispatchMission.CATALOG.size()):
 		var choice:=i
 		dispatch_report_buttons.append(button_at(String(DispatchMission.CATALOG[i]["name"]),Rect2(0,0,240,62),func(): report_dispatch(choice)))
+	taxi_button=button_at("Такси · к 20:00",Rect2(0,0,224,50),taxi_action)
+	hud_button_style(taxi_button,"access")
+	dash=DriveConsole.new()
+	dash.setup(self)
 	build_tablet()
+	profession_button=button_at("Профессии",Rect2(0,0,180,50),open_professions)
+	hud_button_style(profession_button,"access")
+	profession_select.setup(self)
 
 func place_control(c: Control, r: Rect2) -> void:
-	c.position=r.position
-	c.size=r.size
+	if c.position!=r.position:
+		c.position=r.position
+	if c.size!=r.size:
+		c.size=r.size
 
 func layout_hud() -> void:
 	if not is_instance_valid(overlay):
 		return
-	apply_layout(get_viewport().get_visible_rect().size)
+	var bounds:=get_viewport().get_visible_rect()
+	if OS.get_name()=="Android":
+		var physical:=Rect2(DisplayServer.get_display_safe_area())
+		var screen_to_ui:=get_viewport().get_screen_transform().affine_inverse()
+		var usable:=bounds.intersection(screen_to_ui*physical)
+		if usable.has_area():
+			bounds=usable
+	fit_interface(bounds)
+
+func fit_interface(bounds:Rect2) -> void:
+	var zoom:=minf(bounds.size.x/1280.0,bounds.size.y/720.0)
+	if zoom<=0:
+		return
+	ui.transform=Transform2D(0.0,Vector2.ONE*zoom,0.0,bounds.position)
+	apply_layout(bounds.size/zoom)
 	clear_touches()
 
 func apply_layout(size: Vector2) -> void:
@@ -2089,6 +2585,8 @@ func apply_layout(size: Vector2) -> void:
 	place_control(reset_button,Rect2(w-147,236,130,48))
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
+	place_control(profession_button,Rect2(16,469,190,46))
+	profession_select.layout(size)
 	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(station_button,Rect2(16,266,184,48))
 	place_control(weather_button,Rect2(16,350,210,48))
@@ -2097,6 +2595,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
 	place_control(district_label,Rect2(258,185,minf(360.0,w-700.0),36))
 	place_control(radar_button,Rect2(258,232,214,46))
+	place_control(taxi_button,Rect2(242,343,224,50))
 	place_control(citizen_button,Rect2(258,286,214,46))
 	place_control(station_action_button,Rect2(w-256,h-155,240,62))
 	place_control(drive_mode_button,Rect2(16,150,210,48))
@@ -2104,7 +2603,16 @@ func apply_layout(size: Vector2) -> void:
 	place_control(auto_label,Rect2(22,266,214,74))
 	place_control(steer_left_button,Rect2(22,h-167,96,82))
 	place_control(steer_right_button,Rect2(130,h-167,96,82))
+	place_control(traffic_button,Rect2(480,232,210,46))
+	place_control(traffic_ns,Rect2(480,286,210,46))
+	place_control(traffic_ew,Rect2(480,340,210,46))
+	place_control(traffic_stop,Rect2(480,394,210,46))
+	place_control(crew_order_button,Rect2(480,286,210,46))
+	place_control(crew_escort_button,Rect2(480,340,210,46))
+	place_control(crew_recall_button,Rect2(480,394,210,46))
 	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		refresh_radio_panel()
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(custody_action_button,Rect2(w-256,h-297,240,62))
 	place_control(dispatch_cancel_button,Rect2(w-401,h-297,133,58))
@@ -2125,7 +2633,115 @@ func apply_layout(size: Vector2) -> void:
 	place_control(brake_button,Rect2(w-256,h-169,116,75))
 	place_control(reverse_button,Rect2(w-135,h-87,119,65))
 	layout_tablet(size)
+	if driving:
+		dash.layout(size)
 	overlay.queue_redraw()
+
+func profession_switch_safe() -> bool:
+	return not driving and not indoors and not tablet_open and not history_open and not radio_panel.visible and not taxi.active() and no_open_cases() and crew_radio_jobs.is_empty() and transfers.jobs.is_empty() and not field_support.active() and escort_unit_id<0
+
+func open_professions(first:=false) -> void:
+	if not first and not profession_switch_safe(): return
+	clear_touches()
+	profession_select.present(profession,first)
+
+func close_professions() -> void:
+	if not profession_select.visible or profession_select.first_entry: return
+	profession_select.hide()
+	clear_touches()
+	update_hud()
+
+func place_at_profession() -> void:
+	first_person=false
+	if profession=="police":
+		officer.position=STATION_POINT+Vector3(0,0,3.0)
+		yaw=0.0
+	else:
+		officer.position=taxi.base_for(profession)
+		yaw=PI/2 if profession=="taxi" else -PI/2
+	officer.rotation.y=yaw
+	pitch=0.29
+	camera_distance=6.2
+
+func choose_profession(which: String) -> void:
+	if not profession_select.visible or not which in ProfessionSelect.ORDER or not profession_switch_safe(): return
+	var move_player:=profession_select.first_entry or which!=profession
+	profession_select.hide()
+	clear_touches()
+	if move_player:
+		if dispatch.phase=="offered": cancel_dispatch()
+		radio_pending.clear()
+		profession=which
+		career.player_on_duty=which=="police"
+		profession_art.change(self,profession)
+		place_at_profession()
+		selected=-1
+		next_dispatch_at=clock+8.0
+		if which=="police":
+			if patrol_car.position.distance_to(STATION_POINT)>22.0:
+				# Preserve parking if already nearby; otherwise place the unit at the first safe bay.
+				for z in [-17.0,-23.0,-29.0,-35.0]:
+					var spawn:=Vector3(7.8,0.08,z)
+					if patrol_car.move_clear(spawn,0.0,drive_obstacles,population.bodies,false):
+						patrol_car.position=spawn
+						patrol_car.rotation.y=0.0
+						break
+			patrol_car.speed=0.0
+			if not career.active and career.start_shift(): sync_citizen_roles()
+			notice="Вы на службе. Сядьте в патрульную машину или откройте «Вызовы»."
+		else:
+			notice="Профессия: "+ProfessionSelect.NAMES[which]+". Возьмите свою машину у входа."
+	has_play_profile=true
+	layout_hud()
+	update_camera(1.0)
+	update_hud()
+	if not test_mode and not preview_mode: save_profile()
+
+func taxi_action() -> void:
+	if profession=="police" or profession_select.visible: return
+	if taxi.active():
+		if taxi.vehicle_checked_out: taxi.service(self)
+		elif taxi.near_role(self)==profession: taxi.cancel_waiting(self)
+	else:
+		taxi.start(self,profession)
+
+func refresh_taxi_hud() -> void:
+	taxi.sync_clock(climate.hour())
+	overlay.taxi_depot_pos=Vector2(EveningTaxi.DEPOT.x,EveningTaxi.DEPOT.z)
+	overlay.taxi_depot_mapped=true
+	overlay.hospital_pos=Vector2(taxi.public_services.HOSPITAL.x,taxi.public_services.HOSPITAL.z)
+	overlay.fire_base_pos=Vector2(taxi.public_services.FIRE_STATION.x,taxi.public_services.FIRE_STATION.z)
+	taxi_button.visible=false
+	profession_button.visible=profession_switch_safe()
+	if profession=="police": return
+	for b in [radar_button,target_button,stop_button,citizen_button,career_button,history_button,garage_button,station_button,station_action_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button,siren_button,abort_button]:
+		b.visible=false
+	for b in dispatch_report_buttons: b.visible=false
+	overlay.pursuit_active=false
+	stopped_marker.visible=false
+	status.text=ProfessionSelect.NAMES[profession].to_upper()+"  •  "+climate.time_text()
+	if not taxi.allowed(self):
+		enter_button.visible=false
+		overlay.target_visible=true
+		var spot:=taxi.base_for(profession)
+		overlay.target_pos=Vector2(spot.x,spot.z)
+		evidence.text={"taxi":"Таксопарк «Янтарь» · поездок %d · %d AZN"%[taxi.jobs,taxi.earned],"medical":"Городская больница · доставлено: %d"%taxi.medical_jobs,"fire":"Пожарное депо № 2 · завершено выездов: %d"%taxi.fire_jobs}[profession]
+		if not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible and taxi.near_role(self)==profession:
+			taxi_button.visible=true
+			taxi_button.disabled=not taxi.can_begin(self,profession)
+			taxi_button.text={"taxi":"Взять такси","medical":"Взять скорую","fire":"Взять пожарную"}[profession]
+			if taxi.active() and not taxi.vehicle_checked_out:
+				taxi_button.text="Отменить ожидающий выезд"
+				taxi_button.disabled=false
+		else:
+			evidence.text+="\nВернитесь к своей базе, чтобы взять машину."
+		return
+	taxi_button.visible=not dash.settings
+	taxi_button.disabled=not taxi.action_available(self)
+	taxi_button.text=taxi.action_text()
+	evidence.text="%s  ·  %.0f м\n%s  |  %d AZN"%[taxi.place_name(),patrol_car.position.distance_to(taxi.target()),taxi.progress_text(),career.balance]
+	overlay.target_pos=Vector2(taxi.target().x,taxi.target().z)
+	overlay.target_visible=true
 
 func update_hud() -> void:
 	status.text="ДПС  |  Очки %d  |  Проверки %d  |  %d AZN"%[score,cases,fine_total]
@@ -2209,17 +2825,20 @@ func update_hud() -> void:
 	overlay.patrol_pos=Vector2(patrol_car.position.x,patrol_car.position.z)
 	view_button.text="Салон" if driving and first_person else ("1-е лицо" if first_person else "3-е лицо")
 	sensitivity_button.text="Камера x%.1f"%sensitivity
-	quality_button.text=["Low · 30","Med · 45","High · 60"][quality]
+	quality_button.text="Ultra Low · 30" if ultra_low or (OS.get_name()=="Android" and frame_budget.limit==0) else (("Авто · " if effective_quality()<quality else "")+["Low · 30","Med · 45","High · 60"][effective_quality()])
 	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
 	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
 	overlay.player_yaw=yaw
 	overlay.car_positions.clear()
 	overlay.ambient_patrol_positions.clear()
+	overlay.transport_positions.clear()
 	for car in cars:
 		if car["state"]=="impounded":
 			continue
 		var n:=car["node"] as Node3D
-		if is_ambient_patrol(car):
+		if transfers.jobs.has(int(car["id"])):
+			overlay.transport_positions.append(Vector2(n.position.x,n.position.z))
+		elif is_ambient_patrol(car):
 			overlay.ambient_patrol_positions.append(Vector2(n.position.x,n.position.z))
 		else:
 			overlay.car_positions.append(Vector2(n.position.x,n.position.z))
@@ -2227,20 +2846,47 @@ func update_hud() -> void:
 	for person in population.bodies:
 		if person.visible:
 			overlay.pedestrian_positions.append(Vector2(person.position.x,person.position.z))
+	if overlay.venue_positions.is_empty():
+		for site in range(CityVenues.SITES.size()):
+			var poi:=city_venues.site_position(site)
+			overlay.venue_positions.append(Vector2(poi.x,poi.z))
+	overlay.foot_patrol_positions.clear()
+	for unit in foot_patrol.units:
+		overlay.foot_patrol_positions.append(Vector2(unit.position.x,unit.position.z))
+	overlay.street_crime_visible=street_crime.active() and not indoors
+	if overlay.street_crime_visible:
+		var crime_pos:=street_crime.position()
+		overlay.street_crime_pos=Vector2(crime_pos.x,crime_pos.z)
 	refresh_station_hud()
 	var person_index:=near_citizen()
 	citizen_button.visible=not driving and not indoors and no_open_cases() and career.can_accept() and not history_open and not tablet_open
 	citizen_button.disabled=person_index<0
 	citizen_button.text="Проверить гражданина" if person_index>=0 else "Гражданин: подойдите"
-	radar_button.visible=target_button.visible and not indoors and career.can_accept() and not pursuit.active() and not dispatch.active()
+	if career.can_accept() and street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors and not history_open and not tablet_open:
+		citizen_button.visible=true
+		citizen_button.disabled=false
+		citizen_button.text="Задержать подозреваемого"
+	radar_button.visible=field_stop_allowed()
 	refresh_climate_hud()
 	district_label.visible=not indoors
-	district_label.text=RoadNetwork.district(officer.position)+(" · Час пик" if climate.rush_hour() else "")
+	district_label.text=("Янтарный пассаж" if absf(officer.position.x)<13.0 and officer.position.z< -11.0 and officer.position.z> -74.0 else RoadNetwork.district(officer.position))+(" · Час пик" if climate.rush_hour() else "")
 	overlay.target_visible=not indoors and idx>=0 and idx<cars.size()
 	if overlay.target_visible:
 		var n:=cars[idx]["node"] as Node3D
 		overlay.target_pos=Vector2(n.position.x,n.position.z)
+	if street_crime.active() and not indoors and not overlay.target_visible:
+		overlay.target_visible=true
+		var suspect_pos:=street_crime.position()
+		overlay.target_pos=Vector2(suspect_pos.x,suspect_pos.z)
 	refresh_custody_hud()
+	if idx<0 and not indoors and not driving and no_open_cases() and not transfers.jobs.is_empty():
+		var units: Array[String]=[]
+		for job in transfers.jobs.values():
+			units.append(transfers.describe(job["row"]))
+		evidence.text+="\n"+"   |   ".join(units)
+	refresh_traffic_control_hud()
+	refresh_taxi_hud()
+	dash.sync()
 	overlay.queue_redraw()
 	refresh_tablet()
 
@@ -2360,6 +3006,12 @@ func smoke_test() -> void:
 	checks+=ambient_patrol_smoke()
 	checks+=living_city_closure_smoke()
 	checks+=driver_custody_reload_smoke()
+	checks+=career_traffic_batch_smoke()
+	checks+=traffic_hotpath_smoke()
+	checks+=radio_traffic_smoke()
+	checks+=crew_driver_026_smoke()
+	checks+=autonomous_pursuit_028_smoke()
+	checks+=pedestrian_grid_smoke()
 	print("PATROL_SMOKE_OK checks=",checks)
 	get_tree().quit()
 
@@ -2944,8 +3596,151 @@ func capture_visuals() -> void:
 		get_tree().quit(41)
 		return
 	close_tablet()
+	# Scripted camera and parked starting pose for the preview only.
+	ui.visible=false
+	officer.visible=false
+	patrol_car.set_inside(false)
+	patrol_car.position=Vector3(3.25,0.08,-35.0)
+	patrol_car.rotation.y=0.0
+	patrol_car.doors.tick(3.0)
+	patrol_car.doors.play(1)
+	patrol_car.doors.play(3)
+	patrol_car.doors.tick(0.5)
+	camera.fov=49.0
+	camera.position=patrol_car.position+Vector3(5.2,2.5,3.15)
+	camera.look_at(patrol_car.position+Vector3(0,0.96,0))
+	if not await capture_custody_frame(out,"36_patrol_doors.png"):
+		get_tree().quit(42)
+		return
+	patrol_car.doors.tick(2.0)
+	var pickup:=Vector3(7.75,0.16,-51.0)
+	var stop:=transfers.pickup_stop(self,pickup)
+	var preview_unit: Dictionary=cars[ambient_patrol_ids[0]]
+	preview_unit.merge({"edge":stop["edge"],"s":stop["s"],"turning":false,"next_edge":-1,"change_to":-1,"speed":0.0,"yield_offset":0.0,"state":"drive"},true)
+	update_car(preview_unit)
+	transfers.enqueue(self,custody.handoff("citizen",PoliceRecords.citizen_profile(19),career.shift_number,true),pickup)
+	transfers.tick(self,0.05)
+	transfers.tick(self,1.1)
+	var unit_position: Vector3=stop["stop_position"]
+	camera.fov=52.0
+	camera.position=unit_position+Vector3(5.8,2.75,3.9)
+	camera.look_at(unit_position+Vector3(0.95,1.20,0))
+	if custody.history.back().get("transfer","")!="boarding" or not await capture_custody_frame(out,"37_crew_boarding.png"):
+		get_tree().quit(43)
+		return
+	transfers.tick(self,1.65)
+	ui.visible=true
+	officer.visible=true
+	update_hud()
+	show_history()
+	show_custody_history()
+	if not await capture_custody_frame(out,"38_transfer_log.png"):
+		get_tree().quit(44)
+		return
+	# Real, newly built street frontage / curb, not a composited mock-up.
+	close_tablet()
+	climate.mode=1
+	climate.elapsed=WorldClimate.DAY_SECONDS*21.25/24.0
+	apply_climate()
+	taxi.sync_clock(climate.hour())
+	officer.position=EveningTaxi.DEPOT
+	ui.visible=false
+	camera.fov=70
+	camera.position=Vector3(4.2,4.1,-9.0)
+	camera.look_at(Vector3(-13.5,2.8,-35))
+	if not await capture_custody_frame(out,"39_amber_district.png"):
+		get_tree().quit(45)
+		return
+	# Enter the real taxi HUD for a clear player-facing preview.
+	career.active=false
+	profession="taxi"
+	career.player_on_duty=false
+	profession_art.change(self,profession)
+	taxi.phase="pickup"
+	taxi.sync_car(self,EveningTaxi.CURB)
+	ui.visible=true
+	first_person=false
+	yaw=PI
+	camera_distance=7.5
+	update_camera(1.0)
+	update_hud()
+	if not await capture_custody_frame(out,"40_taxi_duty.png"):
+		get_tree().quit(46)
+		return
+	taxi.detach(self)
+	officer.position=taxi.public_services.HOSPITAL
+	ui.visible=false
+	camera.position=Vector3(-4.2,5.8,31.4)
+	camera.look_at(Vector3(13.4,3.5,32.9))
+	if not await capture_custody_frame(out,"41_hospital_district.png"):
+		get_tree().quit(47)
+		return
+	camera.position=Vector3(-3.8,3.9,69.8)
+	camera.look_at(Vector3(13.8,2.9,52.0))
+	if not await capture_custody_frame(out,"42_fire_station.png"):
+		get_tree().quit(48)
+		return
+	ui.visible=true
+	officer.position=taxi.public_services.FIRE_STATION
+	profession="fire"
+	profession_art.change(self,profession)
+	taxi.role="fire"
+	taxi.phase="pickup"
+	taxi.sync_car(self,taxi.public_services.curb("fire"))
+	update_hud()
+	if not await capture_custody_frame(out,"43_fire_duty.png"):
+		get_tree().quit(49)
+		return
+	taxi.detach(self)
+	profession="medical"
+	profession_art.change(self,profession)
+	taxi.role="medical"
+	taxi.phase="pickup"
+	taxi.sync_car(self,taxi.public_services.curb("medical"))
+	if not await capture_custody_frame(out,"44_medical_duty.png"):
+		get_tree().quit(50)
+		return
+	taxi.detach(self)
+	profession_select.present("police",true)
+	if not await capture_custody_frame(out,"45_profession_select.png"):
+		get_tree().quit(51)
+		return
+	profession_select.hide()
+	ui.visible=false
+	var shot:=46
+	for group in ProfessionSelect.ORDER:
+		if not await capture_profession_pair(out,group,shot):
+			get_tree().quit(shot+6)
+			return
+		shot+=1
 	print("VISUAL_CAPTURE_OK")
 	get_tree().quit()
+
+func capture_profession_pair(out: String, group: String, number: int) -> bool:
+	if taxi.active(): taxi.detach(self)
+	profession=group
+	profession_art.change(self,group)
+	var center:=Vector3(7.4,0.08,-18.6) if group=="police" else taxi.curb_for(group)
+	if group=="police":
+		apply_fleet()
+		patrol_car.position=center
+		patrol_car.rotation.y=0
+	else:
+		taxi.role=group
+		taxi.phase="pickup"
+		taxi.sync_car(self,center)
+		taxi.target_node.visible=false
+		taxi.passenger.visible=false
+		taxi.public_services.smoke.visible=false
+	var side: float=-1.0 if center.x>0.0 else 1.0
+	var direction: float=-1.0 if center.x>0.0 else 1.0
+	officer.visible=true
+	officer.position=center+Vector3(side*1.93,0.085,direction*0.85)
+	camera.fov=46.0
+	camera.position=center+Vector3(side*7.25,3.0,direction*6.05)
+	camera.look_at(center+Vector3(side*0.57,1.02,0))
+	officer.rotation.y=atan2(-side*7.25,-direction*6.05)
+	return await capture_custody_frame(out,"%02d_profession_%s.png"%[number,group])
 
 func capture_custody_frame(out: String,filename: String) -> bool:
 	for k in range(4):
@@ -2987,18 +3782,27 @@ func city_stabilization_smoke() -> int:
 	for site in vegetation_sites:
 		assert(RoadNetwork.roadside_clear(site["position"],float(site["radius"])))
 		checks+=1
-	assert(street_light_sites.size()==120 and street_lights.size()==8)
+	assert(street_light_sites.size()==174 and street_lights.size()==8)
 	for axis_value in RoadNetwork.AXES:
-		for segment_value in RoadNetwork.SEGMENTS:
-			for offset in [-39.0,0.0,39.0]:
+		for segment_value in RoadNetwork.Z_SEGMENTS:
+			for offset in [-24.0,0.0,24.0]:
 				var a:=float(axis_value)
 				var along:=float(segment_value)+float(offset)
-				for point in [Vector3(a,0,along),Vector3(along,0,a)]:
+				for point in [Vector3(a,0,along)]:
 					var nearest:=INF
 					for site in street_light_sites:
 						nearest=minf(nearest,site.distance_to(point))
 					assert(nearest<25.0)
 					checks+=1
+	for axis_value in RoadNetwork.Z_AXES:
+		for segment_value in RoadNetwork.SEGMENTS:
+			for offset in [-24.0,0.0,24.0]:
+				var point:=Vector3(float(segment_value)+float(offset),0,float(axis_value))
+				var nearest:=INF
+				for site in street_light_sites:
+					nearest=minf(nearest,site.distance_to(point))
+				assert(nearest<25.0)
+				checks+=1
 	var saved_climate:=climate.serialize()
 	var old_quality:=quality
 	var old_officer:=officer.position
@@ -3434,7 +4238,7 @@ func layout_tablet(size: Vector2) -> void:
 	for i in range(fleet_buttons.size()):
 		place_control(fleet_buttons[i],Rect2(x+18+float(i%3)*(fw+12),y+54+floori(float(i)/3.0)*58.0,fw,52))
 	for i in range(upgrade_buttons.size()):
-		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(tw+8),y+176,tw,48))
+		place_control(upgrade_buttons[i],Rect2(x+18+float(i)*(tw+8),y+284,tw,48))
 	for i in range(specialty_buttons.size()):
 		place_control(specialty_buttons[i],Rect2(x+18+float(i)*(tw+8),y+118,tw,50))
 	var cw:=(w-60.0)/3.0
@@ -3463,7 +4267,7 @@ func layout_tablet(size: Vector2) -> void:
 		place_control(tablet_result,Rect2(x+20,y+118,w-40,h-276))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and garage_view:
-		place_control(tablet_result,Rect2(x+20,y+238,w-40,h-390))
+		place_control(tablet_result,Rect2(x+20,y+345,w-40,h-495))
 		place_control(tablet_sum,Rect2(x+18,y+h-142,w-36,62))
 	elif history_open and career_view:
 		var career_w:=(w-76.0)/6.0
@@ -3719,6 +4523,9 @@ func refresh_tablet() -> void:
 	if not is_instance_valid(tablet_panel):
 		return
 	var active:=tablet_open or history_open
+	if not active and tablet_hidden_clean:
+		return
+	tablet_hidden_clean=not active
 	tablet_panel.visible=active
 	tablet_accent.visible=active
 	tablet_side_panel.visible=tablet_open
@@ -3732,7 +4539,7 @@ func refresh_tablet() -> void:
 		b.visible=false
 	if not active:
 		return
-	layout_tablet(get_viewport().get_visible_rect().size)
+	layout_tablet(overlay.size)
 	tablet_close.visible=true
 	if citizen_target>=0:
 		refresh_citizen_contact()
@@ -4163,8 +4970,373 @@ func build_incident_scene() -> void:
 	incident_scene.add_child(incident_label)
 	incident_scene.visible=false
 
+func build_radio_panel() -> void:
+	radio_panel=PanelContainer.new()
+	overlay.add_child(radio_panel)
+	var radio_skin:=StyleBoxFlat.new()
+	radio_skin.bg_color=Color("#101f30f5")
+	radio_skin.border_color=Color("#648eaf")
+	radio_skin.set_border_width_all(1)
+	radio_skin.set_corner_radius_all(14)
+	radio_skin.content_margin_left=12
+	radio_skin.content_margin_right=12
+	radio_skin.content_margin_top=10
+	radio_skin.content_margin_bottom=10
+	radio_panel.add_theme_stylebox_override("panel",radio_skin)
+	radio_panel.z_index=50
+	radio_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	radio_scroll=ScrollContainer.new()
+	radio_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	radio_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	radio_panel.add_child(radio_scroll)
+	var stack:=VBoxContainer.new()
+	stack.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override("separation",6)
+	radio_scroll.add_child(stack)
+	radio_info=Label.new()
+	radio_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	stack.add_child(radio_info)
+	radio_units=OptionButton.new()
+	stack.add_child(radio_units)
+	radio_buttons.append(radio_units)
+	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
+	radio_menu_button(stack,"Принять / запросить вызов",func(): close_radio_for_action(); radio_request())
+	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
+	radio_menu_button(stack,"Вызов: устранить пробку",func(): close_radio_for_action(); request_traffic_job())
+	radio_menu_button(stack,"Экипаж к моей позиции",func(): radio_backup_here(); refresh_radio_panel())
+	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
+	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
+	radio_menu_button(stack,"Отозвать экипаж",recall_radio_unit)
+	radio_menu_button(stack,"Автопатруль: вкл/выкл",toggle_autonomous_patrol)
+	radio_close_button=radio_menu_button(stack,"Закрыть",toggle_radio_panel)
+	radio_close_float=Button.new()
+	radio_close_float.text="✕ Закрыть рацию"
+	hud_button_style(radio_close_float,"alert")
+	radio_close_float.z_index=51
+	radio_close_float.pressed.connect(toggle_radio_panel)
+	overlay.add_child(radio_close_float)
+	radio_close_float.visible=false
+	radio_panel.hide()
+
+func radio_menu_button(parent: VBoxContainer, title: String, action: Callable) -> Button:
+	var b:=Button.new()
+	b.text=title
+	b.custom_minimum_size=Vector2(0,48)
+	hud_button_style(b,"radio")
+	b.add_theme_font_size_override("font_size",18)
+	b.pressed.connect(action)
+	parent.add_child(b)
+	radio_buttons.append(b)
+	radio_menu_actions.append(b)
+	return b
+
+func close_radio_for_action() -> void:
+	if is_instance_valid(radio_panel) and radio_panel.visible:
+		radio_panel.hide()
+		radio_close_float.hide()
+		clear_touches()
+
+func toggle_radio_panel() -> void:
+	if profession!="police" or profession_select.visible: return
+	if radio_panel.visible:
+		close_radio_for_action()
+		return
+	if tablet_open or history_open:
+		notice="Закройте планшет или журнал перед включением рации."
+		update_hud()
+		return
+	clear_touches()
+	radio_panel.show()
+	radio_close_float.show()
+	refresh_radio_panel()
+
+func toggle_autonomous_patrol() -> void:
+	if career.rank_index<7 or not career.can_accept():
+		notice="Управление автопатрулем доступно с лейтенанта во время смены."
+		refresh_radio_panel()
+		return
+	autonomous_patrol_enabled=not autonomous_patrol_enabled
+	if autonomous_patrol_enabled:
+		autonomous_patrol_next=clock+5.0
+	notice="Самостоятельное патрулирование: включено." if autonomous_patrol_enabled else "Самостоятельное патрулирование: новые задания отключены."
+	refresh_radio_panel()
+
+func refresh_radio_panel() -> void:
+	radio_info.text="РАЦИЯ | Вызовы: %d | Назначены: %d\n%s"%[radio_pending.size(),crew_radio_jobs.size(),notice]
+	radio_units.clear()
+	for id in ambient_patrol_ids:
+		var state: String=("Самостоятельная проверка" if bool((crew_radio_jobs[id] as Dictionary).get("autonomous",false)) else "На вызове") if crew_radio_jobs.has(id) else ("Сопровождение" if id==escort_unit_id else "Патрулирует")
+		var distance: float=officer.position.distance_to((cars[id]["node"] as Node3D).position)
+		radio_units.add_item("ДПС-%02d · %s · %.0f м"%[radio_units.item_count+1,state,distance],id)
+		if id==radio_selected_unit:
+			radio_units.select(radio_units.item_count-1)
+	if radio_units.item_count>0 and not ambient_patrol_ids.has(radio_selected_unit):
+		radio_units.select(0)
+		radio_selected_unit=radio_units.get_item_id(0)
+	if radio_units.item_count==0:
+		radio_selected_unit=-1
+	var controls_available:=career.can_accept() and not indoors
+	for b in radio_menu_actions:
+		b.disabled=false
+	# Permissions are explained here, not by unresponsive-looking buttons.
+	radio_menu_actions[1].disabled=not controls_available or career.rank_index<7 or radio_pending.is_empty()
+	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
+	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
+	radio_menu_actions[5].disabled=not controls_available or career.rank_index<9 or radio_units.item_count==0
+	radio_menu_actions[7].disabled=not controls_available or career.rank_index<7
+	radio_menu_actions[7].text="Автопатруль: выключить" if autonomous_patrol_enabled else "Автопатруль: включить"
+	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\nАвтопатруль: %s, проверок: %d / %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"ВКЛ" if autonomous_patrol_enabled else "ВЫКЛ",autonomous_patrol_completed,autonomous_patrol_cases,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
+	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
+	radio_panel.position=(overlay.size-radio_panel.size)*0.5
+	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
+	radio_close_float.size=Vector2(180,44)
+
+func radio_backup_here() -> void:
+	if indoors or not career.can_accept():
+		notice="Подкрепление доступно на улице во время смены."
+		return
+	var goal: int=-1
+	var distance: float=INF
+	for edge in roads.edges:
+		var point: Vector3=edge["end"]
+		var d: float=point.distance_squared_to(officer.position)
+		if d<distance:
+			distance=d
+			goal=int(edge["id"])
+	for id in preferred_radio_units():
+		var car: Dictionary=cars[id]
+		if goal<0 or id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
+			continue
+		crew_radio_jobs[id]={"target":-1,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-1,"destination":officer.position,"status":"enroute"}
+		car["patrol_goals"]=[goal]
+		car["patrol_goal_index"]=0
+		car["next_edge"]=-1
+		notice="Подкрепление направлено к вашей позиции."
+		return
+	notice="Нет свободного экипажа. Выберите другой."
+
+
+func preferred_radio_units() -> Array[int]:
+	# The selected unit has priority; if busy, automatically try another free crew.
+	var result: Array[int]=[]
+	if ambient_patrol_ids.has(radio_selected_unit):
+		result.append(radio_selected_unit)
+	for id in ambient_patrol_ids:
+		if not result.has(id):
+			result.append(id)
+	return result
+
+func recall_radio_unit() -> void:
+	if radio_selected_unit==escort_unit_id and escort_unit_id>=0:
+		end_escort_duty(false)
+		notice="Рация: сопровождение отозвано."
+	elif crew_radio_jobs.has(radio_selected_unit):
+		var job: Dictionary=crew_radio_jobs[radio_selected_unit]
+		restore_radio_unit(radio_selected_unit,job)
+		if int(job["target"])>=0 and int(job["target"])<cars.size():
+			var victim: Dictionary=cars[int(job["target"])]
+			if victim["state"]=="incident":
+				victim["state"]="drive"
+				victim["speed"]=0.0
+				victim["recheck_after"]=clock+20.0
+		crew_radio_jobs.erase(radio_selected_unit)
+		crew_radio_recalled+=1
+		notice="Рация: экипаж отозван и вернулся к патрулированию."
+	else:
+		notice="У выбранного экипажа нет задания для отзыва."
+	refresh_radio_panel()
+
+func radio_request() -> void:
+	if dispatch.active() and dispatch.phase=="offered":
+		dispatch_action()
+		return
+	if radio_pending.is_empty():
+		if not dispatch_available():
+			notice="Рация: ожидайте свободного вызова."
+			update_hud()
+			return
+		offer_dispatch()
+		return
+	if dispatch_available():
+		var kind:int=radio_pending[0]
+		if offer_dispatch(kind):
+			radio_pending.pop_front()
+	elif career.rank_index>=7:
+		assign_radio_call()
+	else:
+		notice="Вызов в очереди. Завершите личное задание."
+	update_hud()
+
+func assign_radio_call() -> void:
+	if career.rank_index<7 or radio_pending.is_empty() or not career.can_accept():
+		notice="Требуется звание лейтенанта и ожидающий вызов."
+		return
+	for id in preferred_radio_units():
+		var car: Dictionary=cars[id]
+		if id==escort_unit_id or crew_radio_jobs.has(id) or transfers.jobs.has(int(car["id"])) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0:
+			continue
+		for target in range(cars.size()):
+			if not incident_candidate(target):
+				continue
+			var victim: Dictionary=cars[target]
+			var goal:int=int(victim["edge"])
+			if goal==int(car["edge"]):
+				continue
+			crew_radio_jobs[id]={"target":target,"goals":(car["patrol_goals"] as Array).duplicate(),"started":clock,"kind":radio_pending.pop_front(),"status":"enroute"}
+			victim["state"]="incident"
+			victim["speed"]=0.0
+			car["patrol_goals"]=[goal]
+			car["patrol_goal_index"]=0
+			car["next_edge"]=-1
+			notice="Рация: экипаж направлен к происшествию."
+			return
+	notice="Рация: нет свободного экипажа или подходящего места."
+
+
+func restore_radio_unit(id: int,job: Dictionary) -> void:
+	if id<0 or id>=cars.size():
+		return
+	var car: Dictionary=cars[id]
+	car["patrol_goals"]=(job["goals"] as Array).duplicate()
+	car["patrol_goal_index"]=0
+	if not car["turning"] and int(car.get("change_to",-1))<0:
+		car["next_edge"]=-1
+
+func update_autonomous_patrol() -> void:
+	if test_mode or preview_mode or indoors or not career.can_accept() or pursuit.active() or dispatch.active() or stopped_car>=0:
+		return
+	var active_auto:=false
+	for job in crew_radio_jobs.values():
+		if bool((job as Dictionary).get("autonomous",false)):
+			active_auto=true
+			break
+	if not AutonomousPatrol.should_launch(autonomous_patrol_enabled,clock,autonomous_patrol_next,not no_open_cases(),active_auto):
+		return
+	autonomous_patrol_next=clock+AutonomousPatrol.SCAN_SECONDS
+	var selected_unit: int=-1
+	var target: int=-1
+	for offset in range(cars.size()):
+		var index: int=posmod(autonomous_patrol_cursor+offset,cars.size())
+		var candidate: Dictionary=cars[index]
+		if AutonomousPatrol.violation(candidate,clock)=="" or not incident_candidate(index):
+			continue
+		for id in ambient_patrol_ids:
+			var car: Dictionary=cars[id]
+			if not AutonomousPatrol.free_patrol(car,crew_radio_jobs.has(id),id==escort_unit_id,transfers.jobs.has(id)) or int(car["edge"])==int(candidate["edge"]):
+				continue
+			selected_unit=id
+			target=index
+			break
+		if target>=0:
+			break
+	if target<0:
+		return
+	var patrol: Dictionary=cars[selected_unit]
+	var offender: Dictionary=cars[target]
+	var offense: String=AutonomousPatrol.violation(offender,clock)
+	crew_radio_jobs[selected_unit]={"target":target,"goals":(patrol["patrol_goals"] as Array).duplicate(),"started":clock,"kind":-2,"status":"enroute","autonomous":true,"offense":offense}
+	offender["state"]="incident"
+	offender["speed"]=0.0
+	patrol["patrol_goals"]=[int(offender["edge"])]
+	patrol["patrol_goal_index"]=0
+	patrol["next_edge"]=-1
+	autonomous_patrol_cases+=1
+	autonomous_patrol_cursor=posmod(target+1,cars.size())
+	notice="Рация: экипаж самостоятельно выявил нарушение (%s)."%offense
+
+func update_radio_jobs() -> void:
+	for id in crew_radio_jobs.keys():
+		var job: Dictionary=crew_radio_jobs[id]
+		var car: Dictionary=cars[id]
+		if int(job["target"])<0:
+			var destination: Vector3=job["destination"]
+			var reached: bool=(car["node"] as Node3D).position.distance_to(destination)<25.0
+			if reached or clock-float(job["started"])>180.0 or car["state"]!="drive":
+				restore_radio_unit(int(id),job)
+				crew_radio_jobs.erase(id)
+				if reached:
+					crew_radio_completed+=1
+				else:
+					crew_radio_failed+=1
+				notice="Подкрепление прибыло в район." if reached else "Подкрепление отменено или недоступно."
+			continue
+		var victim: Dictionary=cars[int(job["target"])]
+		if job.has("delivery"):
+			var destination: Vector3=job["destination"]
+			var reached: bool=(car["node"] as Node3D).position.distance_to(destination)<25.0
+			var expired: bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
+			if not expired and (not reached or driving or not no_open_cases() or officer.position.distance_to(destination)>25.0):
+				continue
+			if not expired and custody.begin("driver",PoliceRecords.citizen_profile(driver_key(victim)),career.shift_number,true,false):
+				custody_actor.position=(car["node"] as Node3D).position
+				impound_vehicle(victim)
+				notice="Задержанный передан вам. Сопроводите к машине."
+			else:
+				victim["state"]="drive"
+				victim["recheck_after"]=clock+20.0
+				notice="Передача задержанного отменена."
+			restore_radio_unit(int(id),job)
+			crew_radio_jobs.erase(id)
+			if expired:
+				crew_radio_failed+=1
+			else:
+				crew_radio_completed+=1
+			continue
+		var arrived:bool=(car["node"] as Node3D).position.distance_to((victim["node"] as Node3D).position)<18.0
+		var failed:bool=clock-float(job["started"])>180.0 or car["state"]!="drive"
+		if arrived and not failed:
+			if not job.has("arrival"):
+				job["arrival"]=clock
+			if clock-float(job["arrival"])<5.0:
+				continue
+			if bool(job.get("autonomous",false)):
+				victim["state"]="drive"
+				victim["speed"]=0.0
+				victim["recheck_after"]=clock+AutonomousPatrol.RECHECK_SECONDS
+				victim["red_light"]=false
+				victim["peak"]=0.0
+				restore_radio_unit(int(id),job)
+				crew_radio_jobs.erase(id)
+				crew_radio_completed+=1
+				autonomous_patrol_completed+=1
+				notice="Рация: экипаж оформил нарушение (%s) и вернулся к патрулю."%String(job.get("offense","Проверка"))
+				continue
+			if not job.has("delivery") and car.get("unit_kind","car")!="motorcycle" and PoliceRecords.detention_required(victim) and not custody.unavailable(driver_key(victim),career.shift_number):
+				var goal: int=-1
+				var best: float=INF
+				for edge in roads.edges:
+					var point: Vector3=edge["end"]
+					var d: float=point.distance_squared_to(officer.position)
+					if d<best:
+						best=d
+						goal=int(edge["id"])
+				if goal>=0:
+					job["delivery"]=true
+					job["destination"]=officer.position
+					job["started"]=clock
+					car["patrol_goals"]=[goal]
+					car["patrol_goal_index"]=0
+					car["next_edge"]=-1
+					notice="Экипаж везёт задержанного к вам."
+					continue
+		elif not failed:
+			job.erase("arrival")
+			continue
+		victim["state"]="drive"
+		victim["speed"]=0.0
+		victim["recheck_after"]=clock+20.0
+		restore_radio_unit(int(id),job)
+		crew_radio_jobs.erase(id)
+		if failed:
+			crew_radio_failed+=1
+		else:
+			crew_radio_completed+=1
+		if failed and int(job["kind"])>=0 and radio_pending.size()<3 and career.can_accept():
+			radio_pending.append(int(job["kind"]))
+		notice="Рация: экипаж вернулся к патрулю." if failed else "Рация: экипаж оказал помощь на месте."
+	
 func dispatch_available() -> bool:
-	return not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
+	return not taxi.active() and not dispatch.active() and not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
 
 func incident_candidate(index: int) -> bool:
 	if index<0 or index>=cars.size():
@@ -4288,7 +5460,12 @@ func near_incident() -> bool:
 	return false
 
 func dispatch_action() -> void:
+	if profession!="police" or profession_select.visible: return
 	if not dispatch.active():
+		return
+	if dispatch.phase=="offered" and (stopped_car>=0 or citizen_target>=0 or pursuit.active() or custody.active() or roads.manual_node>=0):
+		notice="Сначала завершите текущую проверку. Вызов пока ожидает."
+		update_hud()
 		return
 	if dispatch.act(near_incident()):
 		if dispatch.phase=="enroute" and dispatch.service_role() in ["ambulance","fire"]:
@@ -4384,6 +5561,12 @@ func finish_dispatch(outcome: String) -> void:
 	update_hud()
 
 func update_dispatch(dt: float) -> void:
+	update_radio_jobs()
+	update_autonomous_patrol()
+	if not test_mode and not preview_mode and career.can_accept() and clock>=radio_next_at:
+		radio_next_at=clock+25.0
+		if not dispatch_available() and radio_pending.size()<3:
+			radio_pending.append(2)
 	if dispatch.active():
 		incident_hazard.visible=fmod(clock,0.9)<0.45
 		var role:=dispatch.service_role()
@@ -4402,10 +5585,11 @@ func update_dispatch(dt: float) -> void:
 		offer_dispatch()
 
 func update_dispatch_hud() -> void:
-	dispatch_request_button.visible=dispatch_available()
+	dispatch_request_button.visible=not tablet_open and not history_open
+	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if not radio_pending.is_empty() else "Рация"
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
-	var screen:=get_viewport().get_visible_rect().size
+	var screen:=overlay.size
 	place_control(dispatch_cancel_button,Rect2(screen.x-401,screen.y-297,133,58))
 	for b in dispatch_report_buttons:
 		b.visible=false
@@ -4415,10 +5599,11 @@ func update_dispatch_hud() -> void:
 	var c:=cars[dispatch.target]
 	var n:=c["node"] as Node3D
 	overlay.incident_pos=Vector2(n.position.x,n.position.z)
-	target_button.visible=false
-	stop_button.visible=false
-	doc_button.visible=false
-	history_button.visible=false
+	if personal_dispatch_active():
+		target_button.visible=false
+		stop_button.visible=false
+		doc_button.visible=false
+		history_button.visible=false
 	var distance:=officer.position.distance_to(n.position)
 	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title() if dispatch.phase!="offered" else dispatch.priority_name(),dispatch.remaining]
 	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
@@ -4483,10 +5668,11 @@ func dispatch_smoke() -> int:
 	for i in range(20):
 		advance_traffic(0.05)
 		assert(n.position==position_before and c["edge"]==edge_before and c["s"]==progress_before and c["speed"]==0.0)
-	request_stop()
-	assert(stopped_car==-1)
+	# An offered call is not yet a personal assignment. Accept before testing the stop lock.
 	dispatch_action()
 	assert(dispatch.phase=="enroute")
+	request_stop()
+	assert(stopped_car==-1)
 	dispatch_action()
 	assert(dispatch.phase=="enroute")
 	officer.position=n.position+Vector3(2.0,0.16,0)
@@ -4678,10 +5864,10 @@ func police_operations_smoke() -> int:
 	return 13
 
 func no_open_cases() -> bool:
-	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not dispatch.active() and not custody.active()
+	return stopped_car<0 and citizen_target<0 and not pursuit.active() and not personal_dispatch_active() and not custody.active() and roads.manual_node<0
 
 func settle_career_if_ready() -> bool:
-	var row:=career.settle(no_open_cases())
+	var row:=career.settle(no_open_cases() and crew_radio_jobs.is_empty())
 	if row.is_empty():
 		return false
 	selected=-1
@@ -4700,6 +5886,7 @@ func update_career(dt: float) -> void:
 		save_profile()
 
 func show_career() -> void:
+	if profession!="police" or profession_select.visible: return
 	custody_history_view=false
 	if driving or not no_open_cases():
 		return
@@ -4716,6 +5903,14 @@ func show_career() -> void:
 	update_hud()
 
 func start_career_shift() -> void:
+	if profession!="police" or profession_select.visible: return
+	if taxi.active(): return
+	if no_open_cases() and career.review_promotion():
+		notice="Аттестация пройдена: "+career.rank_name()
+		if not test_mode and not preview_mode:
+			save_profile()
+		refresh_tablet()
+		return
 	if not no_open_cases() or not career.start_shift():
 		return
 	if not test_mode and not preview_mode:
@@ -4766,6 +5961,7 @@ func refresh_career() -> void:
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
 	career_start_button.visible=not career.active
+	career_start_button.text="Аттестация" if career.review_enabled and career.review_status()=="Аттестация доступна" else "Начать смену"
 	career_start_button.disabled=not no_open_cases()
 
 func career_smoke() -> int:
@@ -4831,6 +6027,7 @@ func station_route_target(graph: RoadNetwork,building: Node3D) -> Dictionary:
 	return destination
 
 func navigation_goal() -> Dictionary:
+	if taxi.allowed(self): return taxi.cached_goal
 	if pursuit.active():
 		return cars[pursuit.target]
 	if dispatch.phase=="enroute":
@@ -4846,6 +6043,12 @@ func toggle_navigation() -> void:
 		update_hud()
 		return
 	if not driving or navigation_goal().is_empty():
+		notice="Примите вызов или выберите цель для автопилота."
+		update_hud()
+		return
+	if dash.parked or dash.gear!="D":
+		notice="Для автопилота выберите D и снимите ручник."
+		update_hud()
 		return
 	if not navigation.start(roads,patrol_car):
 		notice="Сбавьте скорость до 9 км/ч и направьте машину вдоль полосы."
@@ -4876,7 +6079,7 @@ func apply_drive_controls(throttle: float,steer: float,brake: bool,dt: float) ->
 		officer.position=patrol_car.position
 		officer.rotation.y=patrol_car.rotation.y
 		if result=="arrived":
-			notice="Участок рядом. Выйдите и подойдите к синей метке." if goal.has("stop_position") else "На месте вызова. Выйдите из машины и нажмите «На месте»."
+			notice="На месте. Выполните действие, указанное на кнопке." if taxi.allowed(self) else "Участок рядом. Выйдите и подойдите к синей метке." if goal.has("stop_position") else "На месте вызова. Выйдите из машины и нажмите «На месте»."
 			update_hud()
 		return
 	drive_step(throttle,steer,brake,dt)
@@ -4890,7 +6093,10 @@ func refresh_driving_assist() -> void:
 	auto_button.text="Авто: ВКЛ" if navigation.active else ("Авто до участка" if custody.stage()=="onboard" else "Автопилот")
 	auto_label.visible=auto_button.visible
 	if navigation.active:
-		auto_label.text={"align":"Выравнивание по полосе","wait":"Ожидание безопасного проезда","drive":"По маршруту","turn":"Проезд перекрёстка"}.get(navigation.state,"Автопилот")
+		if navigation.state=="wait":
+			auto_label.text=navigation.wait_message(roads,clock,patrol_car,cars,population)
+		else:
+			auto_label.text={"align":"Выравнивание по полосе","drive":"По маршруту","turn":"Проезд перекрёстка"}.get(navigation.state,"Автопилот")
 	else:
 		auto_label.text="До цели автоматически. Для включения сбавьте скорость."
 	overlay.drive_mode=drive_mode
@@ -5125,7 +6331,9 @@ func career_expansion_smoke() -> int:
 	assert(legacy.balance==435 and legacy.projected_pay()==130 and legacy.earned_awards.is_empty())
 	assert(legacy.service_stats["cases"]==0 and legacy.specialty==0 and legacy.shift_allowance==0)
 	var vehicles:=FleetState.new()
-	assert(FleetState.VEHICLES.size()==6 and FleetState.UPGRADES.size()==4)
+	assert(FleetState.VEHICLES.size()==7 and FleetState.UPGRADES.size()==4)
+	assert(not vehicles.choose(6,3) and vehicles.choose(6,4) and int(FleetState.VEHICLES[6]["style"])==3)
+	assert(vehicles.choose(5,11) and vehicles.speed()==29.0)
 	assert(not vehicles.choose(5,10) and vehicles.choose(5,11) and vehicles.speed()==29.0)
 	legacy.balance=300
 	assert(vehicles.purchase(2,legacy) and vehicles.purchase(3,legacy) and legacy.balance==0)
@@ -5197,6 +6405,19 @@ func near_citizen() -> int:
 	return best
 
 func open_citizen_contact() -> void:
+	if street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors:
+		var key:=50000+street_crime.serial
+		var location:=street_crime.position()
+		if custody.begin("citizen",PoliceRecords.citizen_profile(key),career.shift_number,true,false):
+			street_crime.detain(officer.position,driving)
+			custody_actor.position=location
+			detentions_total+=1
+			update_custody(0.0)
+			notice="Подозреваемый задержан. Сопроводите к машине."
+			if not test_mode and not preview_mode:
+				save_profile()
+			update_hud()
+		return
 	var index:=near_citizen()
 	if index<0:
 		return
@@ -5305,7 +6526,7 @@ func finish_citizen(action: String) -> void:
 			notice="Задержание оформлено. Сопроводите гражданина."
 		else:
 			row["support_seconds"]=int(FieldSupport.ARRIVAL_SECONDS)
-			custody.handoff("citizen",PoliceRecords.citizen_profile(int(row["key"])),career.shift_number,bool(row["correct"]))
+			transfers.enqueue(self,custody.handoff("citizen",PoliceRecords.citizen_profile(int(row["key"])),career.shift_number,bool(row["correct"])),officer.position)
 			next_dispatch_at=clock+5.0
 			notice="Гражданин передан прибывшему экипажу."
 	close_tablet()
@@ -5474,6 +6695,7 @@ func build_custody_actor() -> void:
 	for side in [-1,1]:
 		var leg:=Node3D.new()
 		leg.position=Vector3(float(side)*0.11,0.85,0)
+		leg.name="Leg%d"%custody_legs.size()
 		custody_actor.add_child(leg)
 		custody_legs.append(leg)
 		art.taper(leg,Vector3(0,-0.37,0),0.105,0.07,0.75,pants)
@@ -5482,6 +6704,7 @@ func build_custody_actor() -> void:
 		art.taper(custody_actor,Vector3(float(side)*0.17,0.93,0.15),0.068,0.05,0.25,clothing).rotation=Vector3(-0.45,0,-float(side)*0.60)
 		art.oval(custody_actor,Vector3(float(side)*0.10,0.81,0.20),Vector3(0.115,0.14,0.12),skin)
 	custody_cuffs=Node3D.new()
+	custody_cuffs.name="Cuffs"
 	custody_actor.add_child(custody_cuffs)
 	var metal:=art.material(Color("#c0c9d1"),0.32,0.8)
 	for side in [-1,1]:
@@ -5512,6 +6735,10 @@ func restore_custody_world() -> void:
 
 func begin_personal_custody() -> void:
 	if driving or custody.active() or field_support.active():
+		return
+	if fleet.selected==6:
+		notice="На мотопатруле нельзя перевозить задержанного. Вызовите экипаж поддержки."
+		update_hud()
 		return
 	var source: String=""
 	var key: int=-1
@@ -5555,12 +6782,14 @@ func custody_action() -> void:
 				notice="Подойдите к задержанному."
 		"escort":
 			if custody.board(not driving and nearby_patrol_car() and custody_actor.position.distance_to(patrol_car.position)<=7.0,absf(patrol_car.speed)<0.45):
+				patrol_car.doors.play(3 if patrol_car.to_local(custody_actor.position).x>=0 else 2,1.4)
 				notice="Задержанный в машине. Садитесь и следуйте к синей метке участка."
 			else:
-				notice="Подведите задержанного к остановленной служебной машине."
+				notice="Подведите задержанного к остановленной служебной маши��е."
 		"onboard":
 			var near:=officer.position.distance_to(STATION_POINT)<=8.0 and patrol_car.position.distance_to(STATION_POINT)<=17.0
 			if custody.intake(near,not driving,absf(patrol_car.speed)<0.45):
+				patrol_car.doors.play(3,1.4)
 				notice="Передача дежурному. Дождитесь завершения оформления."
 			else:
 				notice="Припаркуйтесь у синей метки, выйдите и подойдите к участку."
@@ -5673,7 +6902,7 @@ func refresh_custody_history() -> void:
 	var lines: Array[String]=[]
 	for i in range(custody.history.size()-1,maxi(-1,custody.history.size()-8),-1):
 		var row: Dictionary=custody.history[i]
-		var method:="Доставлен лично · реп. +%d"%int(row.get("delivery_rep",0)) if row["mode"]=="personal" else "Передан экипажу"
+		var method:="Доставлен лично · реп. +%d"%int(row.get("delivery_rep",0)) if row["mode"]=="personal" else transfers.describe(row)
 		lines.append("№%d · Смена %d · %s · %s · %s"%[row["id"],row["shift"],row["number"],method,"Верно" if row["correct"] else "С ошибками"])
 	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Завершённых задержаний пока нет."
 	tablet_sum.text="Показано %d из %d записей"%[lines.size(),custody.history.size()]
@@ -6048,6 +7277,7 @@ func garage_access() -> bool:
 	return not driving and no_open_cases() and not navigation.active and absf(patrol_car.speed)<0.05 and officer.position.distance_to(STATION_POINT)<14.0 and patrol_car.position.distance_to(STATION_POINT)<17.0
 
 func show_garage() -> void:
+	if profession!="police" or profession_select.visible: return
 	custody_history_view=false
 	if not garage_access():
 		notice="Вернитесь к синей метке участка, припаркуйте служебное авто и выйдите. До участка %.0f м."%officer.position.distance_to(STATION_POINT)
@@ -6075,6 +7305,7 @@ func apply_fleet() -> void:
 	if int(patrol_car.get_meta("fleet_index",-1))!=fleet.selected:
 		patrol_car.rebuild_shell(art,int(info["style"]),String(info["plate"]),Color(String(info.get("paint","#e7e9e8"))))
 		patrol_car.set_meta("fleet_index",fleet.selected)
+	ProfessionArt.coachwork(self,patrol_car,"police")
 
 func select_fleet(index: int) -> void:
 	if not garage_view or not garage_access() or not fleet.choose(index,career.rank_index):
@@ -6170,11 +7401,13 @@ func refresh_specialty_view() -> void:
 		var required: Dictionary=CareerState.RANKS[int(spec["rank"])]
 		var missing: String="Доступно" if career.specialty_available(i) else ("Нужно: %s, %d XP, реп. %d"%[required["name"],required["xp"],spec["rep"]])
 		lines.append("%s · %s · +%d AZN"%[spec["name"],missing,spec["allowance"]])
-	lines.append("Специализированные задания: проверки, вызовы или успешное преследование.")
+	lines.append("Задания меняются по сменам: проверки, вызовы, перехват, регулировка.")
+	lines.append("С лейтенанта: назначение района свободному экипажу.")
 	lines.append("При снижении репутации ниже порога следующая смена начинается в общем патруле.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text="Текущее: %s · Следующая смена: %s"%[CareerState.SPECIALTIES[career.shift_specialty]["name"],CareerState.SPECIALTIES[career.specialty]["name"]]
 	career_start_button.visible=not career.active
+	career_start_button.text="Аттестация" if career.review_enabled and career.review_status()=="Аттестация доступна" else "Начать смену"
 	career_start_button.disabled=not no_open_cases()
 
 func refresh_finance_view() -> void:
@@ -6301,9 +7534,9 @@ func build_uniform_details() -> void:
 		rank_marks.append(marks)
 
 func refresh_uniform() -> void:
-	duty_vest.visible=uniform_variant==1
-	operational_uniform.visible=uniform_variant==2
-	ceremonial_uniform.visible=uniform_variant==3
+	duty_vest.visible=profession=="police" and uniform_variant==1
+	operational_uniform.visible=profession=="police" and uniform_variant==2
+	ceremonial_uniform.visible=profession=="police" and uniform_variant==3
 	if shown_medals!=career.earned_awards.size():
 		shown_medals=career.earned_awards.size()
 		for child in medal_rack.get_children():
@@ -6341,6 +7574,7 @@ func refresh_uniform() -> void:
 				art.cube(board,Vector3(side*0.066,0.030,0),Vector3(0.012,0.016,0.19),metal)
 
 func toggle_station() -> void:
+	if profession!="police" or profession_select.visible: return
 	if tablet_open or history_open or driving or not no_open_cases():
 		return
 	if indoors:
@@ -6788,11 +8022,17 @@ func ambient_patrol_smoke() -> int:
 	var first_index:=RoadNetwork.CIVILIAN_COUNT-AMBIENT_PATROL_COUNT
 	for index in range(first_index,RoadNetwork.CIVILIAN_COUNT):
 		var c: Dictionary=cars[index]
-		assert(c["state"]=="drive")
+		# Prior scenarios may leave this civilian slot under enforcement.
+		# Replenish it through the normal safe-lane admission before testing startup conversion.
+		if c["state"]!="drive":
+			impound_vehicle(c)
+			c["impound_until"]=clock
+			try_replace_impounded(c)
+		assert(c["state"]=="drive" and (c["node"] as Node3D).visible)
 	configure_city_traffic()
-	assert(cars.size()==count and ambient_patrol_ids.size()==2)
+	assert(cars.size()==count and ambient_patrol_ids.size()==AMBIENT_PATROL_COUNT)
 	configure_city_traffic()
-	assert(ambient_patrol_ids.size()==2)
+	assert(ambient_patrol_ids.size()==AMBIENT_PATROL_COUNT)
 	assert(driver_acceleration({"driver_style":0})<driver_acceleration({"driver_style":2}))
 	assert(driver_following_gap({"speed":10.0,"driver_style":0})>driver_following_gap({"speed":10.0,"driver_style":2}))
 	for index in ambient_patrol_ids:
@@ -6812,7 +8052,7 @@ func ambient_patrol_smoke() -> int:
 	assert(roads.choices(current).has(ambient_next_edge(unit)))
 	assert(int(unit["patrol_visits"])==visits+1)
 	update_hud()
-	assert(overlay.ambient_patrol_positions.size()==2)
+	assert(overlay.ambient_patrol_positions.size()==AMBIENT_PATROL_COUNT)
 	# Test legal rerouting against a real incident occupying a possible exit.
 	var entry:=0
 	var options:=roads.choices(entry)
@@ -6925,7 +8165,7 @@ func living_city_closure_smoke() -> int:
 			if is_ambient_patrol(car):
 				assert(not car["red_light"])
 			checks+=3
-	assert(ambient_patrol_ids.size()==2 and route_transitions>previous_hops)
+	assert(ambient_patrol_ids.size()==AMBIENT_PATROL_COUNT and route_transitions>previous_hops)
 	print("LIVING_CITY_STABILITY_SMOKE_OK ticks=800 vehicles=",count," transitions=",route_transitions-previous_hops)
 	return checks+10
 
@@ -7031,7 +8271,7 @@ func update_climate(dt: float) -> void:
 	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	climate_acc+=dt
-	if climate_acc>=0.65 or sky_condition!=climate.condition():
+	if climate_acc>=(1.5 if OS.get_name()=="Android" and effective_quality()==0 else 0.65) or sky_condition!=climate.condition():
 		climate_acc=0.0
 		apply_climate()
 
@@ -7068,27 +8308,31 @@ func apply_climate() -> void:
 	if sky_sun_step!=sun_step:
 		sky_sun_step=sun_step
 		sun_light.rotation_degrees=Vector3(-maxf(15.0,50.0*day),-34.0+(float(sun_step)*0.25-8.0)*7.0,0.0)
-	sun_light.shadow_enabled=quality>0 and day>0.25
+	sun_light.shadow_enabled=effective_quality()>0 and day>0.25
 	world_env.fog_enabled=not indoors and condition!=WorldClimate.CLEAR
 	world_env.fog_light_color=Color("#344656").lerp(Color("#b5c1c8"),day)
-	world_env.fog_density=0.038 if condition==WorldClimate.FOG else (0.009 if condition==WorldClimate.RAIN else 0.0)
+	world_env.fog_density=0.024 if condition==WorldClimate.FOG else (0.006 if condition==WorldClimate.RAIN else 0.0)
 	art.update_road_surface(day,climate.wetness)
 	patrol_car.traction=fleet.grip(climate.grip())
 	navigation.speed_factor=climate.visibility_factor()
 	var lamps_needed:=climate.lights_needed()
 	update_street_lighting(lamps_needed)
 	if is_instance_valid(patrol_car.head_beam):
-		patrol_car.head_beam.visible=climate.headlights() and not indoors
-		patrol_car.head_beam.spot_range=22.0 if condition==WorldClimate.FOG else 36.0
-		patrol_car.head_beam.light_energy=1.75 if condition==WorldClimate.FOG else 2.0
+		patrol_car.head_beam.visible=(climate.headlights() or patrol_car.high_beam) and not indoors
+		patrol_car.head_beam.spot_range=64.0 if patrol_car.high_beam else (22.0 if condition==WorldClimate.FOG else 36.0)
+		patrol_car.head_beam.rotation_degrees.x=-3.0 if patrol_car.high_beam else -7.0
+		patrol_car.head_beam.light_energy=3.8 if patrol_car.high_beam else (1.75 if condition==WorldClimate.FOG else 2.0)
 	if is_instance_valid(patrol_car.chassis):
-		set_model_lamps(patrol_car.chassis,climate.headlights())
-	patrol_car.beacon_enabled=quality>0 and not indoors and (day<0.6 or condition!=WorldClimate.CLEAR)
+		set_model_lamps(patrol_car.chassis,climate.headlights() or patrol_car.high_beam)
+	patrol_car.beacon_enabled=effective_quality()>0 and not indoors and (day<0.6 or condition!=WorldClimate.CLEAR)
 	for c in cars:
 		if c["state"]!="impounded":
-			set_model_lamps(c["node"],lamps_needed and bool(c.get("lights",true)))
+			var body:=c["node"] as Node3D
+			var shell:=body.get_meta("chassis",body) as Node3D
+			set_model_lamps(shell,lamps_needed and bool(c.get("lights",true)))
 	overlay.rain_strength=1.0 if condition==WorldClimate.RAIN and not indoors else 0.0
-	overlay.rain_count=[20,32,48][quality]
+	overlay.rain_count=10 if ultra_low else [20,32,48][effective_quality()]
+	overlay.rain_redraw_rate=15.0 if ultra_low else [24.0,30.0,45.0][effective_quality()]
 	overlay.queue_redraw()
 
 func cycle_weather() -> void:
@@ -7101,6 +8345,7 @@ func cycle_weather() -> void:
 func cycle_headlamps() -> void:
 	if not driving:
 		return
+	patrol_car.high_beam=false
 	climate.lamp_mode=posmod(climate.lamp_mode+1,3)
 	apply_climate()
 	if not test_mode and not preview_mode:
@@ -7166,7 +8411,7 @@ func climate_smoke() -> int:
 	assert(world_env.fog_enabled and overlay.rain_strength>0.0 and patrol_car.traction<0.8 and navigation.speed_factor<=0.80)
 	climate.mode=3
 	apply_climate()
-	assert(world_env.fog_enabled and world_env.fog_density>0.03 and overlay.rain_strength==0.0 and navigation.speed_factor<=0.70)
+	assert(world_env.fog_enabled and is_equal_approx(world_env.fog_density,0.024) and overlay.rain_strength==0.0 and navigation.speed_factor<=0.70)
 	climate.lamp_mode=2
 	apply_climate()
 	assert(not patrol_car.head_beam.visible)
@@ -7254,17 +8499,21 @@ func priority_smoke() -> int:
 func build_outer_districts() -> void:
 	# Lower-detail architecture outside the original downtown; no extra random calls.
 	var steel:=art.material(Color("#566674"),0.75)
+	var east_trim:=art.material(Color("#7db7bb"),0.68)
+	var west_trim:=art.material(Color("#bd8852"),0.79)
 	var glass:=art.material(Color("#456b80"),0.28,0.10)
 	var concrete:=art.material(Color("#c3c7c4"),0.86)
 	var lawn:=art.material(Color("#597c51"),0.92)
 	for cx in RoadNetwork.SEGMENTS:
-		for cz in RoadNetwork.SEGMENTS:
+		for cz in RoadNetwork.Z_SEGMENTS:
 			if absf(cx)<84.0 and absf(cz)<84.0:
 				continue
 			var center:=Vector3(cx,0,cz)
 			var district:=RoadNetwork.district(center)
-			var commercial:=district=="Деловой район"
-			var industrial:=district=="Южная промзона"
+			var eastern:=district=="Восточный округ"
+			var western:=district=="Западный округ"
+			var commercial:=district=="Деловой район" or eastern
+			var industrial:=district=="Южная промзона" or western
 			var park:=district=="Западный парк"
 			art.cube(self,center+Vector3(0,0.07,0),Vector3(57,0.16,57),lawn if park else art.stone_mat)
 			if park:
@@ -7286,6 +8535,11 @@ func build_outer_districts() -> void:
 					var wall: Material=steel if industrial else (glass if commercial else art.wall_mats[posmod(i+roundi(cx/42.0)+roundi(cz/42.0),art.wall_mats.size())])
 					art.cube(self,Vector3(x,height*0.5,cz),Vector3(15.0,height,length),wall)
 					art.cube(self,Vector3(x,height+0.22,cz),Vector3(15.7,0.44,length+0.7),concrete)
+					# Distinct district silhouettes and colour accents, entirely inside the block.
+					if eastern or western:
+						var trim: Material=east_trim if eastern else west_trim
+						art.cube(self,Vector3(x,height-0.75,cz-length*0.5-0.1),Vector3(14.8,0.65,0.2),trim)
+						art.cube(self,Vector3(x,height+0.65,cz),Vector3(5.5,0.85,4.8),trim)
 					if industrial:
 						for bay in [-4.0,4.0]:
 							art.cube(self,Vector3(x+bay,1.6,cz-length*0.5-0.08),Vector3(5.7,3.1,0.12),glass)
@@ -7304,14 +8558,18 @@ func build_outer_districts() -> void:
 			add_child(sign_node)
 
 func expanded_city_smoke() -> int:
-	assert(roads.nodes.size()==25 and roads.edges.size()==96 and cars.size()==48)
-	assert(population.people.size()==34)
+	assert(roads.nodes.size()==35 and roads.edges.size()==140 and cars.size()==RoadNetwork.CIVILIAN_COUNT)
+	assert(population.people.size()==70)
 	assert(RoadNetwork.district(Vector3.ZERO)=="Центр")
+	assert(RoadNetwork.district(Vector3(-240,0,0))=="Западный округ")
+	assert(RoadNetwork.district(Vector3(240,0,0))=="Восточный округ")
 	assert(RoadNetwork.district(Vector3(-150,0,0))=="Западный парк")
 	assert(RoadNetwork.district(Vector3(150,0,0))=="Деловой район")
 	assert(RoadNetwork.district(Vector3(0,0,-150))=="Северный жилой район")
 	assert(RoadNetwork.district(Vector3(0,0,150))=="Южная промзона")
 	assert(walkable(Vector3(5,0.16,150)) and not walkable(Vector3(126,0.16,126)))
+	assert(walkable(Vector3(252,0.16,0)) and walkable(Vector3(-252,0.16,0)))
+	assert(not walkable(Vector3(280,0.16,0)))
 	var probe:=PatrolVehicle.new()
 	add_child(probe)
 	var checks:=0
@@ -7332,7 +8590,7 @@ func expanded_city_smoke() -> int:
 				var sample:=roads.connector_pose(eid,out_id,length*float(k)/8.0)
 				assert(probe.road_clear(sample["position"],sample["yaw"]))
 				checks+=1
-	assert(second_lanes==16 and target_id>=0)
+	assert(second_lanes==24 and target_id>=0)
 	# End-to-end route from original city to a new physical lane.
 	var start_pose:=roads.edge_pose(12,16.0)
 	probe.position=start_pose["position"]
@@ -7613,3 +8871,489 @@ func performance_smoke() -> int:
 				checks+=1
 	print("PERFORMANCE_SMOKE_OK mesh_before=",brute_geometry," mesh_after=",optimized_geometry," spatial_candidates=",traffic_index.spatial_candidates," spatial_full=",traffic_index.full_scan_equivalent," lane_candidates=",traffic_index.lane_candidates," lane_full=",traffic_index.lane_full_equivalent," ticks=",perf_samples," worst_tick_us=",perf_worst_usec," ticks_over_16ms=",perf_slow_ticks," sky_updates=",sky_updates)
 	return checks+10
+
+
+func local_junction() -> int:
+	var best:=18.0
+	var found:=-1
+	for j in range(roads.nodes.size()):
+		var distance:=officer.position.distance_to(roads.nodes[j])
+		if distance<best:
+			best=distance
+			found=j
+	return found
+
+func update_regulator_marker() -> void:
+	if not is_instance_valid(regulator_marker):
+		return
+	var node: int=roads.manual_node if roads.manual_node>=0 else traffic_job_node
+	regulator_marker.visible=node>=0 and node<roads.nodes.size()
+	if regulator_marker.visible:
+		regulator_marker.position=roads.nodes[node]+Vector3(0,0.05,0)
+
+func request_traffic_job() -> void:
+	if not no_open_cases() or not career.can_accept() or indoors:
+		notice="Завершите текущую работу."
+		update_hud()
+		return
+	var best: int=-1
+	var count: int=0
+	var queues:=traffic_queue_snapshot(cars)
+	for j in range(roads.nodes.size()):
+		var queued: int=queues[j*2]+queues[j*2+1]
+		if queued>count:
+			count=queued
+			best=j
+	if best<0:
+		traffic_job_node=-1
+		notice="Диспетчер: пробок сейчас нет."
+	else:
+		traffic_job_node=best
+		notice="Пробка: "+RoadNetwork.district(roads.nodes[best])+" · встаньте в голубой круг в центре."
+	update_regulator_marker()
+	update_hud()
+
+# Fresh directional counts from one pass; no stale cache after manual actions.
+# Layout: [node0 NS, node0 EW, node1 NS, node1 EW, ...].
+func traffic_queue_snapshot(vehicles: Array[Dictionary]) -> PackedInt32Array:
+	var counts:=PackedInt32Array()
+	counts.resize(roads.nodes.size()*2)
+	counts.fill(0)
+	for car in vehicles:
+		if car["state"]!="drive" or car["turning"]:
+			continue
+		var edge: Dictionary=roads.edges[int(car["edge"])]
+		if float(edge["length"])-float(car["s"])<36.0 and float(car["speed"])<2.8:
+			var index:=int(edge["to"])*2+int(edge["dir"])%2
+			counts[index]+=1
+	return counts
+
+func queued_traffic(junction: int, axis: int=-1) -> int:
+	var total:=0
+	for car in cars:
+		if car["state"]!="drive" or car["turning"]:
+			continue
+		var edge: Dictionary=roads.edges[int(car["edge"])]
+		if (axis<0 or int(edge["dir"])%2==axis) and int(edge["to"])==junction and float(edge["length"])-float(car["s"])<36.0 and float(car["speed"])<2.8:
+			total+=1
+	return total
+
+func toggle_traffic_control() -> void:
+	if roads.manual_node>=0:
+		finish_traffic_control(true)
+		update_hud()
+		return
+	var node:=local_junction()
+	if node<0 or driving or indoors or tablet_open or history_open or not no_open_cases() or not career.can_accept():
+		notice="Регулирование недоступно: подойдите пешком к перекрёстку и завершите задания."
+		update_hud()
+		return
+	if officer.position.distance_to(roads.nodes[node])>REGULATOR_ENTRY_RADIUS:
+		notice="Встаньте внутрь голубого круга в центре перекрёстка (1,5 м)."
+		update_hud()
+		return
+	if not roads.set_manual(node,-1,clock):
+		notice="Дождитесь, пока машина освободит перекрёсток, затем начните регулирование."
+		update_hud()
+		return
+	traffic_job_node=-1
+	officer.position=Vector3(roads.nodes[node].x,officer.position.y,roads.nodes[node].z)
+	traffic_initial=queued_traffic(node)
+	traffic_passed=0
+	traffic_started=clock
+	update_regulator_marker()
+	baton.visible=true
+	selected=-1
+	notice="Жезл: сначала стоп, затем освободите нужное направление."
+	update_hud()
+
+func traffic_axis(axis: int) -> void:
+	if roads.manual_node>=0:
+		# Preserve the junction ownership/clearance gate while switching axes.
+		roads.set_manual(roads.manual_node,axis,clock)
+		notice=["Разрешено: север / юг","Разрешено: запад / восток"][axis] if axis>=0 else "Всем стоп"
+		update_hud()
+
+func finish_traffic_control(evaluate: bool) -> void:
+	var node:=roads.manual_node
+	if node<0:
+		return
+	var cleared:=traffic_initial>=2 and traffic_passed>=3 and queued_traffic(node)<traffic_initial
+	roads.clear_manual()
+	update_regulator_marker()
+	baton.visible=false
+	if evaluate and cleared and career.claim_reputation(node,"traffic_junction",1)>0:
+		career.register_event("traffic_clear")
+		notice="Пробка уменьшилась. +20 XP, +2 репутации."
+		if not test_mode and not preview_mode:
+			save_profile()
+	else:
+		notice="Светофор работает автоматически. "+("Нет подтверждённой разгрузки или награда уже получена." if evaluate else "Регулировка закончена.")
+
+func escort_station_edge() -> int:
+	var nearest:=-1
+	var distance:=INF
+	for edge in roads.edges:
+		var point: Vector3=edge["end"]
+		var d:=point.distance_squared_to(STATION_POINT)
+		if d<distance:
+			distance=d
+			nearest=int(edge["id"])
+	return nearest
+
+func begin_escort_duty() -> void:
+	if escort_unit_id>=0 or career.rank_index<9 or not career.can_accept() or not no_open_cases() or driving or indoors or tablet_open or history_open:
+		notice="Сопровождение: требуется звание и свободный пеший патруль."
+		return
+	if officer.position.distance_to(STATION_POINT)<70.0:
+		notice="Сопровождение назначают вне участка. Отъедьте в другой район."
+		update_hud()
+		return
+	var goal:=escort_station_edge()
+	if goal<0:
+		return
+	for id in preferred_radio_units():
+		var car: Dictionary=cars[id]
+		if crew_radio_jobs.has(id) or car["state"]!="drive" or car["turning"] or int(car.get("change_to",-1))>=0 or transfers.jobs.has(int(car["id"])):
+			continue
+		if (car["node"] as Node3D).position.distance_to(STATION_POINT)<65.0:
+			continue
+		escort_unit_id=id
+		escort_previous_goals=(car["patrol_goals"] as Array).duplicate()
+		escort_arrival_count=int(car["patrol_visits"])
+		escort_started=clock
+		car["patrol_goals"]=[goal]
+		car["patrol_goal_index"]=0
+		car["next_edge"]=-1
+		escort_marker=Label3D.new()
+		escort_marker.text="КОЛОННА · СОПРОВОЖДЕНИЕ"
+		escort_marker.font_size=40
+		escort_marker.pixel_size=0.009
+		escort_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		escort_marker.position=Vector3(0,2.75,0)
+		escort_marker.modulate=Color("#f6d983")
+		(car["node"] as Node3D).add_child(escort_marker)
+		notice="Сопровождение: проведите экипаж к участку, соблюдая дистанцию."
+		update_hud()
+		return
+	notice="Свободного экипажа нет. Повторите назначение позже."
+	update_hud()
+
+func update_escort_duty() -> void:
+	if escort_unit_id<0:
+		return
+	var car: Dictionary=cars[escort_unit_id]
+	if not career.can_accept() or clock-escort_started>240.0 or car["state"]!="drive":
+		end_escort_duty(false)
+		return
+	var target:=car["node"] as Node3D
+	if int(car["patrol_visits"])>escort_arrival_count and target.position.distance_to(STATION_POINT)<42.0 and patrol_car.position.distance_to(STATION_POINT)<42.0 and clock-escort_started>=10.0:
+		end_escort_duty(true)
+
+func end_escort_duty(completed: bool) -> void:
+	if escort_unit_id<0:
+		return
+	var id:=escort_unit_id
+	var car: Dictionary=cars[id]
+	car["patrol_goals"]=escort_previous_goals.duplicate()
+	car["patrol_goal_index"]=0
+	if not car["turning"] and int(car.get("change_to",-1))<0:
+		car["next_edge"]=-1
+	escort_unit_id=-1
+	escort_previous_goals.clear()
+	if is_instance_valid(escort_marker):
+		escort_marker.queue_free()
+	escort_marker=null
+	if completed and career.claim_reputation(900+id,"escort_duty",1)>0:
+		career.register_event("dispatch_complete",75)
+		notice="Колонна доставлена. Премия 75 AZN, +25 XP."
+		if not test_mode and not preview_mode:
+			save_profile()
+	else:
+		notice="Сопровождение прекращено. Экипаж вернулся к обычному маршруту."
+	update_hud()
+
+func assign_patrol_district() -> void:
+	if career.rank_index<7 or not career.can_accept() or indoors or clock-crew_order_at<30.0 or tablet_open or history_open:
+		notice="Назначение района: требуется звание лейтенанта и свободный интервал."
+		return
+	var node:=-1
+	var distance:=INF
+	for j in range(roads.nodes.size()):
+		var d:=officer.position.distance_squared_to(roads.nodes[j])
+		if d<distance:
+			distance=d
+			node=j
+	if node<0:
+		return
+	for id in preferred_radio_units():
+		var car: Dictionary=cars[id]
+		if id==escort_unit_id or crew_radio_jobs.has(id) or car["state"]!="drive" or transfers.jobs.has(int(car["id"])) or car["turning"] or int(car.get("change_to",-1))>=0:
+			continue
+		var goals: Array=[]
+		for edge_id in roads.outgoing[node]:
+			goals.append(int(edge_id))
+		if goals.size()<2:
+			continue
+		car["patrol_goals"]=goals
+		car["patrol_goal_index"]=0
+		car["next_edge"]=-1
+		crew_order_at=clock
+		notice="Экипаж направлен в район: "+RoadNetwork.district(roads.nodes[node])
+		update_hud()
+		return
+	notice="Нет свободного экипажа. Повторите позже."
+	update_hud()
+
+func refresh_traffic_control_hud() -> void:
+	var controlling:=roads.manual_node>=0
+	var field:=not driving and not indoors and not tablet_open and not history_open
+	traffic_button.visible=field and (controlling or (career.can_accept() and no_open_cases() and local_junction()>=0))
+	traffic_button.text="Завершить" if controlling else "Регулировать"
+	traffic_ns.visible=field and controlling
+	traffic_ew.visible=field and controlling
+	traffic_stop.visible=field and controlling
+	crew_order_button.visible=false
+	crew_order_button.disabled=clock-crew_order_at<30.0
+	crew_escort_button.visible=false
+	crew_escort_button.disabled=officer.position.distance_to(STATION_POINT)<70.0
+	crew_recall_button.visible=false
+	if not controlling:
+		if traffic_job_node>=0:
+			var point: Vector3=roads.nodes[traffic_job_node]
+			overlay.incident_visible=true
+			overlay.incident_pos=Vector2(point.x,point.z)
+			if not personal_dispatch_active():
+				evidence.text+="\nПробка: %.0f м · встаньте в голубой круг"%officer.position.distance_to(point)
+		if escort_unit_id>=0 and not driving:
+			status.text="СОПРОВОЖДЕНИЕ · %d сек."%maxi(0,ceili(240.0-clock+escort_started))
+			evidence.text="Доставьте отмеченный экипаж к участку. Два автомобиля должны прибыть вместе."
+		return
+	target_button.visible=false
+	stop_button.visible=false
+	doc_button.visible=false
+	career_button.visible=false
+	garage_button.visible=false
+	history_button.visible=false
+	enter_button.visible=false
+	station_button.visible=false
+	citizen_button.visible=false
+	radar_button.visible=false
+	status.text="РЕГУЛИРОВЩИК · %d сек."%maxi(0,ceili(90.0-clock+traffic_started))
+	var phase:= "Всем стоп" if roads.manual_axis<0 or clock<roads.manual_ready else ("Север / юг" if roads.manual_axis==0 else "Запад / восток")
+	var queues:=traffic_queue_snapshot(cars)
+	var ns: int=queues[roads.manual_node*2]
+	var ew: int=queues[roads.manual_node*2+1]
+	evidence.text="%s · Очередь %d → %d · Проехали %d\nДля премии: уменьшить очередь и пропустить 3 авто."%[phase,traffic_initial,ns+ew,traffic_passed]
+	traffic_ns.text="Север / Юг (%d)%s"%[ns," *" if ns>ew else ""]
+	traffic_ew.text="Запад / Восток (%d)%s"%[ew," *" if ew>ns else ""]
+	traffic_ns.disabled=roads.manual_axis==0
+	traffic_ew.disabled=roads.manual_axis==1
+	traffic_stop.disabled=roads.manual_axis<0
+
+func radio_traffic_smoke() -> int:
+	var old_drive:=driving
+	var old_speed:=patrol_car.speed
+	var old_job:=traffic_job_node
+	var old_transform:=ui.transform
+	radio_panel.hide()
+	driving=true
+	patrol_car.speed=8.0
+	toggle_radio_panel()
+	assert(radio_panel.visible and radio_scroll.get_parent()==radio_panel and radio_close_float.visible)
+	assert(radio_panel.size.y<=overlay.size.y-40.0)
+	assert((radio_buttons.back() as Button).text=="Закрыть")
+	# Container layout is deferred in Godot. Use a fixed-size radio action
+	# probe to test the touch path deterministically in a headless smoke run.
+	var probe:=Button.new()
+	probe.position=Vector2(28,520)
+	probe.size=Vector2(160,44)
+	probe.pressed.connect(toggle_radio_panel)
+	overlay.add_child(probe)
+	radio_buttons.append(probe)
+	ui.transform=Transform2D(0.0,Vector2(0.8,0.8),0.0,Vector2(22,13))
+	var screen_point: Vector2=ui.transform*probe.get_global_rect().get_center()
+	var point: Vector2=ui.transform.affine_inverse()*screen_point
+	assert(hit_button(point)==probe)
+	touch_begin(97,point)
+	touch_end(97,point)
+	assert(not radio_panel.visible and not radio_close_float.visible)
+	radio_buttons.erase(probe)
+	probe.queue_free()
+	ui.transform=old_transform
+	driving=old_drive
+	patrol_car.speed=old_speed
+	traffic_job_node=4
+	update_regulator_marker()
+	assert(regulator_marker.visible and regulator_marker.position.distance_to(roads.nodes[4])<0.1)
+	assert(REGULATOR_RING_RADIUS<RoadNetwork.LANE*0.5)
+	traffic_job_node=old_job
+	update_regulator_marker()
+	assert(not radio_panel.visible and radio_close_float.text.contains("Закрыть"))
+	print("RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true close=true centre_ring=true")
+	return 8
+
+func crew_driver_026_smoke() -> int:
+	var checks:=0
+	var saved_selection:=radio_selected_unit
+	radio_selected_unit=-1
+	var candidates:=preferred_radio_units()
+	assert(candidates.size()==ambient_patrol_ids.size())
+	if not ambient_patrol_ids.is_empty():
+		radio_selected_unit=ambient_patrol_ids.back()
+		candidates=preferred_radio_units()
+		assert(candidates[0]==radio_selected_unit)
+		checks+=2
+		radio_selected_unit=ambient_patrol_ids[0]
+		var id:int=radio_selected_unit
+		var car: Dictionary=cars[id]
+		var previous_goals: Array=(car["patrol_goals"] as Array).duplicate()
+		var previous_index: int=car["patrol_goal_index"]
+		var job: Dictionary={"target":-1,"goals":previous_goals.duplicate(),"started":clock,"kind":-1,"destination":(car["node"] as Node3D).position}
+		car["patrol_goals"]=[0]
+		car["patrol_goal_index"]=0
+		crew_radio_jobs[id]=job
+		var completed_before:=crew_radio_completed
+		update_radio_jobs()
+		assert(not crew_radio_jobs.has(id) and crew_radio_completed==completed_before+1)
+		assert(car["patrol_goals"]==previous_goals)
+		car["patrol_goal_index"]=previous_index
+		checks+=3
+		job={"target":-1,"goals":previous_goals.duplicate(),"started":clock,"kind":-1,"destination":Vector3(900,0,900)}
+		crew_radio_jobs[id]=job
+		var recalled_before:=crew_radio_recalled
+		recall_radio_unit()
+		assert(not crew_radio_jobs.has(id) and crew_radio_recalled==recalled_before+1)
+		assert(car["patrol_goals"]==previous_goals)
+		car["patrol_goal_index"]=previous_index
+		checks+=3
+	radio_selected_unit=saved_selection
+	assert(not may_run_red({"service_role":"ambient_patrol","personality":2,"id":15,"hops":0}))
+	checks+=1
+	print("CREW_DRIVER_026_SMOKE_OK selected_fallback=true arrival=true recall=true red_light_guard=true")
+	return checks
+
+func autonomous_pursuit_028_smoke() -> int:
+	var checks:=0
+	var normal:=PursuitSession.new()
+	var risky:=PursuitSession.new()
+	normal.start(2)
+	risky.start(2,2)
+	assert(normal.behavior==0 and risky.behavior_title()=="Разыскиваемый")
+	for k in range(4):
+		assert(normal.tick(1.0,18.0,false,true)=="")
+		assert(risky.tick(1.0,18.0,false,true)=="")
+	assert(normal.compliance>risky.compliance and risky.active())
+	assert(risky.tick(0.05,8.0,false,true)=="surrender")
+	checks+=4
+	var offender: Dictionary={"state":"drive","turning":false,"peak":85.0,"recheck_after":0.0}
+	assert(AutonomousPatrol.violation(offender,clock)=="Скорость")
+	offender["red_light"]=true
+	assert(AutonomousPatrol.violation(offender,clock)=="Красный свет")
+	offender["wanted"]=true
+	assert(AutonomousPatrol.violation(offender,clock)=="Розыск")
+	offender["service_role"]="ambient_patrol"
+	assert(AutonomousPatrol.violation(offender,clock)=="")
+	offender.erase("service_role")
+	offender["state"]="incident"
+	assert(AutonomousPatrol.violation(offender,clock)=="")
+	checks+=5
+	assert(not AutonomousPatrol.should_launch(false,200.0,80.0,false,false))
+	assert(AutonomousPatrol.should_launch(true,200.0,80.0,false,false))
+	assert(not AutonomousPatrol.should_launch(true,200.0,80.0,false,true))
+	assert(not AutonomousPatrol.free_patrol({"state":"drive","turning":false},true,false,false))
+	assert(AutonomousPatrol.free_patrol({"state":"drive","turning":false},false,false,false))
+	checks+=5
+	print("AUTONOMOUS_PURSUIT_028_SMOKE_OK profiles=3 offense_priority=true rate_limit=true active_case_guard=true")
+	return checks
+
+func career_traffic_batch_smoke() -> int:
+	var probe:=CareerState.new()
+	probe.review_enabled=true
+	for i in range(10):
+		probe.register_event("case_correct",10)
+	assert(probe.rank_index==0)
+	probe.tick(CareerState.SHIFT_SECONDS)
+	assert(not probe.settle(true).is_empty())
+	assert(probe.review_promotion() and probe.rank_index==1)
+	assert(not probe.review_promotion())
+	var restored:=CareerState.new()
+	restored.restore(probe.serialize())
+	assert(restored.review_enabled and restored.rank_index==1 and not restored.review_promotion())
+	assert(restored.start_shift())
+	restored.register_event("traffic_clear")
+	assert(restored.traffic_jobs==1)
+	var network:=RoadNetwork.new()
+	network.prepare()
+	assert(network.set_manual(4,0,10.0))
+	assert(not network.green(4,0,11.0) and not network.walk_start(4,20.0))
+	assert(network.green(4,0,12.0) and not network.green(4,1,12.0))
+	assert(network.set_manual(4,1,13.0))
+	assert(not network.green(4,1,14.0) and network.green(4,1,15.0))
+	assert(network.set_manual(4,-1,16.0) and not network.green(4,0,20.0))
+	network.clear_manual()
+	assert(network.manual_node==-1 and network.green(4,0,0.0)==(network.signal_phase(4,0.0)<RoadNetwork.NS_END))
+	assert(FleetState.VEHICLES.size()==7 and int(FleetState.VEHICLES[6]["style"])==3)
+	assert(is_instance_valid(crew_escort_button) and is_instance_valid(crew_recall_button))
+	print("CAREER_TRAFFIC_BATCH_SMOKE_OK")
+	return 12
+
+# Regression against the existing exact queue scan and per-direction lights.
+func traffic_hotpath_smoke() -> int:
+	var counts:=traffic_queue_snapshot(cars)
+	var checks:=0
+	for node_id in range(roads.nodes.size()):
+		assert(counts[node_id*2]==queued_traffic(node_id,0))
+		assert(counts[node_id*2+1]==queued_traffic(node_id,1))
+		assert(counts[node_id*2]+counts[node_id*2+1]==queued_traffic(node_id))
+		checks+=3
+		for at in [clock,clock+5.0,clock+15.0,clock+30.0]:
+			var mask:=traffic_signal_mask(node_id,float(at))
+			for dir in range(4):
+				var expected:=not population.junction_blocked(node_id) and roads.green(node_id,dir,float(at))
+				assert(((mask & (1 << (dir%2)))!=0)==expected)
+				checks+=1
+	var edge: Dictionary=roads.edges[0]
+	var length: float=edge["length"]
+	var fixture: Array[Dictionary]=[
+		{"state":"drive","turning":false,"edge":0,"s":length-35.0,"speed":0.0},
+		{"state":"drive","turning":false,"edge":0,"s":length-1.0,"speed":2.79},
+		{"state":"drive","turning":false,"edge":0,"s":length-36.0,"speed":0.0},
+		{"state":"drive","turning":false,"edge":0,"s":length-1.0,"speed":2.8},
+		{"state":"parked","turning":false,"edge":0,"s":length-1.0,"speed":0.0},
+		{"state":"drive","turning":true,"edge":0,"s":length-1.0,"speed":0.0}
+	]
+	var result:=traffic_queue_snapshot(fixture)
+	var bucket:=int(edge["to"])*2+int(edge["dir"])%2
+	for i in range(result.size()):
+		assert(result[i]==(2 if i==bucket else 0))
+		checks+=1
+	print("TRAFFIC_HOTPATH_SMOKE_OK checks=",checks)
+	return checks
+
+# Check the same crossing decisions with and without the live spatial grid.
+func pedestrian_grid_smoke() -> int:
+	var checks:=0
+	traffic_index.begin(cars)
+	for person in population.people:
+		var a: Vector3=person["a"]
+		var b: Vector3=person["b"]
+		assert(population.path_clear(a,b,cars,patrol_car,traffic_index)==population.path_clear(a,b,cars,patrol_car))
+		checks+=1
+		for i in range(12):
+			var pos:=a.lerp(b,float(i)/11.0)
+			assert(population.point_clear(pos,cars,patrol_car,traffic_index)==population.point_clear(pos,cars,patrol_car))
+			checks+=1
+	# Probe every real car position and neighbouring cell boundaries.
+	for car in cars:
+		if car["state"]=="impounded":
+			continue
+		var pos: Vector3=(car["node"] as Node3D).position
+		for delta in [Vector3.ZERO,Vector3(3.16,0,0),Vector3(-3.16,0,0),Vector3(0,0,3.16),Vector3(0,0,-3.16)]:
+			var probe: Vector3=pos+delta
+			assert(population.point_clear(probe,cars,patrol_car,traffic_index)==population.point_clear(probe,cars,patrol_car))
+			checks+=1
+	traffic_index.finish()
+	assert(checks>0)
+	print("PEDESTRIAN_GRID_SMOKE_OK checks=",checks)
+	return checks

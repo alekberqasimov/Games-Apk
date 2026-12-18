@@ -51,6 +51,26 @@ func erase(c: Dictionary) -> void:
 		if to_id>=0 and to_id!=int(c["edge"]):
 			drop(lanes,to_id,c)
 
+# Current car is excluded by ID during its own collision and lane checks.
+# Update only the buckets it actually left before the next car advances.
+func relocate(c: Dictionary,old_cell: Vector2i,old_edge: int,old_change: int) -> void:
+	var new_cell:=cell((c["node"] as Node3D).position)
+	if old_cell!=new_cell:
+		drop(cells,old_cell,c)
+		put(cells,new_cell,c)
+	var new_edge: int=-1 if c["turning"] else int(c["edge"])
+	var new_change:=int(c.get("change_to",-1)) if new_edge>=0 else -1
+	if new_edge==old_edge and new_change==old_change:
+		return
+	if old_edge>=0:
+		drop(lanes,old_edge,c)
+	if old_change>=0 and old_change!=old_edge:
+		drop(lanes,old_change,c)
+	if new_edge>=0:
+		put(lanes,new_edge,c)
+	if new_change>=0 and new_change!=new_edge:
+		put(lanes,new_change,c)
+
 func begin(cars: Array[Dictionary]) -> void:
 	lanes.clear()
 	cells.clear()
@@ -72,15 +92,16 @@ func on_lane(edge_id: int,cars: Array[Dictionary]) -> Array:
 	lane_full_equivalent+=cars.size()
 	return items
 
-func near(pos: Vector3,cars: Array[Dictionary]) -> Array:
+# Broad phase only: callers retain exact distance and footprint checks.
+func near(pos: Vector3,cars: Array[Dictionary],radius: float=6.001) -> Array:
 	if not active:
 		return cars
-	# Radius of every caller is <=6m. Nine 12m cells cover the full circle.
-	var origin:=cell(pos)
+	var lo:=cell(pos-Vector3(radius,0,radius))
+	var hi:=cell(pos+Vector3(radius,0,radius))
 	var result: Array=[]
-	for x in range(-1,2):
-		for z in range(-1,2):
-			var key:=origin+Vector2i(x,z)
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			var key:=Vector2i(x,z)
 			if cells.has(key):
 				result.append_array(cells[key])
 	spatial_candidates+=result.size()

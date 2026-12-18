@@ -1,6 +1,6 @@
 extends RefCounted
 # Shared junction admission: pedestrians cross only when no car owns the junction.
-# One crossing at a time per node; positions are continuous and collision checked.
+# Separate tracks on each crossing keep walkers apart while the junction is held.
 const Vehicle = preload("res://scripts/patrol_vehicle.gd")
 const RoadNetwork = preload("res://scripts/road_network.gd")
 const WALK_SPEED := 1.85
@@ -11,7 +11,15 @@ var priority_deferrals := 0
 var contact_id := -1
 var people: Array[Dictionary]=[]
 var bodies: Array[Node3D]=[]
+# Two walkers on opposite sides of the same zebra can share a walk phase.
+# The junction stays reserved until the last occupied track is clear.
 var active_nodes: Dictionary={}
+const WALK_CELL:=8.0
+const WALK_RADIUS:=3.2 # exceeds sqrt(10), the exact coarse test below
+var walker_grid: Dictionary={}
+var grid_active:=false
+var grid_lookups:=0
+var grid_candidates:=0
 var completed := 0
 var started := 0
 var palette: Array[Color]=[Color("#577c85"),Color("#9b6550"),Color("#59715a"),Color("#9d9277"),Color("#53617d"),Color("#a87b81")]
@@ -23,10 +31,8 @@ func build(root: Node3D,roads,art) -> void:
 		var side:=1.0 if center.z<RoadNetwork.OUTER_AXIS-1.0 else -1.0
 		var z:=center.z+side*(11.2 if RoadNetwork.wide_axis(center.z) else 7.3)
 		# Continuous marked zebra crossing across both travel directions.
-		for k in range(8):
-			var x:=center.x-6.3+float(k)*1.8
-			art.road_mark(root,Vector3(x,0.125,z),Vector3(0.92,0.022,2.25),Color("#e9e7dd"))
-		for person in range(2 if junction<9 else 1):
+		art.crosswalk(root,center.x,z)
+		for person in range(2):
 			var body:=Node3D.new()
 			body.name="Pedestrian_%02d"%people.size()
 			root.add_child(body)
@@ -62,15 +68,16 @@ func build(root: Node3D,roads,art) -> void:
 			var dir:=b-a
 			body.rotation.y=atan2(-dir.x,-dir.z)
 			bodies.append(body)
-			people.append({"id":people.size(),"citizen_id":1000+people.size(),"junction":junction,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
+			people.append({"id":people.size(),"citizen_id":1000+people.size(),"junction":junction,"track":person,"body":body,"a":a,"b":b,"progress":0.0,"crossing":false,"ready":3.0+float((junction*7+person*17)%28),"arms":arms,"legs":legs})
 
 func junction_blocked(node_id: int) -> bool:
 	return active_nodes.has(node_id)
 
-func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
+func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D,vehicle_index=null) -> bool:
 	if pos.distance_squared_to(patrol.position)<10.0 and Vehicle.footprint_hits_point(patrol.position,patrol.rotation.y,pos):
 		return false
-	for c in cars:
+	var candidates: Array=cars if vehicle_index==null else vehicle_index.near(pos,cars,3.164)
+	for c in candidates:
 		if c["state"]=="impounded":
 			continue
 		var n:=c["node"] as Node3D
@@ -78,21 +85,57 @@ func point_clear(pos: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
 			return false
 	return true
 
-func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D) -> bool:
-	# Exact conservative broad phase for the entire sampled crossing.
+func path_clear(a: Vector3,b: Vector3,cars: Array[Dictionary],patrol: Node3D,vehicle_index=null) -> bool:
+	# The enclosing sphere covers all 12 sampled points and their hit radius.
+	# The active traffic grid only removes cars outside its bounding square;
+	# retain the exact sphere, point and footprint checks and full-scan fallback.
 	var center: Vector3=(a+b)*0.5
 	var radius:=a.distance_to(b)*0.5+sqrt(10.0)+0.01
+	var radius_sq:=radius*radius
+	var candidates: Array=cars if vehicle_index==null else vehicle_index.near(center,cars,radius+0.001)
 	var nearby: Array[Dictionary]=[]
-	for c in cars:
-		if c["state"]!="impounded" and center.distance_squared_to((c["node"] as Node3D).position)<=radius*radius:
+	for c in candidates:
+		if c["state"]!="impounded" and center.distance_squared_to((c["node"] as Node3D).position)<=radius_sq:
 			nearby.append(c)
 	for i in range(12):
 		if not point_clear(a.lerp(b,float(i)/11.0),nearby,patrol):
 			return false
 	return true
 
-func blocks_vehicle(pos: Vector3,angle: float) -> bool:
+# Freeze the lookup only between the pedestrian and vehicle passes. Outside
+# that interval the callers see the live positions, including scene restores.
+func begin_vehicle_pass() -> void:
+	walker_grid.clear()
 	for body in bodies:
+		if not body.visible:
+			continue
+		var p:=body.position
+		var x0:=floori((p.x-WALK_RADIUS)/WALK_CELL)
+		var z0:=floori((p.z-WALK_RADIUS)/WALK_CELL)
+		var x1:=floori((p.x+WALK_RADIUS)/WALK_CELL)
+		var z1:=floori((p.z+WALK_RADIUS)/WALK_CELL)
+		for x in range(x0,x1+1):
+			for z in range(z0,z1+1):
+				var key:=Vector2i(x,z)
+				if not walker_grid.has(key):
+					walker_grid[key]=[]
+				walker_grid[key].append(body)
+	grid_active=true
+
+func end_vehicle_pass() -> void:
+	grid_active=false
+	walker_grid.clear()
+
+func blocks_vehicle(pos: Vector3,angle: float) -> bool:
+	var candidates: Array=bodies
+	if grid_active:
+		grid_lookups+=1
+		var key:=Vector2i(floori(pos.x/WALK_CELL),floori(pos.z/WALK_CELL))
+		if not walker_grid.has(key):
+			return false
+		candidates=walker_grid[key]
+		grid_candidates+=candidates.size()
+	for body: Node3D in candidates:
 		if not body.visible:
 			continue
 		if pos.distance_squared_to(body.position)<10.0 and Vehicle.footprint_hits_point(pos,angle,body.position):
@@ -118,7 +161,7 @@ func priority_near_crossing(center: Vector3,units: Array[Node3D]) -> bool:
 			return true
 	return false
 
-func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,priority_units: Array[Node3D]=[],weather_factor: float=1.0) -> void:
+func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,priority_units: Array[Node3D]=[],weather_factor: float=1.0,vehicle_index=null) -> void:
 	for person in people:
 		var junction: int=person["junction"]
 		var body:=person["body"] as Node3D
@@ -130,23 +173,29 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 			# Voluntary contact only on the sidewalk; never hold a crossing.
 			if int(person["id"])==contact_id:
 				continue
-			if clock<float(person["ready"]) or junction_blocked(junction):
+			if clock<float(person["ready"]):
 				continue
-			if not roads.junction_available(junction) or roads.green(junction,0,clock):
+			if not roads.junction_available(junction):
 				continue
+			# After a missed walk window, allow a delayed pedestrian to use
+			# a free crossing on the next red. Never extend an occupied wave.
+			if not roads.walk_start(junction,clock):
+				if clock-float(person["ready"])<1.5*RoadNetwork.SIGNAL_CYCLE or junction_blocked(junction) or roads.green(junction,0,clock):
+					continue
 			if varied_behavior and priority_near_crossing((a+b)*0.5,priority_units):
 				priority_deferrals+=1
 				person["ready"]=clock+0.65
 				continue
-			if not path_clear(a,b,cars,patrol):
+			if not path_clear(a,b,cars,patrol,vehicle_index):
 				continue
 			person["crossing"]=true
 			person["progress"]=0.0
-			active_nodes[junction]=int(person["id"])
+			active_nodes[junction]=int(active_nodes.get(junction,0)) | (1<<int(person.get("track",int(person["id"])%2)))
 			started+=1
-		var progress:=minf(a.distance_to(b),float(person["progress"])+dt*walking_speed(person,weather_factor))
-		var candidate:=a.lerp(b,progress/a.distance_to(b))
-		if not point_clear(candidate,cars,patrol):
+		var segment_length:=a.distance_to(b)
+		var progress:=minf(segment_length,float(person["progress"])+dt*walking_speed(person,weather_factor))
+		var candidate:=a.lerp(b,progress/segment_length)
+		if not point_clear(candidate,cars,patrol,vehicle_index):
 			for limb in person["legs"]:
 				(limb as Node3D).rotation.x=0.0
 			for limb in person["arms"]:
@@ -162,21 +211,23 @@ func tick(dt: float,clock: float,roads,cars: Array[Dictionary],patrol: Node3D,pr
 		for i in range(2):
 			(legs[i] as Node3D).rotation.x=swing if i==0 else -swing
 			(arms[i] as Node3D).rotation.x=-swing if i==0 else swing
-		if progress>=a.distance_to(b)-0.0001:
+		if progress>=segment_length-0.0001:
 			person["crossing"]=false
 			person["a"]=b
 			person["b"]=a
 			person["progress"]=0.0
 			# Space out repeat crossings; alternating walkers can use the same zebra.
 			person["ready"]=clock+crossing_wait(person)
-			active_nodes.erase(junction)
+			active_nodes[junction]=int(active_nodes[junction]) & ~(1<<int(person.get("track",int(person["id"])%2)))
+			if int(active_nodes[junction])==0:
+				active_nodes.erase(junction)
 			completed+=1
 			for i in range(2):
 				(legs[i] as Node3D).rotation.x=0.0
 				(arms[i] as Node3D).rotation.x=0.0
 
 func validate(roads) -> int:
-	var expected: int=18+maxi(0,roads.nodes.size()-9)
+	var expected: int=roads.nodes.size()*2
 	assert(people.size()==expected and bodies.size()==expected)
 	var checks:=1
 	for person in people:
@@ -188,7 +239,7 @@ func validate(roads) -> int:
 		checks+=2
 		if person["crossing"]:
 			var node_id: int=person["junction"]
-			assert(int(active_nodes.get(node_id,-1))==int(person["id"]))
+			assert((int(active_nodes.get(node_id,0)) & (1<<int(person.get("track",int(person["id"])%2))))!=0)
 			assert(roads.junction_available(node_id))
 			checks+=2
 	return checks

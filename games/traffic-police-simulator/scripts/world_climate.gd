@@ -17,7 +17,7 @@ func hour() -> float:
 
 func time_text() -> String:
 	var minutes:=floori(hour()*60.0)
-	return "%02d:%02d"%[minutes/60,minutes%60]
+	return "%02d:%02d"%[floori(float(minutes)/60.0),minutes%60]
 
 func daylight() -> float:
 	return smoothstep(-0.20,0.28,sin((hour()-6.0)*TAU/24.0))

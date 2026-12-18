@@ -1,9 +1,69 @@
-# Traffic Police Simulator 0.18.5
+# Traffic Police 1.3.0-rc.1 · Four independent selectable professions
 
-Android Test, version code 34, package `az.demo.trafficpolice.test`. This revision keeps the existing test certificate, profile and both detention choices.
+Separate test branch `traffic-police-v1.3.0-rc.1`, from the verified 1.2.0-rc.1 source `0ef396c4bf6d8496543850efcdeb63c3f47f4e8e`. Main and earlier candidate branches stay untouched. Android Test package unchanged; versionCode 55. Official release and physical device acceptance are open.
 
-The previous build, [0.18.4](builds/v0.18.4/), passed the original headless, preview, APK and ZIP checks. Four additional full-traffic trips exposed three long waits. When the siren was on, the patrol could hold the driver directly ahead at a green light. A driver behind the patrol could also block the first turn by stopping against its rear. The navigation changes preserve a following gap and let the leading car finish its normal turn.
+- Native 2 × 2 role selection on first launch, or on foot through «Профессии» when safe. Police, Taxi, EMS and Fire can each start directly at their own base with their own clothing, vehicle and repeatable assignments. Police activity does not run concurrently with civilian work. No forced introductory police shift or civilian work attached to the police career.
+- Saved police history, level, elapsed duty, and available garage keep their separate context. Active compatible civilian work resumes in its own role; legacy duty overlap safely rejects old pending taxi state without losing completed fares. Prevent switching while driving, transporting or with a pending police case.
+- Original pedestrian/player rig and vehicle collision bounds are preserved. All four role outfits and vehicles have differentiated silhouette, badges and reflective trim; new roster layouts support the existing Android safe areas. No extra light sources or traffic instances.
+- Android CI has first-run four-role selection/restart checks, live dispatch and old-save regression, original police/traffic/HUD suites, actual selector and four model renders, unchanged signer/manifest/CRC and compiled payload validation. [Test protocol](docs/PROFESSIONS_QA.md). No physical tests implied by green CI.
 
-The new automated gate runs four journeys with 48 vehicles, 34 pedestrians and manual takeover, including two siren runs. The publication record is in [builds/v0.18.5](builds/v0.18.5/). Check smoke.log, signature.txt, manifest.txt and SHA256SUMS.txt there. See [device checks](docs/CUSTODY_QA.md).
+---
 
-Android device acceptance is still open. The game resumes a trip beside the officer on restart, with the previous detention credit preserved. Vehicle doors are static and an assisting crew accepts custody without driving a separate prisoner transport vehicle.
+# Traffic Police 1.2.0-rc.1 — Unlimited taxi, hospital and fire response
+
+Separate Android Test candidate on `traffic-police-v1.2.0-rc.1`, based on verified 1.1.0-rc.1 source `03c5aecf463d08b03e9d75b3f1809093423cff8e`. Main, RC2 and the previous taxi branch remain unchanged. Same test package/signature, higher Android versionCode 54. Physical acceptance still open; **not stable**.
+
+- No new or resumed taxi, medical or fire task while a police shift is still open. Only one vehicle/work role can be active. Once off duty, each job is repeatable; taxi offers continue until manual return. No pay for waiting, abandoning a fare, duplicate clicks or rescue calls; police economy remains separate.
+- One usable hospital and one fire depot on the east side of the station road. Dedicated vehicles, roadside arrival mechanics, patient delivery, a timed fictional smoke call and return-to-base. Buildings, map markers and static emissive art; no external assets, dynamic lamps or additional roaming traffic.
+- Profile preserves police progress, taxi balances/receipts, counters and compatible active civilian stage. An RC1 active taxi phase that overlaps police duty is closed without a new payout. A blocked respawn waits for a free curb; normal work returns can use the existing routing/recovery aids.
+- Native gates cover original UI and city systems, a 13-fare sequence, all 20 directed charging pairs, viewport touches, strict shift/callback guards, local checkpoint migration, duplicate payout protection and live-traffic trips for all three jobs. Real screenshots are collected in CI, and the Actions publication records the verified commit and signer. [Details and Android acceptance](docs/PUBLIC_SERVICES_QA.md).
+
+---
+
+# Traffic Police 1.1.0-rc.1 — Evening taxi / «Янтарный пассаж»
+
+Separate Android Test expansion `traffic-police-v1.1.0-rc.1` from verified RC2 source `27a08169416de266be42dd83c730aec27093c890`. `main` and 1.0.0-rc.2 remain unchanged. Package az.demo.trafficpolice.test, test signer unchanged, versionCode 53. This is NOT a stable or production release. The RC2 physical-device gate is not waived.
+
+Playable loop: walk across the road from the station to the checkerboard depot at (-8.4,-23), take an evening taxi after the shift or during a voluntary unpaid break without an active case, collect at the marked curb while stopped and deliver to earn the stated fare. Three rides lead back to the depot, where the player hands back the taxi and resumes the prior police duty status. Return early before collecting a passenger. There is no taxi XP, automatic salary, bonus for abandoning a fare or offline income. Five rotating journeys; completed fares and the current stage survive restart, which puts the vehicle back at the depot safely rather than into moving traffic. Off-duty taxi does not issue police orders. Existing police profile, grade and garage remain intact.
+
+Three new original procedural facades, existing-traffic district, a clock synchronized to game time, night cinema marquee, market awnings, a waiting passenger and real yellow cab. No additional dynamic street lights, external art, plugins or network calls. Visual checkpoints: 39_amber_district.png and 40_taxi_duty.png. No second-driver business, hospital or fire station gameplay is included in this first expansion.
+
+Automated validation: headless original-screen touch and navigation, RC2 profile without taxi data, role separation, wallet payment, mid-order reload, depart/return and replay; full existing native smoke, render, identity and packaging gates in Android CI. Cloud Godot 4.8 additionally passed all three actual journeys and the return to depot with 48 traffic vehicles, the 144-layout HUD check and the original RC2 radio-touch regression. A passing workflow appends its exact publication evidence below. On-device update, frame pacing, readability and long play still need physical Android acceptance. [Play and acceptance steps](docs/EVENING_TAXI_QA.md).
+
+---
+
+# Traffic Police 1.0.0-rc.2 — Android Test stabilization candidate
+
+Branch `traffic-police-v1.0.0-rc.2`; package `az.demo.trafficpolice.test`, versionCode 52, existing test signer, no save-format changes. Includes the RC1 radio fixes and version preflight, and a fix for cars clipping the central regulator circle. Physical Android update/long-run acceptance is still required before a stable tag.
+
+With the old left-turn controls, the vehicle footprint intersected the 1.28 m circle on 120 of 392 intersection connectors. Only while regulating, the occupied junction bends left turns earlier. Unattended junctions retain the original route geometry and timing. Do not enter manual mode in the middle of a reserved vehicle movement; on exit keep that car’s protected curve until it clears the junction. Lane IDs, endpoints and signal ownership are preserved. Continuous segment tests now find zero intersections across all 12,544 baked segments; minimum clearance from the officer's centre to the body is 2.15 m. In a live simulated congestion call 8 vehicles crossed under the officer's signals; automatic operation resumed afterward. Native cloud regression used Godot 4.8. The CI version remains 4.4.1, and official Android release is not authorized by this test build.
+
+[Device acceptance procedure](docs/RC1_ACCEPTANCE.md) applies to RC2 as well.
+
+---
+
+# Traffic Police 1.0.0-rc.1 (Android Test; not stable)
+
+Isolated stabilization branch: `traffic-police-v1.0.0-rc.1`, based on the 0.29 working tree at commit `3544c417678f7ceb230897ae54ba244e9d8fbb8a`. Earlier checkpoints below remain historical. App/update identity: `az.demo.trafficpolice.test`, versionCode 51; no save migration or public test signer change.
+
+The 0.29 attempt reused code 50 and failed Actions run 50257154159 with “Version code must increase”. The workflow now derives the version and filename from the two export presets/project metadata and rejects a reused channel code before SDK setup. Publication is restricted to the intended branch and refuses a moved head.
+
+A real radio menu on a short screen used to accept invisible commands and swallow drag events. The input fix clips hit-testing, gives the active finger explicit scroll ownership and suppresses command activation after a drag or cancelled press. The new `radio_touch_smoke.gd` uses real screen-touch events through the root viewport, selects the second crew, scrolls to a previously clipped action, dispatches it and observes crew movement. Baseline failed; patched cloud Godot 4.8 headless passed. GitHub Actions on pinned Godot 4.4.1 remains the Android Test build authority.
+
+**Device gate (open):** install over the previous Android Test build without uninstalling; verify existing profile, pedals and radio on the actual phone, check dusk/night, play 20–30 min in dense traffic, then background/resume. Do not mark v1.0 stable or use production signing until those checks are recorded. See docs/RC1_ACCEPTANCE.md.
+
+---
+
+# Traffic Police v0.28.0: combined v0.27 and v0.28 development checkpoint
+
+Active branch `traffic-police-v0.28.0`, based on the published v0.26.0 commit `08de32b91694506aa4d2f505ff85fe764fbb6b47`. VersionCode 50, the Android Test package and signing scheme retained. GitHub `main` remains on an older project version and is intentionally not overwritten.
+
+Implemented in the source: three pursuit behavior profiles (ordinary, aggressive, wanted/stolen) with progressively greater resistance to surrender and small speed differences, while retaining the siren-optional close-range capture and existing backup. Introduced a rate-limited autonomous patrol investigation (one active autonomous task, no new vehicle or NPC objects, one scan per 55 seconds), using only observed wanted/stolen, red-light or 82+ km/h speeding evidence. The existing police crew drives to the incident, records an automatic on-scene result, returns to its original route and releases the vehicle. Lieutenant and above can enable/disable the issuing of new autonomous tasks from the radio; counts and crew status appear there. Real-world monetary fines are not generated.
+
+Existing city collision, custody, pedestrian, priority and five-minute traffic tests retained. Native `AUTONOMOUS_PURSUIT_028_SMOKE_OK` and Android version/signature/CRC/ZIP tests are release gates. Advanced coordinated roadblocks, physical arrest animations, detailed police records and real-phone 20–30 minute stability testing remain pending. Do not claim release success before CI passes and exact APK/ZIP are published and verified.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50240892727 from 1174db0dc773ca1d439fc3f13481482ff9808b91. Artifacts: builds/v0.28.0. Physical Android acceptance remains open.
+
+## Android CI build
+Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50284998205 from d4bc4064f2e8c07e349f4e1217e674498c7b73d6. Artifacts: builds/v1.3.0-rc.1. Physical Android acceptance remains open.

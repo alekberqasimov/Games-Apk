@@ -1,4 +1,67 @@
+# 1.3.0-rc.1 • Choose Police, Taxi, EMS or Fire (Android Test)
+
+- Added a native profession selector on fresh launch and a safe in-world switch. Each starts independently at its base, with its own outfit, vehicle and dispatch types.
+- Freeze the police career while playing another profession. Preserve saved progression, earnings and valid roles/jobs from earlier saves. Switching does not discard a live trip or open case.
+- Updated model silhouettes and gear for all roles, with individual headwear and chest/back markings, added vehicle coachwork/bumper/lamp geometry and rescue-vehicle paneling. Retained existing physics and city budget.
+- Verify all four fresh launch options, switch, restart, touch, real routes, rendered character/vehicle views and signed Android Test v55.
+
+# 1.2.0-rc.1 • Unlimited taxi, ambulance and fire service (Android Test)
+
+- Removed the three-ride limit; the initial five taxi routes continue into a deterministic rotation of 20 directed pairs. New offers, price receipts and active stage survive saves without duplicate payouts. Abandoning a carried passenger requires confirmation and does not pay.
+- Removed the police-shift pause shortcut. UI, handlers, loaded state and payout paths all enforce off-duty work and a single checked-out vehicle.
+- Opened the city hospital and Fire Depot No. 2. Added physician transport and fire-crew game loops (patient pickup and handoff; a timed smoke response), distinct playable vehicles, map markers and batched night frontages.
+- Android Test versionCode 54. No public stable tag. Continues original and real-route CI tests, with additional photos from the actual game and a same-key APK verification.
+
+# 1.1.0-rc.1 • Evening taxi and Amber Passage (Android Test)
+
+- Separate branch off RC2: one optional after-hours civilian job, a working taxi depot and a different night streetscape; police scenarios and the regulator/radio fixes retained.
+- Five routes, safe roadside handover, passengers, fixed visible fares, wallet receipts, saved earnings and role. Stops reject movement or a distant curb. No income for waiting or for pausing a police shift.
+- Static/batched city facades, original yellow taxi, map symbol, functional clock and game-captured night preview. No added traffic load or dynamic lights.
+- New touchscreen/navigation/save regressions and preview/compiled-resource checks. Version code 53; public test identity only.
+
+# 1.0.0-rc.2 — Correct regulator clearance, 2026-12-18
+
+- Apply protected left turns only at the manually controlled junction; restore the original curves after any vehicle already crossing clears its reservation. Unattended routes, lane IDs, priorities, career and save data are unchanged.
+- Added an exact swept-rectangle check for every road connector, plus a live queued intersection, phase switching, car throughput and return-to-automatic smoke test. Test package code 52.
+
+# 1.0.0-rc.1 — Android Test release candidate, 2026-12-18
+
+- Fixed touch scrolling in the radio and prevented clipped rows, cancellations or swipe releases from sending hidden commands.
+- Added a viewport-input regression verifying real selection, scrolling, single dispatch, crew motion and close.
+- Fixed stale Android version/filename and target branch configuration. Preflight rejects duplicate version codes and manual official release of an RC. No changes to saved progress, package or signer.
+- Preserved existing traffic, career, pursuit and device QA gates. This is not a stable device release.
+
+## v0.28.0 — combined v0.27 and v0.28 source update
+- v0.27: three resistance profiles for traffic pursuits based on civilian profile flags; preserve existing five-second backup and immediate safe capture at close proximity.
+- v0.28: autonomous evidence-based road enforcement with at most one live case, a 55-second scan budget and existing police vehicles. Police radio shows ongoing autonomous stops and total results, plus a lieutenant-ranked toggle.
+- Preserved existing manual backup, custody, route network, collision and test fixtures. Native regression covers pursuit compliance and candidate guards. Real-phone QA and advanced roadblock/foot arrest animations remain future work.
+
+## v0.26.0 - combined v0.25/v0.26 crew and intelligent-driver batch
+- Radio menu lifecycle and live squad status: fixed close-radio behavior when requesting an incident or congestion job; selected patrol preferred but fallback to any free one, and dispatch counters for completion/failed/recall.
+- Job cancellation no longer changes the timestamp and waits for update; it restores assignments immediately and releases frozen incident targets.
+- Existing oncoming traffic stop, controlled offset yielding on siren, junction ownership and manual regulation were preserved rather than widening risk-prone driver AI physics.
+- Native `CREW_DRIVER_026_SMOKE_OK` verifies fallback, arrival, recall and no red-light running by police; full Godot and Android release gates required.
+- Limitations: complex prisoner delivery, high-speed pursuits and physical smartphone interactions remain open for device validation.
+
+## 0.24.3 source candidate · traffic hot paths
+Test code 46. Single-pass directional queue snapshot, per-tick junction signal masks, reused traffic scratch arrays and queue/signal equivalence smoke. Physics, game rules, prior package IDs and saves unchanged. Pedestrian crossing clearance now reuses the current spatial grid and a tighter point-query radius; exact checks and full-scan fallback retained. Added native equivalence smoke. Android Test build authorized; no measured FPS claim.
+
+## 0.22.0 candidate · 22-A driving stability
+Code 40. Owner feedback: stutter/freeze during driving. Android starts with session-only Low/30 target; prior preferred quality retained, manual quality selection resets cap. Optional rear view (Android default off), reduced mirror workload, same routing with cached lane choices and parent traversal, new route-equivalence and manual-drive soak checks. City expansion deferred pending physical acceptance. No NPC increase.
+
+## 0.21.0 candidate · Android stability
+Code 39. Reuse the traffic grid for exact pedestrian footprint queries. In Android, lower effective visual quality only after sustained overload; retain preferred quality in the profile. Reduce redundant visual work in lower profiles, rear view, rain, hidden tablet and daytime lights. Pause/resume releases touches and prevents background simulation; existing manual, assisted driving, and custody behavior retain the same physics. Android workflow version metadata and artifact gates now match 0.21.0. Device acceptance remains open.
+
+## 0.20.0
+Animated pedals, drive console, transmission, signals, rear view, adjustable controls and safe-area layout. Added touch regression suite. Android Test code 38.
+
 # Changelog
+
+## 0.19.0 · City traffic and performance
+Code 36. Two pedestrian tracks share a crossing window. The final walker releases the junction. Autopilot explains delays and displays a signal countdown. Fixed signal parts and road markings now use 100 local groups for 600 pieces. The traffic loop reuses checked transforms, updates changed spatial memberships and checks nearby walkers. New tests exercise both 20 and 60 simulation steps per second.
+
+## 0.18.6 · Patrol doors and crew transport
+Code 35. All three fleet bodies and both city patrols have animated doors. After a field handoff, a crew boards the passenger and drives to the station under normal traffic rules. A queue, yellow markers and live journal entries track overlapping cases. Active transfers resume after a reload. Completed and older handoffs stay closed. The Android workflow checks the three-case queue, all twelve player door hinges and the compiled vehicle and crew scripts.
 
 ## 0.18.5 · Traffic and station delivery
 Code 34. The vehicle behind the patrol now leaves space for turning. A lead car can clear the patrol lane through an available junction while the siren is running. Four traffic scenarios check the station route, manual takeover, collisions, end speed, junction release and intake. The intake countdown only appears on the action button. The entry action is hidden until boarding.

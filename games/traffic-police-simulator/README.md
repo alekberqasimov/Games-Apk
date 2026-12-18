@@ -1,10 +1,41 @@
+## Android Test 1.3.0-rc.1: четыре самостоятельные профессии
+
+На первом запуске выберите **Полиция**, **Такси**, **Скорая помощь** или **Пожарная служба**. Играть за полицейского прежде не нужно. После выбора вы появитесь у базы с формой профессии и доступом к её машине. В полиции работают патруль и вызовы, в такси — поездки без лимита, у скорой — перевозка пациента, у пожарных — выезд на задымление.
+
+Чтобы сменить профессию, завершите текущий выезд и сдайте машину. В полиции завершите вызов и выйдите из авто. Нажмите **«Профессии»**. Полицейский таймер и прогресс сохраняются, но не идут, пока вы работаете в другой роли. Ранг, гараж, доход и сохранённый заказ не сбрасываются при обновлении.
+
+Обновлены форма и силуэты персонажей, элементы кузовов и ночные акценты на машинах. [Проверки и инструкция Android](docs/PROFESSIONS_QA.md).
+
+## Android Test 1.0.0-rc.2
+
+The radio supports finger scrolling and rejects taps on clipped controls. At a congestion call stand inside the blue ring and direct traffic as before: corrected left turns keep the full vehicle footprint out of the ring. Test candidate, not a production release; [verify in-place update and a 20–30 minute real shift](docs/RC1_ACCEPTANCE.md).
+
+## Android Test 1.0.0-rc.1
+
+Release candidate, not device-certified. On a short landscape screen swipe the radio list to reach lower commands, tap the crew selector to cycle units, then “Экипаж к моей позиции”. Swiping or releasing outside a row does not dispatch a command. See [RC1 acceptance](docs/RC1_ACCEPTANCE.md) for update checks. Production and public test builds are separate applications.
+
+# Traffic Police Simulator 0.24.3 source candidate
+Targeted traffic CPU/allocation optimizations; native validation and Android APK generation are pending. The previous verified build is v0.24.2. See STATUS.md for checkpoint and acceptance gates.
+
+# Traffic Police Simulator 0.22.0 candidate · 22-A
+The owner reported stutters/freezes while driving v0.21.0. This candidate uses an Android conservative session start (Low / 30 FPS target), opt-in rear-view rendering in driving settings, and an allocation-light route search; existing graphics preference, city, 48 vehicles, 34 pedestrians, all controls and police functions are retained. Manual quality selection remains available. Android Test code 40; same package and public test signing identity. Physical device acceptance is required before the city expands. See [driving stability QA](docs/DRIVING_STABILITY_022_QA.md) and STATUS.md.
+
+## Previous candidate
+# Traffic Police Simulator 0.21.0 candidate
+This Android stability update preserves the v0.20.0 driving console, all steering modes, traffic, pursuits, careers and custody. Android Test code 39, same package and test signing fixture. Settings show «Авто» before the effective graphics profile when sustained load reduces visual quality; selecting another graphics profile resets that session limit. Traffic and score never change with the fallback. See [stability QA](docs/STABILITY_021_QA.md) and STATUS.md for build and physical device acceptance.
+
+## Earlier builds
 # Traffic Police Simulator — Godot 4.4.1
 
-## v0.18.5 · Traffic Police Test
+## v0.19.0 · Traffic Police Test
+
+Autopilot now explains a stop and shows a countdown while waiting for the next green light. Two walkers can cross together on separate parts of the zebra. Traffic must wait until both reach the sidewalk. The signal poles, housings, sockets and crosswalk markings share static geometry per intersection. See [traffic tests](docs/CITY_FLOW_QA.md).
 
 After checking a wanted citizen or completing the driver checks, choose «Задержать лично» or «Подкрепление · 5 с». For a personal delivery, escort the person to your stopped car and use «Посадить в авто». Drive manually or align with the lane at 9 km/h or slower and tap «Авто до участка». Get out near the blue marker and choose «Передать в участок». A correct delivery adds up to five reputation points. See [acceptance checks](docs/CUSTODY_QA.md).
 
-The signed test APK and its ZIP are published under `builds/v0.18.5/` after verification. Use the same test channel to retain the existing profile.
+Confirm the backup handoff after five seconds and continue the shift. Look for a yellow ring on the map and open «Журнал» → «Задержания» to follow the assigned unit. Two patrols can work at once. A third case waits for the next free car. Doors animate on entry, exit, boarding and intake.
+
+Android Test uses package `az.demo.trafficpolice.test` and version code 36. Use the same test channel to retain the existing profile.
 
 ## Previous versions
 
@@ -28,7 +59,7 @@ Manual “На полосу” action at near-zero speed searches the nearby dir
 
 
 ### Android installation and updates
-Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download verified APK directly from builds/vX.Y.Z; no ZIP publication. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
+Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download the verified APK and ZIP from the intended versioned build directory when both are published. Older versions may only have an APK. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
 
 
 ## v0.14.0 candidate — Police operations
@@ -78,4 +109,4 @@ Dispatch: one scene-specific confirmation, no unrelated incident choices. ДТП
 
 
 ## v0.18.4 Arrest & Transport
-Choose personal detention or existing backup after evidence. Restrain, escort, load near a stopped patrol car, drive to station and process for five seconds. Pending custody and the new journal survive reload; the scene is reconstructed safely at the officer after restart. Representative actor and cuff indicator, no physical animated vehicle door.
+Choose personal detention or existing backup after evidence. Restrain, escort, load near a stopped patrol car, drive to station and process for five seconds. Pending custody and the new journal survive reload; the scene is reconstructed safely at the officer after restart. This version introduced a representative actor and a cuff indicator.

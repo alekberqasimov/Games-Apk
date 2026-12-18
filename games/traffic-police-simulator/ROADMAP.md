@@ -1,3 +1,15 @@
+## 1.3 candidate: playable profession roster
+
+- Four independent entries from the new game selector; no compulsory police work. Safe switch between completed jobs, preserved saved playing role and police progression.
+- Render actual profession uniforms and vehicles; validate physical Android in-place upgrade, safe areas, dark readability and sustained frame pacing.
+- Facility ownership, hired AI staff and a whole-economy mode are not part of this candidate.
+
+## 1.2 candidate: working city services
+
+- Taxi offers continue until the player returns the cab; police and off-duty work no longer overlap.
+- The new hospital and Fire Depot No. 2 both have a vehicle checkout, a playable repeatable dispatch and handback.
+- Next gate: install over 1.1.0-rc.1 on a physical phone, verify existing profile and three work loops, then check evening clarity/frame pacing over a real session. No building-purchase system or hired AI staff is included.
+
 # Roadmap
 - 0.12.0 expanded city verified artifact and merged source.
 - 0.13.0 intelligent traffic and road contrast verified artifact and merged source.
@@ -18,6 +30,26 @@
 - 0.18.3 fast patrol, reputation and simplified dispatch candidate; physical prisoner transport is the next integration stage.
 - 0.18.4 personal custody, optional station autopilot, intake and journal. Device acceptance, physical NPC transport and door animation remain open.
 - 0.18.5 station route in traffic, fixes for queueing with the siren and rear clearance. Verify in-place update and real Android performance next.
+- 0.18.6 animated doors, two independent patrols for transport, a waiting list and live journal. Next check update compatibility and smoothness on Android, especially around blocked curbs.
 - Expanded map, personal economy, command and richer citizen events follow after stability acceptance.
-- 0.19.0 optimization and defect closure.
+- 0.19.0 coordinated crossings, autopilot wait messages, rendering and traffic optimization. Local signed Android Test build verified.
+- 0.19.1 candidate for device feedback and frame pacing. Check long shifts and route delays in rain before expanding the city.
+- 0.20.0 driving console, signed local test delivery; physical device acceptance remained open.
+- 0.21.0 Android stability candidate: frame budget, render work, application lifecycle, prior-save compatibility and full-traffic regression. Physical device acceptance required before expansion.
+- 0.22.0 Batch 22-A driving stability correction after owner reported freezes during v0.21.0 driving; signed test candidate and physical acceptance gate.
+- Batch 22-B expands city and districts only after 22-A owner-device acceptance (7×5 grid, 48/34 cap).
+- 0.23.0 additional dispatch and citizen scenarios.
+- 0.24.0 police crew command.
+- 0.24.2 verified Android Test artifact; physical acceptance open.
+- 0.24.3 traffic hot-path source candidate; native smoke, Android build and device profiling pending.
+- 0.25.0 expanded fictional personal economy.
 - 1.0.0 validated release.
+
+- 0.26.0 combines 0.25 crew dispatch priority/recall/arrival accountability with 0.26 motorist priority-rule regression; Android device acceptance and advanced chase behaviors remain open.
+
+- 0.28.0 integrates 0.27 pursuit behavior profiles and 0.28 one-at-a-time autonomous patrol investigations; physical Android approval and coordinated AI roadblocks are later gates.
+
+- 1.0.0-rc.1: freeze on source from 0.29; Android Test candidate, update-in-place and real-phone acceptance before stable.
+- 1.0.0-rc.2: genuine left-turn clearance and live flow regression; physical device acceptance still required.
+
+- Isolated 1.1.0-rc.1 preview: playable evening taxi/depot, three completed rides per evening round, Amber Passage. Validate on Android before extending into an owned fleet or additional service buildings.
