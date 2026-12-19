@@ -1,3 +1,10 @@
+## 1.6.0-rc.10 (Android Test, code 68) · Contextual walking HUD
+
+- Collapsed six secondary settings into one button; reopening the radio or entering the cab closes it.
+- Hid the citizen control when there is nobody to talk to. The radio and nearby vehicle and building controls stay independent.
+- Restored ownership of view and center controls in the cab after the walking HUD transition.
+- Added 96-layout walking touch regression and kept the 144 driving layouts.
+
 ## 1.6.0-rc.9 (Android Test, code 67) · Player-path fixes
 
 - Fixed an active HUD refresh swallowing the mouse release for service checkout, doors, radio and shift controls. Disabled and modal controls still cannot act.

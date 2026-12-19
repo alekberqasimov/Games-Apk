@@ -1,3 +1,8 @@
+## 1.6.0-rc.10 candidate: contextual HUD
+
+- [Walking HUD regression and phone checks](docs/RC10_CONTEXT_HUD_QA.md). Keep driving and role radio/duty checks.
+- Next: Android Test install over RC9, legibility and safe areas on a real phone; 20–30 minute drive, heat and 16 KiB device acceptance. No store action.
+
 ## 1.6.0-rc.9 candidate: played-path reliability
 
 - Own-base shift closure; no remote retirement; keep independent field vehicle exit.

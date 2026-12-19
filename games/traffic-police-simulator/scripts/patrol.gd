@@ -410,6 +410,8 @@ var graphics_floor:=0
 var sun_light: DirectionalLight3D
 var overlay: MobileOverlay
 var hud_panel: ColorRect
+var foot_tools_button: Button
+var foot_tools_open:=false
 var view_button: Button
 var sensitivity_button: Button
 var quality_button: Button
@@ -2874,6 +2876,8 @@ func build_hud() -> void:
 	evidence=label_at("",Rect2(25,52,635,72),18)
 	hint=label_at("",Rect2(305,552,640,75),20)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	foot_tools_button=button_at("Настройки",Rect2(0,0,148,50),toggle_foot_tools)
+	foot_tools_button.tooltip_text="Камера, вид, графика и погода"
 	view_button=button_at("Вид",Rect2(0,0,140,48),toggle_view)
 	sensitivity_button=button_at("Камера",Rect2(0,0,145,48),cycle_sensitivity)
 	quality_button=button_at("Графика",Rect2(0,0,145,48),cycle_quality)
@@ -3008,11 +3012,12 @@ func apply_layout(size: Vector2) -> void:
 	place_control(hud_panel,Rect2(16,14,info_width,124))
 	place_control(status,Rect2(29,21,info_width-25,30))
 	place_control(evidence,Rect2(29,55,info_width-25,77))
-	place_control(view_button,Rect2(w-452,16,126,50))
-	place_control(sensitivity_button,Rect2(w-317,16,145,50))
-	place_control(quality_button,Rect2(w-164,16,148,50))
-	place_control(quality_mode_button,Rect2(w-610,16,148,50))
-	place_control(reset_button,Rect2(w-147,236,130,48))
+	place_control(foot_tools_button,Rect2(w-164,16,148,50))
+	place_control(view_button,Rect2(w-488,16,148,50))
+	place_control(sensitivity_button,Rect2(w-330,16,150,50))
+	place_control(quality_button,Rect2(w-488,74,148,50))
+	place_control(quality_mode_button,Rect2(w-330,74,150,50))
+	place_control(reset_button,Rect2(w-488,132,148,50))
 	place_control(history_button,Rect2(w-147,294,130,48))
 	place_control(career_button,Rect2(16,150,184,48))
 	place_control(profession_button,Rect2(16,469,190,46))
@@ -3024,7 +3029,7 @@ func apply_layout(size: Vector2) -> void:
 	profession_select.layout(size)
 	place_control(garage_button,Rect2(16,208,184,48))
 	place_control(station_button,Rect2(16,266,184,48))
-	place_control(weather_button,Rect2(16,350,210,48))
+	place_control(weather_button,Rect2(w-330,132,150,50))
 	place_control(headlamp_button,Rect2(16,408,210,48))
 	place_control(recover_button,Rect2(16,466,210,44))
 	place_control(climate_label,Rect2(258,146,minf(360.0,w-700.0),42))
@@ -3046,7 +3051,7 @@ func apply_layout(size: Vector2) -> void:
 	place_control(crew_order_button,Rect2(480,286,210,46))
 	place_control(crew_escort_button,Rect2(480,340,210,46))
 	place_control(crew_recall_button,Rect2(480,394,210,46))
-	place_control(dispatch_request_button,Rect2(w-147,352,130,48))
+	place_control(dispatch_request_button,Rect2(w-164,234,148,50))
 	if is_instance_valid(radio_panel) and radio_panel.visible:
 		refresh_radio_panel()
 	place_control(social_accept_button,Rect2(w-369,290,208,47))
@@ -3075,6 +3080,23 @@ func apply_layout(size: Vector2) -> void:
 	if driving:
 		dash.layout(size)
 	overlay.queue_redraw()
+
+func toggle_foot_tools() -> void:
+	if driving or radio_panel.visible or tablet_open or history_open or profession_select.visible: return
+	foot_tools_open=not foot_tools_open
+	clear_touches()
+	sync_foot_tools()
+
+func sync_foot_tools() -> void:
+	var field:=not driving and not tablet_open and not history_open and not radio_panel.visible and not profession_select.visible
+	if not field: foot_tools_open=false
+	foot_tools_button.visible=field
+	foot_tools_button.text="Свернуть" if foot_tools_open else "Настройки"
+	quality_mode_button.visible=field and foot_tools_open
+	if driving: return # DriveConsole owns its own controls, including weather.
+	for control in [view_button,sensitivity_button,quality_button,reset_button]:
+		control.visible=field and foot_tools_open
+	weather_button.visible=field and foot_tools_open and not indoors
 
 func open_professions() -> void:
 	if not employment.visible_controls(self): return
@@ -3524,7 +3546,6 @@ func update_hud() -> void:
 	quality_button.text="Ultra Low · 30" if effective_ultra() else ["Low · 30","Med · 45","High · 60"][effective_quality()]
 	quality_button.tooltip_text="Нажмите для ручной графики" if graphics_auto else "Переключить ручное качество (сохраняется)"
 	quality_mode_button.text=("Авто · мин. "+["Low","Med"][graphics_floor]) if graphics_auto else "Графика: вручную"
-	quality_mode_button.visible=not driving and not tablet_open and not history_open and not profession_select.visible and not radio_panel.visible
 	sprint_button.text="Бег: ВКЛ" if sprint_enabled else "Бег"
 	overlay.player_pos=Vector2(officer.position.x,officer.position.z)
 	overlay.player_yaw=yaw
@@ -3559,7 +3580,7 @@ func update_hud() -> void:
 		overlay.street_crime_pos=Vector2(crime_pos.x,crime_pos.z)
 	refresh_station_hud()
 	var person_index:=near_citizen()
-	citizen_button.visible=not driving and not indoors and base_case_clear() and social_dispatch.reaction.is_empty() and (career.can_accept() or (career.player_on_duty and career.active and social_dispatch.active())) and not history_open and not tablet_open
+	citizen_button.visible=person_index>=0 and not driving and not indoors and base_case_clear() and social_dispatch.reaction.is_empty() and (career.can_accept() or (career.player_on_duty and career.active and social_dispatch.active())) and not history_open and not tablet_open
 	citizen_button.disabled=person_index<0
 	citizen_button.text="Проверить документы" if person_index>=0 else "Гражданин: подойдите"
 	if career.can_accept() and street_crime.can_detain(officer.position,driving) and no_open_cases() and not indoors and not history_open and not tablet_open:
@@ -3603,6 +3624,7 @@ func update_hud() -> void:
 	fuel_stops.refresh_hud(fuel_button)
 	roadside_fuel.update_hud(roadside_fuel_button)
 	dash.sync()
+	sync_foot_tools()
 	overlay.queue_redraw()
 	refresh_tablet()
 
@@ -9646,7 +9668,6 @@ func cycle_headlamps() -> void:
 	update_hud()
 
 func refresh_climate_hud() -> void:
-	weather_button.visible=not indoors
 	weather_button.text="Погода: "+String(WorldClimate.MODES[climate.mode])
 	headlamp_button.visible=driving and not indoors
 	headlamp_button.text=["Фары: авто","Фары: ВКЛ","Фары: ВЫКЛ"][climate.lamp_mode]

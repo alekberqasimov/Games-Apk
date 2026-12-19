@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.10 · Contextual walking HUD
+
+Android Test candidate, code 68, based on published RC9 `b273035ba69e38feab21808afe31031bd83af2ad`. Secondary settings are collapsed under «Настройки» while walking. Proximity-based vehicle and building controls and role radio stay separate. No production, package ID, signer or save schema change.
+
+Godot 4.8 native checks passed for 96 walking layouts and 144 driving layouts, graphics settings, role radio and duty, and held service clicks. Android phone installation, thermal behavior and stability are still open. See [RC10 HUD acceptance](docs/RC10_CONTEXT_HUD_QA.md).
+
+---
+
 # Traffic Police 1.6.0-rc.9 · Game controls, dispatch and stopped traffic
 
 Separate Android Test candidate, code 67. Based on RC8 source `03a0f2337b8c9667eed03e3b0d009a942ac5c15a` and signed RC8 publication `894c93e98dfe691ea1360ae42bd3ca8ddaaea9da`. Same Test package/key and min SDK 24, target API 36, strict static 16 KiB alignment checks. Previous releases and main remain intact.

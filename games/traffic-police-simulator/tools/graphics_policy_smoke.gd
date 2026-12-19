@@ -16,6 +16,8 @@ func restart() -> void:
 	launch()
 
 func tap(b: Button) -> void:
+	if b in [g.quality_button,g.quality_mode_button] and not g.foot_tools_open:
+		tap(g.foot_tools_button)
 	var p:=b.get_global_rect().get_center()
 	assert(b.visible and not b.disabled and g.hit_button(p)==b)
 	for down in [true,false]:
@@ -42,6 +44,11 @@ func run() -> void:
 	assert(not FileAccess.file_exists(ProfileStore.PRIMARY))
 	launch()
 	assert(g.profession=="none" and not g.graphics_auto and g.effective_quality()==1 and Engine.max_fps==45)
+	assert(g.foot_tools_button.visible and not g.quality_button.visible and not g.weather_button.visible)
+	tap(g.foot_tools_button)
+	assert(g.quality_button.visible and g.weather_button.visible)
+	tap(g.foot_tools_button)
+	assert(not g.quality_button.visible and not g.weather_button.visible)
 	tap(g.quality_button)
 	assert(g.effective_quality()==2 and g.quality_button.text=="High · 60" and g.quality_mode_button.text=="Графика: вручную")
 	for i in range(3):

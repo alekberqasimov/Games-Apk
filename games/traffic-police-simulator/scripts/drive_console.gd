@@ -242,6 +242,8 @@ func sync() -> void:
 		b.visible=settings if OPTIONS.has(String(b.name).trim_prefix("Driving_")) else true
 	for id in OPTIONS:
 		keys[id].visible=settings
+	keys["view"].visible=true
+	keys["center"].visible=true
 	g.auto_button.visible=true
 	keys["flash"].visible=g.can_use_siren()
 	keys["siren"].visible=g.can_use_siren()

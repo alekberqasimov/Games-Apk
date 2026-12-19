@@ -12,6 +12,7 @@ func probe():
 	g.update_hud()
 	g.enter_exit_vehicle()
 	assert(g.driving and g.dash.visible)
+	assert(g.view_button.visible and g.reset_button.visible and not g.foot_tools_button.visible)
 	var count=0
 	for pixels in [Vector2(800,480),Vector2(1280,720),Vector2(2160,1080),Vector2(2340,1080),Vector2(2400,1080),Vector2(2520,1080),Vector2(2048,1536),Vector2(1600,1600)]:
 		for edge in [Vector2.ZERO,Vector2(65,24)]:
@@ -52,5 +53,6 @@ func probe():
 					count+=1
 	g.enter_exit_vehicle()
 	assert(not g.dash.visible and not g.gas_button.visible)
+	assert(g.foot_tools_button.visible and not g.foot_tools_open and not g.view_button.visible)
 	print("DRIVING_HUD_SMOKE_OK layouts=",count)
 	quit()
