@@ -1,3 +1,11 @@
+# Traffic Police 1.6.0-rc.9 · Game controls, dispatch and stopped traffic
+
+Separate Android Test candidate, code 67. Based on RC8 source `03a0f2337b8c9667eed03e3b0d009a942ac5c15a` and signed RC8 publication `894c93e98dfe691ea1360ae42bd3ca8ddaaea9da`. Same Test package/key and min SDK 24, target API 36, strict static 16 KiB alignment checks. Previous releases and main remain intact.
+
+[Rendered playtest and regression evidence](docs/RC9_PLAYTEST_QA.md) · [Radio action behavior](docs/RADIO_FLOW_QA.md). Physical phone installation, 16 KiB Android runtime, thermal testing and production release remain open.
+
+---
+
 # Traffic Police 1.6.0-rc.8 · Roadside fuel and Lantern Garden
 
 Separate Android Test candidate, code 66, based on RC7 source `d4e8d2e9968052260221f45449795c887d397ded`. Signing continuity is pinned to verified RC6 Android Test publication `0ce5a8cb7674f98445463aacf1b0eeeb856ee3ee`; code 66 also exceeds the pinned RC7 source’s version. Preserves RC7 and main, Android 7+, the previous Test package/signing key, static API 36/16 KiB and player saves. Not a stable or Google Play release. Actual phone installation, thermal behavior and 16 KiB phone launch remain open.

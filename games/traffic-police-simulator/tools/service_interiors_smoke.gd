@@ -123,8 +123,11 @@ func room(kind: String) -> void:
 	var now: Vector3=crew[1].node.position if kind!="police" else crew[3].node.position
 	checked(first.distance_to(now)>=0.20,"NPC actually moves: "+kind)
 	if kind=="police":
+		g.update_camera(1.0)
+		checked(not g.first_person and not g.officer.visible and g.camera.position.distance_to(g.officer.position+Vector3(0,1.76,0))<0.08,"tight station doorway must not be filled by the avatar's back")
 		check_board()
 		walk_to(local+Vector3(0,0.16,3.02))
+		checked(not g.first_person and g.officer.visible,"return to the user's third-person view in the open aisle")
 		walk_to(local+Vector3(-7.48,0.16,3.02))
 		walk_to(local+Vector3(-7.48,0.16,-2.98))
 		checked(not g.station_button.visible,"exit not available from report desk")

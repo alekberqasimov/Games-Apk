@@ -1,3 +1,9 @@
+## 1.6.0-rc.9 candidate: played-path reliability
+
+- Own-base shift closure; no remote retirement; keep independent field vehicle exit.
+- Radio request/offer/accept+handoff and stationary traffic ownership regression checks.
+- [Observed behavior and remaining phone tests](docs/RC9_PLAYTEST_QA.md). No store action.
+
 ## 1.6.0-rc.8 candidate: roadside and city follow-up
 
 - [Candidate acceptance](docs/RC8_ROADSIDE_AND_GARDEN_QA.md): mobile fuel, original settings fallback, a second independently walkable social park. Towing for out-of-fuel is not included.

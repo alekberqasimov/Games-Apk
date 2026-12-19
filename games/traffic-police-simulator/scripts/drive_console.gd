@@ -21,6 +21,8 @@ var keys: Dictionary={}
 var own: Array[Button]=[]
 var context: Array[Button]=[]
 var duty_actions: Array[Button]=[]
+# Ownership survives temporary hiding in settings, radio, and context changes.
+var painted_buttons: Dictionary[Button,bool]={}
 var hidden_info: Array[Control]=[]
 var gear:="D"
 var parked:=false
@@ -223,10 +225,11 @@ func sync() -> void:
 			g.apply_climate()
 			for b in own:
 				b.visible=false
-			for b in keys.values()+context+duty_actions:
+			for b in painted_buttons:
 				b.modulate=Color.WHITE
 				b.clip_text=false
 				b.add_theme_font_size_override("font_size",int(b.get_meta("original_px",20)))
+			painted_buttons.clear()
 			for label in [g.hud_panel,g.status,g.evidence,g.hint,g.sensitivity_button,g.quality_button]:
 				label.visible=true
 			g.apply_layout(g.overlay.size)
@@ -250,6 +253,7 @@ func sync() -> void:
 	for b in [g.end_shift_button,g.handback_button]:
 		if b.visible: duty_actions.append(b)
 	for b in keys.values()+context+duty_actions:
+		painted_buttons[b]=true
 		if not b.has_meta("original_px"):
 			b.set_meta("original_px",b.get_theme_font_size("font_size"))
 		if not b.clip_text or b.modulate.a!=0.0:

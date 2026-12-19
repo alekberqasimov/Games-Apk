@@ -169,6 +169,7 @@ var response_retire_at := 0.0
 var response_beacon: Node3D
 const SERVICE_LIMIT := 5.0
 const STATION_POINT := Vector3(8.6,0.15,-21.0)
+const SHIFT_CLOSE_BASE_RADIUS := 8.0
 var fleet: FleetState=FleetState.new()
 var garage_view := false
 var ranks_view := false
@@ -300,6 +301,12 @@ var sky_sun_step := -999
 var last_street_flag := -1
 var sky_updates := 0
 var traffic_ticks := 0
+var next_traffic_owner_check:=0.0
+var abandoned_stop_since:=-1.0
+var stationary_unowned_since: Dictionary={}
+const ABANDONED_STOP_RADIUS_SQ:=42.0*42.0
+const ABANDONED_STOP_SECONDS:=16.0
+const OWNERLESS_STOP_SECONDS:=2.0
 var modal_refresh_acc := 0.0
 var tablet_hidden_clean:=false
 var perf_samples := 0
@@ -1322,9 +1329,65 @@ func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor:
 	elif not accepted.is_empty():
 		apply_car_pose(c,accepted)
 
+func stationary_traffic_owned(id: int) -> bool:
+	if id==stopped_car or (dispatch.active() and id in [dispatch.target,incident_secondary]): return true
+	if id==response_id or transfers.jobs.has(id): return true
+	for job in crew_radio_jobs.values():
+		if int(job.get("target",-1))==id: return true
+	for event in zone_events.running.values():
+		if event.kind=="crash" and id in [int(event.front),int(event.rear)]: return true
+	return false
+
+func normalize_abandoned_stops() -> void:
+	if clock<next_traffic_owner_check: return
+	next_traffic_owner_check=clock+1.0
+	if stopped_car>=0 and stopped_car<cars.size():
+		var c: Dictionary=cars[stopped_car]
+		var body: Node3D=c.node
+		var away:=indoors or officer.position.distance_squared_to(body.position)>ABANDONED_STOP_RADIUS_SQ
+		var clear_to_release:=not custody.active() and not field_support.active() and not tablet_open
+		if bool(c.turning) or (away and clear_to_release):
+			if abandoned_stop_since<0.0: abandoned_stop_since=clock
+			if c.turning or clock-abandoned_stop_since>=ABANDONED_STOP_SECONDS:
+				c.state="drive"
+				c.speed=0.0
+				c.recheck_after=clock+12.0
+				if selected==stopped_car: selected=-1
+				stopped_car=-1
+				examined=false
+				checked_groups.clear()
+				charges.clear()
+				abandoned_stop_since=-1.0
+				notice="Оставленная проверка закрыта без штрафа. Машина продолжает движение."
+				update_hud()
+		else: abandoned_stop_since=-1.0
+	else: abandoned_stop_since=-1.0
+	for car in cars:
+		var id:=int(car.id)
+		if car.state not in ["parked","incident"] or stationary_traffic_owned(id):
+			stationary_unowned_since.erase(id)
+			continue
+		if not stationary_unowned_since.has(id):
+			stationary_unowned_since[id]=clock
+		elif clock-float(stationary_unowned_since[id])>=OWNERLESS_STOP_SECONDS:
+			# Release only the frozen state. Lane, pose, ID and any legitimately
+			# occupied connector lock are kept; normal physics drives it clear.
+			car.state="drive"
+			car.speed=0.0
+			car.recheck_after=clock+12.0
+			stationary_unowned_since.erase(id)
+	# Positive owners are traffic IDs. Negative IDs belong to the independent
+	# player/responder navigators and must never be swept by this reconciler.
+	for junction in roads.owners.keys():
+		var owner:=int(roads.owners[junction])
+		if owner<0: continue
+		if owner>=cars.size() or not bool(cars[owner].turning) or int(roads.edges[int(cars[owner].edge)].to)!=int(junction):
+			roads.release(int(junction),owner)
+
 func advance_traffic(dt: float) -> void:
 	var started_usec:=Time.get_ticks_usec()
 	clock+=dt
+	if not test_mode and not route_qa and not preview_mode: normalize_abandoned_stops()
 	if roads.manual_node>=0 and (driving or indoors or clock-traffic_started>=90.0 or officer.position.distance_to(roads.nodes[roads.manual_node])>24.0):
 		finish_traffic_control(false)
 	traffic_priority_units.clear()
@@ -2130,21 +2193,27 @@ func update_camera(dt: float) -> void:
 	var elevation:=maxf(0.09,pitch)
 	var offset:=Vector3(0,sin(elevation)*camera_distance,cos(elevation)*camera_distance).rotated(Vector3.UP,yaw)
 	var desired:=aim+offset
-	if first_person:
-		desired=officer.position+Vector3(0,1.76,0)
-		aim=desired+Vector3(0,-sin(pitch),-cos(pitch)).rotated(Vector3.UP,yaw)*10.0
-		camera.position=desired
-	else:
+	var eyes:=first_person
+	if not eyes:
 		for i in range(1,21):
 			var point:=aim.lerp(desired,float(i)/20.0)
 			if not camera_clear(point):
 				desired=aim.lerp(desired,float(i-1)/20.0)
 				break
+		# At an interior threshold a wall can squeeze the camera into the
+		# player's head. Use eye view temporarily without changing their setting.
+		eyes=indoors and desired.distance_to(aim)<1.65
+	if eyes:
+		desired=officer.position+Vector3(0,1.76,0)
+		aim=desired+Vector3(0,-sin(pitch),-cos(pitch)).rotated(Vector3.UP,yaw)*10.0
+		camera.position=desired
+	else:
 		var smoothed:=camera.position.lerp(desired,1.0-exp(-dt*15.0))
-		camera.position=smoothed if camera_clear(smoothed) and smoothed.distance_to(aim)>0.1 else desired
+		var min_gap:=1.65 if indoors else 0.1
+		camera.position=smoothed if camera_clear(smoothed) and smoothed.distance_to(aim)>min_gap else desired
 	if camera.position.distance_to(aim)>0.01:
 		camera.look_at(aim)
-	officer.visible=not first_person
+	officer.visible=not eyes
 
 func targetable(index: int) -> bool:
 	if indoors or index<0 or index>=cars.size():
@@ -2256,6 +2325,10 @@ func request_stop() -> void:
 		update_hud()
 		return
 	var c:=cars[selected]
+	if c.turning or int(c.get("change_to",-1))>=0:
+		notice="Дождитесь, пока машина выедет с перекрёстка и закончит перестроение."
+		update_hud()
+		return
 	if c.get("refuses_stop",false) and not c.get("refused_once",false):
 		c["refused_once"]=true
 		c["refusal"]=true
@@ -2269,6 +2342,8 @@ func request_stop() -> void:
 
 func park_target(index: int) -> void:
 	var c:=cars[index]
+	if c.turning or int(c.get("change_to",-1))>=0: return
+	abandoned_stop_since=-1.0
 	c["state"]="parked"
 	c["speed"]=0.0
 	c["fleeing"]=false
@@ -2295,6 +2370,8 @@ func finish_pursuit(outcome: String) -> void:
 	if not pursuit.active():
 		return
 	var index:=pursuit.target
+	if outcome=="surrender" and (cars[index].turning or int(cars[index].get("change_to",-1))>=0):
+		return
 	depart_response("backup")
 	cancel_navigation(true)
 	var c:=cars[index]
@@ -2871,7 +2948,8 @@ func build_hud() -> void:
 	shift_board_button=button_at("Начать смену",Rect2(0,0,231,48),shift_at_workplace)
 	end_shift_button=button_at("Завершить смену",Rect2(0,0,231,48),end_service_shift)
 	handback_button=button_at("Сдать машину",Rect2(0,0,231,48),service_handback)
-	for b in [workplace_button,shop_button,shift_board_button,end_shift_button,handback_button]: hud_button_style(b,"access")
+	for b in [workplace_button,shop_button,shift_board_button,handback_button]: hud_button_style(b,"access")
+	hud_button_style(end_shift_button,"alert")
 	profession_select.setup(self)
 
 func place_control(c: Control, r: Rect2) -> void:
@@ -3071,6 +3149,16 @@ func duty_shift_active() -> bool:
 	if profession=="police": return career.active and career.player_on_duty
 	return profession in ["medical","fire"] and taxi.active() and not service_release_pending
 
+func near_own_shift_base() -> bool:
+	if not profession in ["police","medical","fire"] or employment.personal_driving:
+		return false
+	if indoors:
+		return interiors.active==profession and not driving
+	var point: Vector3=patrol_car.position if driving else officer.position
+	var base: Vector3=STATION_POINT if profession=="police" else taxi.base_for(profession)
+	# The forecourt, nearby curb and the matching interior qualify; no bay alignment.
+	return Vector2(point.x-base.x,point.z-base.z).length_squared()<=SHIFT_CLOSE_BASE_RADIUS*SHIFT_CLOSE_BASE_RADIUS
+
 func shift_at_workplace() -> void:
 	if employment.visible_controls(self) and profession=="police" and employment.at(self,"police") and not career.active:
 		return_patrol_to_base_if_clear()
@@ -3093,7 +3181,14 @@ func service_handback() -> void:
 
 func end_service_shift() -> void:
 	if not duty_shift_active() or employment.personal_driving: return
-	var was_moving:=absf(patrol_car.speed)>0.45
+	if not near_own_shift_base():
+		notice="Завершить смену можно только у своей базы."
+		update_hud()
+		return
+	if driving and absf(patrol_car.speed)>0.45:
+		notice="Остановитесь у своей базы, чтобы завершить смену."
+		update_hud()
+		return
 	close_radio_for_action()
 	cancel_navigation(true)
 	clear_touches()
@@ -3108,7 +3203,7 @@ func end_service_shift() -> void:
 		fuel_stops.stranded_key=""
 		if taxi.vehicle_checked_out:
 			patrol_car.speed=0.0
-			if driving and not was_moving: use_duty_vehicle()
+			if driving: use_duty_vehicle()
 			if driving:
 				service_release_pending=true
 				taxi.phase="off"
@@ -3199,8 +3294,8 @@ func refresh_work_controls() -> void:
 	shop_button.visible=enabled and ((profession=="police" and garage_access()) or employment.at(self,"shop") or (profession in ["taxi","medical","fire"] and employment.at(self,profession)))
 	shop_button.disabled=not employment.can_shop(self)
 	shift_board_button.visible=desk=="police" and profession=="police" and not career.active
-	var free_ui:=not tablet_open and not history_open and not radio_panel.visible and not profession_select.visible and not dash.settings
-	end_shift_button.visible=free_ui and not employment.personal_driving and duty_shift_active()
+	var free_ui:=not tablet_open and not history_open and not radio_panel.visible and not profession_select.visible and (not driving or not dash.settings)
+	end_shift_button.visible=free_ui and duty_shift_active() and near_own_shift_base()
 	var police_return:=profession=="police" and duty_shift_active() and driving and not employment.personal_driving and parking.parked("police",patrol_car)
 	handback_button.visible=free_ui and (police_return or (profession in ["medical","fire"] and taxi.vehicle_checked_out and not service_release_pending))
 	handback_button.text="Сдать машину" if police_return or taxi.phase=="home" else "В парк"
@@ -3478,6 +3573,8 @@ func update_hud() -> void:
 	refresh_traffic_control_hud()
 	refresh_taxi_hud()
 	refresh_social_hud()
+	if radio_panel.visible or tablet_open or history_open or (driving and dash.settings):
+		dispatch_request_button.hide()
 	if is_instance_valid(impulse_marker.reticle): impulse_marker.refresh()
 	refresh_interior_controls()
 	overlay.fuel_points=fuel_stops.map_points()
@@ -5871,6 +5968,7 @@ func close_radio_for_action() -> void:
 		radio_panel.hide()
 		radio_close_float.hide()
 		clear_touches()
+		update_hud()
 
 func toggle_radio_panel() -> void:
 	if radio_panel.visible:
@@ -5880,8 +5978,8 @@ func toggle_radio_panel() -> void:
 		notice=service_radio.disabled_reason()
 		update_hud()
 		return
-	if tablet_open or history_open:
-		notice="Закройте планшет или журнал перед включением рации."
+	if tablet_open or history_open or dash.settings:
+		notice="Закройте планшет, журнал или настройки перед включением рации."
 		update_hud()
 		return
 	clear_touches()
@@ -5889,6 +5987,7 @@ func toggle_radio_panel() -> void:
 	radio_scroll.scroll_vertical=0
 	radio_close_float.show()
 	refresh_radio_panel()
+	update_hud()
 
 func toggle_autonomous_patrol() -> void:
 	if career.rank_index<7 or not career.can_accept():
@@ -5959,6 +6058,7 @@ func refresh_radio_panel(refresh_roster:=true) -> void:
 	# Permissions are explained here, not by unresponsive-looking buttons.
 	radio_menu_actions[0].disabled=not unavailable.is_empty()
 	radio_menu_actions[0].tooltip_text=unavailable
+	radio_menu_actions[0].text=service_radio.police_call_caption()
 	radio_menu_actions[1].disabled=not controls_available or career.rank_index<7 or radio_pending.is_empty()
 	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
 	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
@@ -6382,6 +6482,13 @@ func near_incident() -> bool:
 func dispatch_action() -> void:
 	if profession!="police" or profession_select.visible or service_radio.handoff_live("police"): return
 	if not dispatch.active():
+		return
+	if dispatch.phase=="offered" and (not service_radio.enabled() or not career.can_accept()):
+		# Do not let a queued/stale HUD action accept a new dispatch after
+		# handback, a cabin change, or the end of shift. An already accepted
+		# dispatch still uses the existing scene/report completion path.
+		notice="Вызов не принят: нужна активная смена и служебная рация."
+		update_hud()
 		return
 	if dispatch.phase=="offered" and (stopped_car>=0 or citizen_target>=0 or pursuit.active() or custody.active() or roads.manual_node>=0):
 		notice="Сначала завершите текущую проверку. Вызов пока ожидает."

@@ -226,22 +226,35 @@ func summary() -> String:
 ".join(lines) if not lines.is_empty() else "Записей вашей службы пока нет.")
 	return text
 
+func police_call_caption() -> String:
+	if g.social_dispatch.offered(): return "Принять социальный вызов"
+	if g.dispatch.phase=="offered": return "Принять вызов"
+	return "Запросить вызов"
+
 func accept_dispatch() -> void:
 	var unavailable:=dispatch_reason()
 	if not unavailable.is_empty():
 		g.notice=unavailable
+		if g.radio_panel.visible: g.refresh_radio_panel(false)
 		return
 	if g.profession=="police":
-		g.close_radio_for_action()
 		if g.social_dispatch.offered():
-			if g.social_dispatch.accept(): record("police","Принят","Социальный вызов")
+			if g.social_dispatch.accept():
+				record("police","Принят","Социальный вызов")
+				g.close_radio_for_action()
+			elif g.radio_panel.visible: g.refresh_radio_panel(false)
 		else:
 			var prior_phase: String=g.dispatch.phase
 			g.radio_request()
 			if g.dispatch.phase=="enroute" and prior_phase!="enroute":
 				record("police","Принят",g.dispatch.instructions())
-			elif g.dispatch.phase=="offered" and prior_phase!="offered":
-				record("police","Предложен","Ожидает подтверждения")
+				g.close_radio_for_action()
+			else:
+				if g.dispatch.phase=="offered" and prior_phase!="offered":
+					record("police","Предложен","Ожидает подтверждения")
+				# A request is not acceptance: keep the same radio screen
+				# focused for the player's explicit next tap.
+				if g.radio_panel.visible: g.refresh_radio_panel(false)
 		return
 	g.taxi.phase="pickup"
 	aid_effect=false

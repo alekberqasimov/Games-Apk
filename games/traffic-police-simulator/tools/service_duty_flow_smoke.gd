@@ -107,14 +107,41 @@ func run() -> void:
 	check((g.dispatch.phase if role=="police" else g.taxi.phase)==phase,"exit preserves open work")
 	tap(g.enter_button)
 	check(g.driving and g.patrol_car.transform==pose and (g.dispatch.phase if role=="police" else g.taxi.phase)==phase,"re-enters same vehicle, same assignment")
+	check(not g.end_shift_button.visible,"no shift-end control away from base in cab")
+	g.end_service_shift()
+	check(g.duty_shift_active() and g.career.balance==cash and g.notice.contains("у своей базы"),"stale remote action cannot close or pay")
+	tap(g.enter_button)
+	check(not g.end_shift_button.visible and not g.driving,"no shift-end control away from base on foot; independent exit works")
+	tap(g.enter_button)
+	var wrong: Vector3=desk("medical" if role=="police" else "police")
+	place_on_road(wrong,0.0)
+	check(not g.end_shift_button.visible and not g.near_own_shift_base(),"wrong base is not your base")
+	g.end_service_shift()
+	check(g.duty_shift_active(),"wrong base stale callback rejected")
+	var at: Vector3=desk(role)
+	var curb:=Vector3(3.25,0.08,at.z)
+	place_on_road(curb,0.0)
+	check(g.end_shift_button.visible and g.near_own_shift_base() and not g.parking.parked(role,g.patrol_car),"own base curb permits closure without bay")
 	assert_duty_touch_layout(role)
+	g.patrol_car.speed=2.5
+	tap(g.end_shift_button)
+	check(g.duty_shift_active() and g.notice.contains("Остановитесь") and g.career.balance==cash,"moving near base cannot close or pay")
+	g.patrol_car.speed=0.0
+	g.update_hud()
+	# RC8 repro: opening driving settings emptied the paint list. The foot
+	# widget after an exit was tappable but entirely transparent.
+	tap(g.dash.keys["setup"])
+	tap(g.enter_button)
+	check(not g.driving and g.end_shift_button.visible and g.end_shift_button.modulate.a>.99 and not g.end_shift_button.clip_text,"true visible foot button after exiting through driving settings")
+	tap(g.enter_button)
+	pose=g.patrol_car.transform
 	# Active physical responder is intentionally in progress at shift closure.
 	g.service_radio.phase="outbound"
 	g.service_radio.car.show()
 	g.service_radio.helper.show()
-	check(g.end_shift_button.is_visible_in_tree(),"shift can end anywhere, even in checked-out car")
+	check(g.end_shift_button.is_visible_in_tree(),"can end at own base, even in checked-out car")
 	tap(g.end_shift_button)
-	check(not g.duty_shift_active() and g.profession==role,"ends role shift in one tap without quitting employment")
+	check(not g.duty_shift_active() and g.profession==role,"ends the role shift at own base in one tap without quitting employment")
 	check(not g.service_radio.active() and not g.service_radio.car.visible and not g.service_radio.helper.visible,"support cancelled without waiting")
 	check(g.officer.position.distance_to(pose.origin)<3.0,"closing does not move the player to base")
 	if role=="police":
@@ -139,5 +166,5 @@ func run() -> void:
 	check(g.profession==role and g.workplace_button.text.contains("Подтвердить"),"resign stays a separate explicit action")
 	tap(g.workplace_button)
 	check(g.profession=="none" and g.career.balance==result,"resignation preserves accrued balance without old handback gate")
-	if failures==0: print("DUTY_FLOW_OK role=",role," wallet=",result," compact_touch=true cab_settings=true")
+	if failures==0: print("DUTY_FLOW_OK role=",role," wallet=",result," compact_touch=true cab_settings=true own_base=true remote_denied=true")
 	quit(0 if failures==0 else 1)
