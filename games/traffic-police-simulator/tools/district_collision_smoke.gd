@@ -108,8 +108,9 @@ func run() -> void:
 		tap(g.dispatch_request_button)
 		for i in range(6): await process_frame
 		tap(g.radio_menu_actions[0])
-		check(g.dispatch.phase=="offered" and g.dispatch.target==1 and g.incident_secondary==2,"radio reuses same two cars")
-		tap(g.dispatch_action_button)
+		check(g.radio_panel.visible and g.dispatch.phase=="offered" and g.dispatch.target==1 and g.incident_secondary==2,"radio shows an offer for the same two real cars")
+		tap(g.radio_menu_actions[0])
+		check(not g.radio_panel.visible and g.dispatch.phase=="enroute","accept exact incident in the same radio, then return to the world")
 		var stop: Vector3=front_before.origin
 		var right: Vector3=g.roads.right_vector(int(g.roads.edges[row.edge].dir))
 		g.officer.position=stop+right*2.3
@@ -150,7 +151,7 @@ func run() -> void:
 		check(g.cars[1].state=="drive" and g.cars[2].state=="drive","unattended expiration releases both vehicles")
 		check(g.zone_events.queue_pressure({"edge":row.edge,"s":row.rear_s-12.0,"turning":false})==1.0,"no persistent slowdown")
 	check(g.zone_events.crash_district.is_empty() and not g.zone_events.running.has(district),"no event/reservation leak")
-	check(g.zone_events.blocked_until[district]>g.zone_events.clock+80.0,"district cooldown starts after cleanup")
+	check(float(g.zone_events.blocked_until.get(district,0.0))>g.zone_events.clock+80.0,"district cooldown starts after cleanup")
 	check(not g.moving_contacts.has(witness),"witness collider removed before freeing")
 	await process_frame
 	await process_frame

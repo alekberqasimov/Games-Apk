@@ -1,5 +1,6 @@
 ## 1.6.0-rc.9 (Android Test, code 67) · Player-path fixes
 
+- Fixed an active HUD refresh swallowing the mouse release for service checkout, doors, radio and shift controls. Disabled and modal controls still cannot act.
 - «Завершить смену» is only available at your own active service base. No bay alignment, handback or crew waiting is required. Stop to close from a cab; stepping out while stopped still works elsewhere, and resignation remains separate. Fixed an invisible on-foot button after leaving through driving settings.
 - Dispatcher requests present a clear live offer and acceptance action without forcing a reopen. Closing the radio restores the correct controls immediately. A stale off-duty action cannot accept new police work.
 - A traffic stop no longer freezes a vehicle in the middle of a junction connector. An abandoned or ownerless stationary car resumes on its own road/pose without dropping active claims or flushing lawful traffic queues.

@@ -406,6 +406,11 @@ jobs:
             timeout 95 "$GODOT" --headless --path "$GAME" --script res://tools/traffic_orphan_smoke.gd -- "$mode" 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
             grep "^TRAFFIC_ORPHAN_OK $mode$" "$RUNNER_TEMP/smoke.log"
           done
+          for role in medical fire taxi; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/service-desktop-press-$role"
+            timeout 85 "$GODOT" --headless --path "$GAME" --script res://tools/service_desktop_press_smoke.gd -- "$role" 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+            grep "^SERVICE_DESKTOP_PRESS_OK role=$role held_refreshes=4 modal_guard=true no_duplicates=true" "$RUNNER_TEMP/smoke.log"
+          done
           export XDG_DATA_HOME="$RUNNER_TEMP/case-handoff-interruption"
           timeout 105 "$GODOT" --headless --path "$GAME" --script res://tools/service_handoff_smoke.gd -- medical interrupt 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^SERVICE_HANDOFF_INTERRUPT_OK role=medical ' "$RUNNER_TEMP/smoke.log"
@@ -632,7 +637,11 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          test "$branch" = "main" || { test "$branch" = "traffic-police-v1.6.0-rc.7" && test "$BUILD_CHANNEL" = "test"; }
+          if [ "$branch" != "main" ] && { [ "$branch" != "traffic-police-v1.6.0-rc.9" ] || [ "$BUILD_CHANNEL" != "test" ]; }; then
+            echo "::error::Refusing to publish outside the approved test branch or main"
+            exit 1
+          fi
+          test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
           # Never publish stale binaries on a branch that advanced during CI.
           published=0
           for attempt in 1 2 3 4; do

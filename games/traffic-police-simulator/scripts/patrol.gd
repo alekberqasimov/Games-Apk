@@ -382,6 +382,7 @@ var art: CityArt = CityArt.new()
 var preview_mode := false
 const NO_TOUCH := -999
 const MOUSE_TOUCH := -100
+var desktop_service_press: Button
 const JOY_RADIUS := 78.0
 var yaw := 0.0
 var pitch := 0.33
@@ -1573,6 +1574,7 @@ func clear_touches() -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED]: service_door.dismiss()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		desktop_service_press=null
 		if what==NOTIFICATION_APPLICATION_PAUSED:
 			application_suspended=true
 		clear_touches()
@@ -1761,6 +1763,7 @@ func _input(event: InputEvent) -> void:
 	if not is_instance_valid(overlay):
 		return
 	if service_door.hot():
+		desktop_service_press=null
 		get_viewport().set_input_as_handled()
 		return
 	if profession_select.visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
@@ -1778,11 +1781,26 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT:
-			if event.pressed and hit_button((ui.transform.affine_inverse()*event.position))==null:
-				touch_begin(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
+			var point: Vector2=ui.transform.affine_inverse()*event.position
+			if event.pressed:
+				desktop_service_press=null
+				var hit: Button=hit_button(point)
+				# Native Button mouse focus is lost when a service HUD refreshes.
+				# Keep a single press owner; revalidate against the current modal
+				# and enabled state on release, not against yesterday's HUD.
+				if hit in [taxi_button,station_button,dispatch_request_button,end_shift_button,handback_button]:
+					if is_instance_valid(hit) and not hit.disabled: desktop_service_press=hit
+					get_viewport().set_input_as_handled()
+				elif hit==null:
+					touch_begin(MOUSE_TOUCH,point)
+					get_viewport().set_input_as_handled()
+			elif is_instance_valid(desktop_service_press):
+				var action:=desktop_service_press
+				desktop_service_press=null
+				if not action.disabled and hit_button(point)==action: action.pressed.emit()
 				get_viewport().set_input_as_handled()
-			elif not event.pressed and has_touch(MOUSE_TOUCH):
-				touch_end(MOUSE_TOUCH,(ui.transform.affine_inverse()*event.position))
+			elif has_touch(MOUSE_TOUCH):
+				touch_end(MOUSE_TOUCH,point)
 				get_viewport().set_input_as_handled()
 		elif event.pressed and not first_person and not radio_panel.visible and not tablet_open and not history_open:
 			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
@@ -3062,6 +3080,7 @@ func open_professions() -> void:
 	if not employment.visible_controls(self): return
 	clear_touches()
 	profession_select.present(false)
+	update_hud()
 
 func open_city_shop() -> void:
 	if not employment.visible_controls(self) or not employment.can_shop(self): return
@@ -3320,23 +3339,23 @@ func refresh_taxi_hud() -> void:
 	overlay.city_shop_pos=Vector2(CityEmployment.SHOP.x,CityEmployment.SHOP.z)
 	overlay.personal_car_pos=Vector2(employment.personal_pos.x,employment.personal_pos.z)
 	overlay.personal_car_mapped=employment.own_car and not employment.personal_driving
-	taxi_button.visible=false
 	refresh_work_controls()
 	if profession=="police" and not employment.personal_driving:
-		dispatch_request_button.visible=dispatch_request_button.visible and service_radio.enabled()
+		taxi_button.visible=false
 		status.text="ДПС · %s · %d XP · реп. %d/100"%[career.rank_name(),career.xp,career.reputation] if not pursuit.active() else status.text
 		if not pursuit.active(): evidence.text+="\nРост: "+career.next_rank_short()
 		if not driving and employment.near_personal(self):
 			enter_button.visible=true
 			enter_button.text="Личная машина"
 		return
-	for b in [radar_button,target_button,stop_button,citizen_button,career_button,history_button,garage_button,station_button,station_action_button,dispatch_request_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button,siren_button,abort_button]:
+	for b in [radar_button,target_button,stop_button,citizen_button,career_button,history_button,garage_button,dispatch_action_button,dispatch_cancel_button,traffic_button,crew_order_button,crew_escort_button,crew_recall_button,backup_button,custody_action_button,siren_button,abort_button]:
 		b.visible=false
 	for b in dispatch_report_buttons: b.visible=false
 	overlay.pursuit_active=false
 	stopped_marker.visible=false
 	status.text=CityEmployment.NAMES[profession].to_upper()+"  •  "+climate.time_text()
 	if employment.personal_driving:
+		taxi_button.visible=false
 		status.text="ЛИЧНЫЙ ТРАНСПОРТ • "+climate.time_text()
 		evidence.text="Остановитесь у обочины, чтобы выйти."
 		enter_button.visible=true
@@ -3345,12 +3364,14 @@ func refresh_taxi_hud() -> void:
 		return
 	var has_personal:=employment.near_personal(self)
 	if profession=="none":
+		taxi_button.visible=false
 		enter_button.visible=has_personal
 		enter_button.text="Личная машина"
 		evidence.text="Устройся на работу: участок, таксопарк «Янтарь»,\nбольница или депо № 2. Мастерская «Маяк» открыта."
 		overlay.target_visible=false
 		return
 	if service_release_pending:
+		taxi_button.visible=false
 		enter_button.visible=driving
 		enter_button.disabled=false
 		enter_button.text="Выйти"
@@ -3362,8 +3383,8 @@ func refresh_taxi_hud() -> void:
 		var spot:=taxi.base_for(profession)
 		overlay.target_pos=Vector2(spot.x,spot.z)
 		evidence.text={"taxi":"Таксопарк «Янтарь» · поездок %d · %d AZN"%[taxi.jobs,taxi.earned],"medical":"Городская больница · доставлено: %d"%taxi.medical_jobs,"fire":"Пожарное депо № 2 · завершено выездов: %d"%taxi.fire_jobs}[profession]
-		if not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible and taxi.near_role(self)==profession:
-			taxi_button.visible=true
+		taxi_button.visible=not driving and not indoors and not history_open and not tablet_open and not radio_panel.visible and not profession_select.visible and taxi.near_role(self)==profession
+		if taxi_button.visible:
 			taxi_button.disabled=not taxi.can_begin(self,profession)
 			taxi_button.text={"taxi":"Взять такси","medical":"Взять скорую","fire":"Взять пожарную"}[profession]
 			if taxi.active() and not taxi.vehicle_checked_out:
@@ -3376,15 +3397,14 @@ func refresh_taxi_hud() -> void:
 		enter_button.visible=driving or nearby_patrol_car()
 		enter_button.disabled=false
 		enter_button.text="Выйти" if driving else "Сесть"
-	dispatch_request_button.visible=service_radio.enabled()
-	dispatch_request_button.text="Рация"
 	siren_button.visible=can_use_siren()
 	if not siren_button.visible and patrol_car.siren_on: patrol_car.set_siren(false)
 	if taxi.phase=="awaiting":
+		taxi_button.visible=false
 		evidence.text="Ожидается команда диспетчера. Откройте «Рация»."
 		overlay.target_visible=false
 		return
-	taxi_button.visible=not dash.settings
+	taxi_button.visible=not (driving and dash.settings) and not tablet_open and not history_open and not radio_panel.visible and not profession_select.visible
 	taxi_button.disabled=not taxi.action_available(self)
 	taxi_button.text=taxi.action_text()
 	evidence.text="%s  ·  %.0f м\n%s  |  %d AZN"%[taxi.place_name(),patrol_car.position.distance_to(taxi.target()),taxi.progress_text(),career.balance]
@@ -3573,8 +3593,10 @@ func update_hud() -> void:
 	refresh_traffic_control_hud()
 	refresh_taxi_hud()
 	refresh_social_hud()
-	if radio_panel.visible or tablet_open or history_open or (driving and dash.settings):
-		dispatch_request_button.hide()
+	# Set each interactive control once: hide/show in one refresh discards
+	# Godot mouse focus between down and up on desktop.
+	dispatch_request_button.visible=service_radio.enabled() and not (radio_panel.visible or tablet_open or history_open or (driving and dash.settings))
+	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if profession=="police" and not radio_pending.is_empty() else "Рация"
 	if is_instance_valid(impulse_marker.reticle): impulse_marker.refresh()
 	refresh_interior_controls()
 	overlay.fuel_points=fuel_stops.map_points()
@@ -6626,8 +6648,6 @@ func update_dispatch(dt: float) -> void:
 		offer_dispatch()
 
 func update_dispatch_hud() -> void:
-	dispatch_request_button.visible=not tablet_open and not history_open
-	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if not radio_pending.is_empty() else "Рация"
 	dispatch_action_button.visible=false
 	dispatch_cancel_button.visible=false
 	var screen:=overlay.size
@@ -8016,8 +8036,6 @@ func refresh_custody_hud() -> void:
 	history_button.visible=false
 	career_button.visible=false
 	garage_button.visible=false
-	station_button.visible=false
-	dispatch_request_button.visible=service_radio.enabled() and not tablet_open and not history_open
 	status.text="ЗАДЕРЖАНИЕ · "+String(custody.pending["number"])
 	if driving:
 		status.text+="  |  %d км/ч"%roundi(absf(patrol_car.speed)*3.6)
@@ -10417,7 +10435,6 @@ func refresh_traffic_control_hud() -> void:
 	garage_button.visible=false
 	history_button.visible=false
 	enter_button.visible=false
-	station_button.visible=false
 	citizen_button.visible=false
 	radar_button.visible=false
 	status.text="РЕГУЛИРОВЩИК · %d сек."%maxi(0,ceili(90.0-clock+traffic_started))
