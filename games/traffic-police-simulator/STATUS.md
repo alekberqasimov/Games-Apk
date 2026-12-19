@@ -158,3 +158,6 @@ Existing city collision, custody, pedestrian, priority and five-minute traffic t
 
 ## Android CI build
 Godot 4.4.1 test gates, signed APK and byte-identical ZIP passed in Actions run 50240892727 from 1174db0dc773ca1d439fc3f13481482ff9808b91. Artifacts: builds/v0.28.0. Physical Android acceptance remains open.
+
+## Android CI build
+Godot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run 50469017863 from 5715bffbb3567563a13c53ca42c0977120eff0f2. Artifacts: builds/v1.6.0-rc.9. Physical Android acceptance remains open.

@@ -1,0 +1,105 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=medical source=player phase=0 rms_db=-36.4 peak_db=-32.8 hz=764.0 frames=7680
+SIREN_MIX role=medical source=player phase=1 rms_db=-36.3 peak_db=-32.8 hz=861.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=medical source=player migrated=false phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(493.7152, 251.1364), (469.6446, 249.7733)]
+SIREN_RENDER role=medical source=player distance=11.0 red_only=true phase_A_pixels=0 phase_B_pixels=0
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(485.2345, 262.7553), (476.013, 262.3112)]
+SIREN_RENDER role=medical source=player distance=29.0 red_only=true phase_A_pixels=0 phase_B_pixels=0
+SIREN_VISUAL_SIGNAL_OK role=medical source=player daytime=true half_resolution=true distances=2
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=police source=player phase=0 rms_db=-24.1 peak_db=-20.8 hz=764.0 frames=7680
+SIREN_MIX role=police source=player phase=1 rms_db=-24.1 peak_db=-20.8 hz=861.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=police source=player migrated=true phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(494.3908, 247.8278), (468.9932, 246.4397)]
+SIREN_RENDER role=police source=player distance=11.0 red_only=false phase_A_pixels=277 phase_B_pixels=294
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(485.4852, 261.4864), (475.7656, 261.0258)]
+SIREN_RENDER role=police source=player distance=29.0 red_only=false phase_A_pixels=42 phase_B_pixels=51
+SIREN_VISUAL_SIGNAL_OK role=police source=player daytime=true half_resolution=true distances=2
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=police source=reserve phase=0 rms_db=-30.5 peak_db=-26.8 hz=718.0 frames=7680
+SIREN_MIX role=police source=reserve phase=1 rms_db=-30.2 peak_db=-26.6 hz=890.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=police source=reserve migrated=true phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(491.0068, 246.4397), (465.6092, 247.8278)]
+SIREN_RENDER role=police source=reserve distance=11.0 red_only=false phase_A_pixels=286 phase_B_pixels=332
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(484.2344, 261.0258), (474.5148, 261.4864)]
+SIREN_RENDER role=police source=reserve distance=29.0 red_only=false phase_A_pixels=51 phase_B_pixels=42
+SIREN_VISUAL_SIGNAL_OK role=police source=reserve daytime=true half_resolution=true distances=2
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=medical source=player phase=0 rms_db=-24.1 peak_db=-20.8 hz=764.0 frames=7680
+SIREN_MIX role=medical source=player phase=1 rms_db=-24.1 peak_db=-20.8 hz=861.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=medical source=player migrated=true phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(501.9659, 226.6539), (477.5532, 225.6287)]
+SIREN_RENDER role=medical source=player distance=11.0 red_only=true phase_A_pixels=282 phase_B_pixels=268
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(488.5978, 253.431), (479.0338, 253.0246)]
+SIREN_RENDER role=medical source=player distance=29.0 red_only=true phase_A_pixels=48 phase_B_pixels=42
+SIREN_VISUAL_SIGNAL_OK role=medical source=player daytime=true half_resolution=true distances=2
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=medical source=reserve phase=0 rms_db=-30.5 peak_db=-26.9 hz=683.0 frames=7680
+SIREN_MIX role=medical source=reserve phase=1 rms_db=-30.2 peak_db=-26.6 hz=907.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=medical source=reserve migrated=true phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(482.4468, 225.6287), (458.0341, 226.6539)]
+SIREN_RENDER role=medical source=reserve distance=11.0 red_only=true phase_A_pixels=262 phase_B_pixels=282
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(480.9662, 253.0246), (471.4022, 253.431)]
+SIREN_RENDER role=medical source=reserve distance=29.0 red_only=true phase_A_pixels=39 phase_B_pixels=48
+SIREN_VISUAL_SIGNAL_OK role=medical source=reserve daytime=true half_resolution=true distances=2
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=fire source=player phase=0 rms_db=-24.1 peak_db=-20.8 hz=764.0 frames=7680
+SIREN_MIX role=fire source=player phase=1 rms_db=-24.1 peak_db=-20.8 hz=861.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=fire source=player migrated=true phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(501.9658, 226.6539), (477.5532, 225.6287)]
+SIREN_RENDER role=fire source=player distance=11.0 red_only=false phase_A_pixels=282 phase_B_pixels=260
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(488.5978, 253.431), (479.0338, 253.0246)]
+SIREN_RENDER role=fire source=player distance=29.0 red_only=false phase_A_pixels=48 phase_B_pixels=41
+SIREN_VISUAL_SIGNAL_OK role=fire source=player daytime=true half_resolution=true distances=2
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIREN_MIX role=fire source=reserve phase=0 rms_db=-30.5 peak_db=-26.8 hz=718.0 frames=7680
+SIREN_MIX role=fire source=reserve phase=1 rms_db=-30.2 peak_db=-26.6 hz=890.0 frames=7680
+SIREN_AUDIO_SIGNAL_OK role=fire source=reserve migrated=true phases=2 measured=true mute=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(482.4468, 225.6287), (458.0342, 226.6539)]
+SIREN_RENDER role=fire source=reserve distance=11.0 red_only=false phase_A_pixels=262 phase_B_pixels=281
+SIREN_ROOF_ROI view=[P: (0.0, 0.0), S: (1280.0, 720.0)] image=(960, 540) lenses=[(480.9662, 253.0246), (471.4022, 253.431)]
+SIREN_RENDER role=fire source=reserve distance=29.0 red_only=false phase_A_pixels=41 phase_B_pixels=47
+SIREN_VISUAL_SIGNAL_OK role=fire source=reserve daytime=true half_resolution=true distances=2
