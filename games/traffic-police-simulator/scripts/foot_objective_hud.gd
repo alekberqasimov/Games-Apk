@@ -195,7 +195,7 @@ func refresh() -> void:
 			choice=g.taxi_button
 		else:
 			brief("НАЧАЛО СМЕНЫ  /  "+String(employment.PLACES[g.profession]),"Подойдите к своей базе"+short_distance(base),base)
-	elif g.profession=="police" and g.dispatch.active() and not g.service_radio.handoff_live("police") and g.dispatch.phase not in ["decision","service"]:
+	elif g.profession=="police" and g.dispatch.active() and g.dispatch.phase not in ["decision","service"]:
 		var phase: String=g.dispatch.phase
 		var location: Vector3=(g.cars[g.dispatch.target]["node"] as Node3D).position
 		var caption_line:=g.dispatch.instructions() as String
@@ -207,6 +207,16 @@ func refresh() -> void:
 		elif usable(g.dispatch_action_button): caption_line="Нажмите «"+g.dispatch_action_button.text+"»."
 		brief("ВЫЗОВ %03d  /  %s"%[g.dispatch.serial,g.dispatch.incident_title()],caption_line,destination)
 		if usable(g.dispatch_action_button): choice=g.dispatch_action_button
+	elif g.profession=="police" and g.roads.manual_node>=0:
+		var queue_count: int=g.queued_traffic(g.roads.manual_node)
+		brief("РЕГУЛИРОВАНИЕ  /  ПЕРЕКРЁСТОК","Очередь: %d · проехало: %d / 3"%[queue_count,g.traffic_passed])
+	elif g.profession=="police" and g.traffic_job_node>=0 and g.regulator_marker.visible:
+		var place: Vector3=g.roads.nodes[g.traffic_job_node]
+		if g.officer.position.distance_to(place)>g.REGULATOR_ENTRY_RADIUS:
+			brief("ВЫЗОВ  /  ПРОБКА","Встаньте в голубой круг"+short_distance(place),place)
+		else:
+			brief("ВЫЗОВ  /  ПРОБКА","Вы в круге. Начните регулирование.")
+			if usable(g.traffic_button): choice=g.traffic_button
 	elif g.profession=="police" and g.clock<vehicle_intro_until and g.career.active and g.no_open_cases():
 		var where: Vector3=g.patrol_car.position
 		if usable(g.enter_button) and g.enter_button.text=="В патрульную":

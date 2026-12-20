@@ -1,3 +1,11 @@
+# Traffic Police 1.7.0-rc.4 · Проверка игрового цикла
+
+Вызов после радио-подтверждения принадлежит реальному экипажу, а не игроку. Можно немедленно принять №2, пока машина по №1 ещё на месте; поздние успех/таймаут не закрывают №2.
+
+Локальный Android Test-кандидат, code 74. На смене круг виден до начала регулирования; назначенный выезд сохраняется до нужного перекрёстка либо явной отмены. Основная команда рации проверяет состояние конкретного вызова между нажатием и отпусканием. Кабину и игровые механики оружия не меняли. [Подробный аудит и проверки](docs/RC174_PLAYABILITY_RU.md). Нативная сцена проверена, реальный телефон и Play отдельно.
+
+---
+
 # Traffic Police 1.7.0-rc.3 · A private car at the market
 
 Android Test candidate code 73 based on published RC2 (2fb925a656e478988edd3e742d232eea2ae3db9b). An off-duty player can approach a willing civilian at the existing market parking, inspect a real parked Kedr T, see its running condition, 17 L of fuel and price (195 game AZN), then explicitly confirm. The original wallet and garage record one atomic purchase, a receipt and the fuel of the same drivable car. Unavailable parking, insufficient funds and a failed save do not charge or transfer anything. The one listing stays closed after payment, including after relaunch.

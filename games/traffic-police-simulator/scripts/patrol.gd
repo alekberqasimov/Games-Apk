@@ -238,7 +238,9 @@ var traffic_started := 0.0
 var traffic_initial := 0
 var traffic_passed := 0
 var traffic_job_node: int=-1
+var traffic_offer_node: int=-1 # unaccepted radio offer; never a world marker
 var regulator_marker: MeshInstance3D
+var regulator_approach: MeshInstance3D
 const REGULATOR_RING_RADIUS:=1.28
 const REGULATOR_ENTRY_RADIUS:=1.5
 var crew_order_at := -100.0
@@ -400,6 +402,8 @@ var joy_vector := Vector2.ZERO
 var joy_center := Vector2(138,570)
 var look_touches: Dictionary = {}
 var action_touches: Dictionary = {}
+# Match a radio tap to the exact call shown when the finger went down.
+var radio_primary_intents: Dictionary={}
 # Touch events are consumed by our HUD (mouse emulation is disabled).
 var radio_finger:=NO_TOUCH
 var radio_down:=Vector2.ZERO
@@ -884,18 +888,35 @@ func build_officer() -> void:
 	regulator_marker=MeshInstance3D.new()
 	regulator_marker.name="RegulatorSafeCircle"
 	var ring:=TorusMesh.new()
-	ring.inner_radius=1.06
+	ring.inner_radius=0.89
 	ring.outer_radius=REGULATOR_RING_RADIUS
 	ring.rings=32
 	ring.ring_segments=8
 	regulator_marker.mesh=ring
 	var ring_material:=StandardMaterial3D.new()
-	ring_material.albedo_color=Color(0.16,0.88,1.0,0.85)
+	ring_material.albedo_color=Color("#39edf4")
 	ring_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Opaque, compressed band: all of its lower face clears the overlapping roads.
+	regulator_marker.scale.y=0.16
+	regulator_marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	regulator_marker.material_override=ring_material
 	regulator_marker.visible=false
 	add_child(regulator_marker)
+	# One little 3D pointer gives the flat ring a readable silhouette from a low windshield.
+	# It has no input, collision or lighting and disappears at the standing point.
+	var pointer:=CylinderMesh.new()
+	pointer.top_radius=0.29
+	pointer.bottom_radius=0.035
+	pointer.height=0.52
+	pointer.radial_segments=4
+	pointer.rings=0
+	regulator_approach=MeshInstance3D.new()
+	regulator_approach.name="RegulatorApproachPointer"
+	regulator_approach.mesh=pointer
+	regulator_approach.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	regulator_approach.material_override=ring_material
+	regulator_approach.visible=false
+	add_child(regulator_approach)
 	camera=Camera3D.new()
 	camera.fov=65
 	camera.far=220.0
@@ -1350,6 +1371,7 @@ func advance_car(c: Dictionary,dt: float,traffic_factor: float=-1.0,flow_factor:
 
 func stationary_traffic_owned(id: int) -> bool:
 	if id==stopped_car or (dispatch.active() and id in [dispatch.target,incident_secondary]): return true
+	if service_radio!=null and service_radio.owns_police_target(id): return true
 	if id==response_id or transfers.jobs.has(id): return true
 	for job in crew_radio_jobs.values():
 		if int(job.get("target",-1))==id: return true
@@ -1580,6 +1602,7 @@ func clear_touches() -> void:
 	wheel_angle=0.0
 	look_touches.clear()
 	action_touches.clear()
+	radio_primary_intents.clear()
 	radio_finger=NO_TOUCH
 	radio_dragging=false
 	held.clear()
@@ -1696,6 +1719,8 @@ func touch_begin(id: int, pos: Vector2) -> void:
 		radio_dragging=false
 	if b!=null:
 		action_touches[id]=b
+		if radio_panel.visible and profession=="police" and b==radio_menu_actions[0] and not b.disabled:
+			radio_primary_intents[id]=radio_primary_intent()
 		if not b.disabled and b.has_meta("hold_key"):
 			set_hold(String(b.get_meta("hold_key")),true)
 		return
@@ -1750,6 +1775,9 @@ func touch_move(id: int, pos: Vector2) -> void:
 			pitch=clampf(pitch+delta.y*0.0036*sensitivity,-0.65,1.05)
 
 func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
+	if radio_primary_intents.has(id):
+		cancelled=cancelled or radio_primary_intents[id]!=radio_primary_intent()
+		radio_primary_intents.erase(id)
 	if id==radio_finger:
 		cancelled=cancelled or radio_dragging or not radio_scroll.get_global_rect().has_point(pos) or pos.distance_to(radio_down)>=10.0
 		radio_finger=NO_TOUCH
@@ -2791,6 +2819,7 @@ func load_profile() -> void:
 		if saved_calls is Array:
 			for item in saved_calls:
 				if item is Dictionary and item.has("id") and item.has("type") and item.has("plate") and item.has("result") and item.has("bonus"):
+					if item.result=="Принят экипажем": item.result="Передача прервана"
 					dispatch_log.append(item)
 			while dispatch_log.size()>20:
 				dispatch_log.pop_front()
@@ -3393,7 +3422,7 @@ func refresh_taxi_hud() -> void:
 	if profession=="police" and not employment.personal_driving:
 		taxi_button.visible=false
 		status.text="ДПС · %s · %d XP · реп. %d/100"%[career.rank_name(),career.xp,career.reputation] if not pursuit.active() else status.text
-		if not pursuit.active(): evidence.text+="\\nРост: "+career.next_rank_short()
+		if not pursuit.active(): evidence.text+="\nРост: "+career.next_rank_short()
 		if not driving and employment.near_personal(self):
 			enter_button.visible=true
 			enter_button.text="Личная машина"
@@ -6007,9 +6036,12 @@ func build_radio_panel() -> void:
 	specialty_radio_button.pressed.connect(request_specialty_work)
 	stack.add_child(specialty_radio_button)
 	radio_buttons.append(specialty_radio_button)
-	radio_menu_button(stack,"Передать вызов экипажу",func(): assign_radio_call(); refresh_radio_panel())
+	radio_menu_button(stack,"Передать вызов из очереди",func(): assign_radio_call(); refresh_radio_panel())
 	radio_menu_button(stack,"Вызов: устранить пробку",func(): close_radio_for_action(); request_traffic_job())
-	radio_menu_button(stack,"Экипаж к моей позиции",func(): radio_backup_here(); refresh_radio_panel())
+	radio_menu_button(stack,"Экипаж к моей позиции",func():
+		if radio_backup_here(): close_radio_for_action()
+		else: refresh_radio_panel()
+	)
 	radio_menu_button(stack,"Направить в район",func(): assign_patrol_district(); refresh_radio_panel())
 	radio_menu_button(stack,"Сопровождение",func(): begin_escort_duty(); refresh_radio_panel())
 	radio_menu_button(stack,"Отозвать экипаж",recall_radio_unit)
@@ -6021,13 +6053,13 @@ func build_radio_panel() -> void:
 	radio_service_info.add_theme_font_size_override("font_size",17)
 	stack.add_child(radio_service_info)
 	service_radio_controls.append(service_button(stack,"Принять вызов",service_radio.accept_dispatch))
-	service_radio_controls.append(service_button(stack,"Запросить помощь",func(): service_radio.choice(); refresh_radio_panel()))
+	service_radio_controls.append(service_button(stack,"Запросить помощь",func(): radio_send_help("")))
 	service_radio_controls.append(service_button(stack,"Журнал и статусы",func(): service_radio.history_mode=not service_radio.history_mode; refresh_radio_panel()))
 	service_radio_controls.append(service_button(stack,"Закрыть рацию",toggle_radio_panel))
 	for tag in service_radio.COMMANDS:
 		var command: String=tag
 		var info: Dictionary=service_radio.COMMANDS[command]
-		var key:=service_button(stack,String(info.label),func(): service_radio.choice(command); refresh_radio_panel())
+		var key:=service_button(stack,String(info.label),func(): radio_send_help(command))
 		service_command_buttons[command]=key
 		if command=="handoff_police":
 			stack.move_child(key,radio_menu_actions[0].get_index()+1)
@@ -6059,8 +6091,16 @@ func service_button(parent: VBoxContainer, title: String, action: Callable) -> B
 	radio_menu_actions.erase(b)
 	return b
 
+func radio_send_help(command: String) -> void:
+	if service_radio.choice(command):
+		close_radio_for_action()
+	else:
+		notice=service_radio.aid_message
+		refresh_radio_panel()
+
 func close_radio_for_action() -> void:
 	if is_instance_valid(radio_panel) and radio_panel.visible:
+		traffic_offer_node=-1
 		radio_panel.hide()
 		radio_close_float.hide()
 		clear_touches()
@@ -6096,6 +6136,14 @@ func toggle_autonomous_patrol() -> void:
 		autonomous_patrol_next=clock+5.0
 	notice="Самостоятельное патрулирование: включено." if autonomous_patrol_enabled else "Самостоятельное патрулирование: новые задания отключены."
 	refresh_radio_panel()
+
+func radio_primary_intent() -> String:
+	if not radio_panel.visible or not service_radio.enabled(): return ""
+	if traffic_offer_node>=0: return "traffic:"+str(traffic_offer_node)
+	if social_dispatch.offered():
+		var call: Dictionary=social_dispatch.call
+		return "social:%s:%s:%s"%[call.kind,call.key,call.until]
+	return "patrol:%s:%s"%[dispatch.phase,dispatch.serial]
 
 func refresh_radio_panel(refresh_roster:=true) -> void:
 	var police:=profession=="police"
@@ -6159,26 +6207,49 @@ func refresh_radio_panel(refresh_roster:=true) -> void:
 	radio_menu_actions[0].disabled=not unavailable.is_empty()
 	radio_menu_actions[0].tooltip_text=unavailable
 	radio_menu_actions[0].text=service_radio.police_call_caption()
+	radio_menu_actions[2].text="Отменить выезд к пробке" if traffic_job_node>=0 else "Вызов: устранить пробку"
+	radio_menu_actions[2].disabled=traffic_job_node<0 and (not controls_available or not no_open_cases() or dispatch.active() or social_dispatch.offered())
 	radio_menu_actions[1].disabled=not controls_available or career.rank_index<7 or radio_pending.is_empty()
-	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0
+	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0 or personal_backup_pending()
+	radio_menu_actions[3].text="Подкрепление уже вызвано" if personal_backup_pending() else "Экипаж к моей позиции"
 	radio_menu_actions[4].disabled=not controls_available or career.rank_index<7 or radio_units.item_count==0
 	radio_menu_actions[5].disabled=not controls_available or career.rank_index<9 or radio_units.item_count==0
 	radio_menu_actions[7].disabled=not controls_available or career.rank_index<7
 	radio_menu_actions[7].text="Автопатруль: выключить" if autonomous_patrol_enabled else "Автопатруль: включить"
 	radio_info.text="ДИСПЕТЧЕР  /  ДПС"
-	if not unavailable.is_empty(): radio_info.text+="\\n"+unavailable
-	elif dispatch.phase=="offered": radio_info.text+="\\nВызов предложен. Нажмите «Принять вызов»."
-	else: radio_info.text+="\\nЗапросите вызов, затем подтвердите его здесь."
-	if radio_crew_open: radio_info.text+="\\nЭкипажи: %d · Назначены: %d · Завершили: %d"%[radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed]
+	if traffic_job_node>=0:
+		var point: Vector3=roads.nodes[traffic_job_node]
+		radio_info.text+="\nПробка · "+RoadNetwork.district(point)+" · %.0f м"%officer.position.distance_to(point)
+	elif traffic_offer_node>=0:
+		var junction: Vector3=roads.nodes[traffic_offer_node]
+		radio_info.text+="\nПробка · "+RoadNetwork.district(junction)+" · %.0f м. Принять выезд?"%officer.position.distance_to(junction)
+	elif social_dispatch.offered():
+		radio_info.text+="\n"+social_dispatch.text()
+	elif dispatch.phase=="offered":
+		radio_info.text+="\n№%03d · %s · %.0f м"%[dispatch.serial,dispatch.incident_title(),officer.position.distance_to((cars[dispatch.target]["node"] as Node3D).position)]
+	elif dispatch.active():
+		radio_info.text+="\n№%03d · %s\n%s"%[dispatch.serial,dispatch.incident_title(),dispatch.instructions()]
+	elif not unavailable.is_empty(): radio_info.text+="\n"+unavailable
+	else: radio_info.text+="\nЗапросите вызов. Затем выберите, принимать ли его."
+	if radio_crew_open: radio_info.text+="\nЭкипажи: %d · Назначены: %d · Завершили: %d"%[radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed]
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
 	radio_close_float.size=Vector2(180,44)
 
-func radio_backup_here() -> void:
+func personal_backup_pending() -> bool:
+	if service_radio!=null and service_radio.aid_role=="police" and service_radio.aid_kind in ["self","foot"] and service_radio.phase in ["outbound","assist","board"]: return true
+	for job in crew_radio_jobs.values():
+		if int(job.get("target",-2))==-1 and job.has("destination"): return true
+	return false
+
+func radio_backup_here() -> bool:
+	if personal_backup_pending():
+		notice="Подкрепление уже направлено к вашей позиции."
+		return false
 	if indoors or not career.can_accept():
 		notice="Подкрепление доступно на улице во время смены."
-		return
+		return false
 	var goal: int=-1
 	var distance: float=INF
 	for edge in roads.edges:
@@ -6196,8 +6267,9 @@ func radio_backup_here() -> void:
 		car["patrol_goal_index"]=0
 		car["next_edge"]=-1
 		notice="Подкрепление направлено к вашей позиции."
-		return
+		return true
 	notice="Нет свободного экипажа. Выберите другой."
+	return false
 
 
 func preferred_radio_units() -> Array[int]:
@@ -6266,6 +6338,14 @@ func request_specialty_work() -> void:
 	notice="Диспетчер: сейчас нет подходящего профильного выезда."
 	update_hud()
 
+func offer_real_jam_if_free() -> bool:
+	if not radio_panel.visible or not dispatch_available(): return false
+	var node:=active_traffic_junction()
+	if node<0: return false
+	traffic_offer_node=node
+	notice="Диспетчер: на перекрёстке образовалась очередь. Подтвердите выезд в рации."
+	return true
+
 func radio_request() -> void:
 	if dispatch.active() and dispatch.phase=="offered":
 		dispatch_action()
@@ -6276,12 +6356,13 @@ func radio_request() -> void:
 			notice="Рация: ожидайте свободного вызова."
 			update_hud()
 			return
-		offer_dispatch()
+		if not offer_dispatch(): offer_real_jam_if_free()
 		return
 	if dispatch_available():
 		var kind:int=radio_pending[0]
 		if offer_dispatch(kind):
 			radio_pending.pop_front()
+		else: offer_real_jam_if_free()
 	elif career.rank_index>=7:
 		assign_radio_call()
 	else:
@@ -6457,7 +6538,7 @@ func update_radio_jobs() -> void:
 		notice="Рация: экипаж вернулся к патрулю." if failed else "Рация: экипаж оказал помощь на месте."
 	
 func dispatch_available() -> bool:
-	return not social_dispatch.offered() and not taxi.active() and not dispatch.active() and not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
+	return traffic_offer_node<0 and traffic_job_node<0 and not social_dispatch.offered() and not taxi.active() and not dispatch.active() and not indoors and career.can_accept() and no_open_cases() and not tablet_open and not history_open
 
 func incident_candidate(index: int) -> bool:
 	if index<0 or index>=cars.size():
@@ -6610,7 +6691,7 @@ func near_incident() -> bool:
 	return false
 
 func dispatch_action() -> void:
-	if profession!="police" or profession_select.visible or service_radio.handoff_live("police"): return
+	if profession!="police" or profession_select.visible: return
 	if not dispatch.active():
 		return
 	if dispatch.phase=="offered" and (not service_radio.enabled() or not career.can_accept()):
@@ -6638,7 +6719,6 @@ func dispatch_action() -> void:
 	update_hud()
 
 func report_dispatch(choice: int) -> void:
-	if service_radio.handoff_live("police"): return
 	if dispatch.decide(choice,near_incident())!="accepted":
 		return
 	var role:=dispatch.service_role()
@@ -6653,9 +6733,41 @@ func report_dispatch(choice: int) -> void:
 	update_hud()
 
 func cancel_dispatch() -> void:
-	if not dispatch.active() or dispatch.phase=="service" or service_radio.handoff_live("police"):
+	if not dispatch.active() or dispatch.phase=="service":
 		return
 	finish_dispatch("declined" if dispatch.phase=="offered" else "cancelled")
+
+func release_personal_case_to_crew() -> Dictionary:
+	# Only called after ONE real reserve was allocated and its navigation started.
+	if not personal_dispatch_active() or dispatch.phase=="service": return {}
+	var ticket: Dictionary={"id":dispatch.serial,"target":dispatch.target,"second":incident_secondary}
+	var entry: Dictionary={"id":dispatch.serial,"kind_id":dispatch.kind,"type":dispatch.incident_title(),"plate":String(cars[dispatch.target].plate),"result":"Принят экипажем","bonus":0,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors,"priority":dispatch.priority_name(),"decision":dispatch.decision_text,"service":"ДПС","participants":2 if incident_secondary>=0 else 1}
+	if incident_secondary>=0: entry.second_plate=String(cars[incident_secondary].plate)
+	dispatch_log.append(entry)
+	if dispatch_log.size()>20: dispatch_log.pop_front()
+	incident_secondary=-1
+	incident_secondary_marker.hide()
+	incident_scene.hide()
+	incident_roadwork.hide()
+	cargo_scene.hide()
+	cancel_navigation(false)
+	dispatch.reset() # preserves serial; next incident is always distinct
+	next_dispatch_at=clock+5.0
+	return ticket
+
+func finish_crew_ticket(ticket: Dictionary,result: String) -> void:
+	# No finish_dispatch, no refresh of another case's objective and no player XP.
+	var serial:=int(ticket.id)
+	for entry in dispatch_log:
+		if int(entry.id)==serial and entry.result=="Принят экипажем":
+			entry.result=result
+			break
+	for id in [int(ticket.target),int(ticket.second)]:
+		if id>=0 and id<cars.size() and cars[id].state=="incident":
+			cars[id].state="drive"
+			cars[id].speed=0.0
+			cars[id].recheck_after=clock+12.0
+	zone_events.finish_crash(serial)
 
 func finish_dispatch(outcome: String) -> void:
 	if not dispatch.active():
@@ -6757,7 +6869,6 @@ func update_dispatch(dt: float) -> void:
 			radio_pending.append(2)
 	if dispatch.active():
 		incident_hazard.visible=fmod(clock,0.9)<0.45
-		if service_radio.handoff_live("police"): return
 		var role:=dispatch.service_role()
 		if dispatch.phase=="service" and not role.is_empty():
 			update_tow_service(dt)
@@ -6797,9 +6908,6 @@ func update_dispatch_hud() -> void:
 	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title() if dispatch.phase!="offered" else dispatch.priority_name(),dispatch.remaining]
 	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
 	evidence.text="До места %.0f м  |  %s%s\n%s"%[distance,c["plate"],participants,dispatch.instructions()]
-	if service_radio.handoff_live("police"):
-		evidence.text="Вызов передаётся экипажу. Статус на служебной рации."
-		return
 	dispatch_cancel_button.visible=dispatch.phase!="service"
 	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
 	dispatch_action_button.visible=dispatch.phase!="decision"
@@ -10316,8 +10424,8 @@ func performance_smoke() -> int:
 	return checks+10
 
 
-func local_junction() -> int:
-	var best:=18.0
+func local_junction(radius: float=18.0) -> int:
+	var best:=radius
 	var found:=-1
 	for j in range(roads.nodes.size()):
 		var distance:=officer.position.distance_to(roads.nodes[j])
@@ -10329,24 +10437,29 @@ func local_junction() -> int:
 func update_regulator_marker() -> void:
 	if not is_instance_valid(regulator_marker):
 		return
-	var node: int=roads.manual_node if roads.manual_node>=0 else traffic_job_node
-	regulator_marker.visible=node>=0 and node<roads.nodes.size()
+	var node: int=roads.manual_node
+	if node<0 and profession=="police" and career.can_accept() and no_open_cases() and not employment.personal_driving:
+		node=traffic_job_node if traffic_job_node>=0 else local_junction(36.0)
+	regulator_marker.visible=not indoors and node>=0 and node<roads.nodes.size()
+	regulator_approach.visible=false
 	if regulator_marker.visible:
-		regulator_marker.position=roads.nodes[node]+Vector3(0,0.05,0)
+		var center: Vector3=roads.nodes[node]
+		regulator_marker.position=center+Vector3(0,0.095,0)
+		var approach_range:=officer.position.distance_squared_to(center)
+		regulator_approach.visible=(driving or traffic_job_node>=0) and approach_range>=16.0 and approach_range<=4900.0
+		if regulator_approach.visible: regulator_approach.position=center+Vector3(0,0.95,0)
 
 func request_traffic_job() -> void:
-	if not no_open_cases() or not career.can_accept() or indoors:
+	if traffic_job_node>=0:
+		traffic_job_node=-1
+		notice="Выезд к пробке отменён. Можно запросить другой вызов."
+		update_hud()
+		return
+	if dispatch.active() or social_dispatch.offered() or not no_open_cases() or profession!="police" or not career.can_accept() or indoors:
 		notice="Завершите текущую работу."
 		update_hud()
 		return
-	var best: int=zone_events.active_jam(officer.position)
-	var count: int=999 if best>=0 else 0
-	var queues:=traffic_queue_snapshot(cars)
-	for j in range(roads.nodes.size()):
-		var queued: int=queues[j*2]+queues[j*2+1]
-		if queued>count:
-			count=queued
-			best=j
+	var best:=active_traffic_junction()
 	if best<0:
 		traffic_job_node=-1
 		notice="Диспетчер: пробок сейчас нет."
@@ -10355,6 +10468,25 @@ func request_traffic_job() -> void:
 		notice="Пробка: "+RoadNetwork.district(roads.nodes[best])+" · встаньте в голубой круг в центре."
 	update_regulator_marker()
 	update_hud()
+
+func jam_is_live(node: int) -> bool:
+	if node<0 or node>=roads.nodes.size() or roads.owners.has(node): return false
+	if zone_events.jam_nodes.has(node): return true
+	var queues:=traffic_queue_snapshot(cars)
+	return queues[node*2]+queues[node*2+1]>0
+
+func active_traffic_junction() -> int:
+	var event_node: int=zone_events.active_jam(officer.position)
+	if event_node>=0 and not roads.owners.has(event_node): return event_node
+	var queues:=traffic_queue_snapshot(cars)
+	var count:=0
+	var best:=-1
+	for j in range(roads.nodes.size()):
+		var queued: int=queues[j*2]+queues[j*2+1]
+		if queued>count and not roads.owners.has(j):
+			count=queued
+			best=j
+	return best
 
 # Fresh directional counts from one pass; no stale cache after manual actions.
 # Layout: [node0 NS, node0 EW, node1 NS, node1 EW, ...].
@@ -10389,6 +10521,10 @@ func toggle_traffic_control() -> void:
 	var node:=local_junction()
 	if node<0 or driving or indoors or tablet_open or history_open or not no_open_cases() or not career.can_accept():
 		notice="Регулирование недоступно: подойдите пешком к перекрёстку и завершите задания."
+		update_hud()
+		return
+	if traffic_job_node>=0 and node!=traffic_job_node:
+		notice="Вызов назначен на другом перекрёстке. Идите к отметке на карте."
 		update_hud()
 		return
 	if officer.position.distance_to(roads.nodes[node])>REGULATOR_ENTRY_RADIUS:
@@ -10552,6 +10688,9 @@ func assign_patrol_district() -> void:
 	update_hud()
 
 func refresh_traffic_control_hud() -> void:
+	if profession!="police" or not career.active or not career.player_on_duty:
+		traffic_job_node=-1
+	update_regulator_marker()
 	var controlling:=roads.manual_node>=0
 	var field:=not driving and not indoors and not tablet_open and not history_open
 	traffic_button.visible=field and (controlling or (career.can_accept() and no_open_cases() and local_junction()>=0))
@@ -10565,7 +10704,7 @@ func refresh_traffic_control_hud() -> void:
 	crew_escort_button.disabled=officer.position.distance_to(STATION_POINT)<70.0
 	crew_recall_button.visible=false
 	if not controlling:
-		if traffic_job_node>=0:
+		if traffic_job_node>=0 and regulator_marker.visible:
 			var point: Vector3=roads.nodes[traffic_job_node]
 			overlay.incident_visible=true
 			overlay.incident_pos=Vector2(point.x,point.z)

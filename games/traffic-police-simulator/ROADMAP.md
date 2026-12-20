@@ -1,3 +1,11 @@
+# 1.7.0-rc.4 · Следующая проверка на устройстве
+
+Закрыт нативный регрессионный сценарий «два независимых вызова». Открыто: физический Android, ночь, читаемость разметки и состав патрулей на снимке вызова №316.
+
+Дневная и ночная читаемость круга с двух камер, касание рации при поступлении нового вызова, возврат после отмены пробки; не менять оружие или кабину в рамках этих исправлений.
+
+---
+
 ## 1.7.0-rc.3: used-car purchase vertical slice
 
 On an actual phone update the Test app over RC2 without deleting saves. Walk to the market parking off duty, inspect the civilian's offer and then choose whether to buy. Verify that the car shown at the market becomes the real selected personal car, and the receipt and remaining wallet balance are present on the next launch. A broader stall catalogue, additional vehicles and graphical quality are separate passes.

@@ -2,7 +2,7 @@ extends RefCounted
 # Presentation only. A tile selects one existing control; only the separate button may invoke it.
 signal selection_changed(id: String)
 const ORDER:=["radar","traffic","marker"]
-const CAPTIONS:={"radar":"◎\nRadar","traffic":"▥\nÇubuq","marker":"◇\nİşıq nişanı"}
+const CAPTIONS:={"radar":"◎\nРадар","traffic":"▥\nЖезл","marker":"◇ Световой\nмаркер"}
 var g
 var panel: Panel
 var title: Label
@@ -23,7 +23,7 @@ func install(game) -> void:
 	panel.add_theme_stylebox_override("panel",skin)
 	g.ui.add_child(panel)
 	title=Label.new()
-	title.text="AVADANLIQ"
+	title.text="ОСНАЩЕНИЕ"
 	title.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	title.add_theme_color_override("font_color",Color("#b7d8dd"))
 	title.add_theme_font_size_override("font_size",15)
@@ -32,11 +32,11 @@ func install(game) -> void:
 	for id in ORDER:
 		var tile: Button=g.button_at(String(CAPTIONS[id]),Rect2(0,0,90,50),select.bind(id))
 		tile.name="EquipmentTile_"+id
-		tile.add_theme_font_size_override("font_size",16)
+		tile.add_theme_font_size_override("font_size",14 if id=="marker" else 16)
 		tile.clip_text=true
 		tiles[id]=tile
 		tile.hide()
-	use_button=g.button_at("İstifadə et",Rect2(0,0,120,46),use_selected)
+	use_button=g.button_at("Использовать",Rect2(0,0,120,46),use_selected)
 	use_button.name="EquipmentUse"
 	use_button.add_theme_font_size_override("font_size",17)
 	g.hud_button_style(use_button,"access")

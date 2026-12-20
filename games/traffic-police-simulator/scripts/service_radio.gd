@@ -45,6 +45,7 @@ var police_token:=-1
 var aid_home_until:=0.0
 var handoff_role:=""
 var handoff_serial:=-1
+var police_ticket: Dictionary={} # owned by reserve, never the current player task
 var return_until:=0.0
 var route_primary:=false
 var case_contact:=Vector3.INF
@@ -93,8 +94,9 @@ func disabled_reason() -> String:
 
 func dispatch_reason() -> String:
 	if not enabled(): return disabled_reason()
-	if handoff_live(): return "Этот вызов уже забирает другой экипаж."
+	if g.profession!="police" and handoff_live(): return "Этот вызов уже забирает другой экипаж."
 	if g.profession=="police":
+		if g.traffic_job_node>=0: return "Назначен выезд к пробке. Завершите его или отмените в рации."
 		if g.dispatch.active() and g.dispatch.phase!="offered": return "Текущий вызов уже принят; завершите или передайте его."
 		if g.social_dispatch.active(): return "Текущий социальный вызов уже принят."
 		if not g.career.can_accept(): return "Диспетчер больше не выдаёт вызов на этой смене."
@@ -108,7 +110,7 @@ func handoff_live(which: String="") -> bool:
 	if handoff_role.is_empty() or (not which.is_empty() and handoff_role!=which):
 		return false
 	if handoff_role=="police":
-		return g.dispatch.active() and g.dispatch.serial==handoff_serial
+		return not police_ticket.is_empty() and int(police_ticket.id)==handoff_serial
 	return g.taxi.allowed(g) and g.taxi.role==handoff_role and g.taxi.emergency_serial(handoff_role)==handoff_serial and g.taxi.phase in ["pickup","working"]
 
 func drop_handoff(refresh_primary:=true) -> void:
@@ -118,15 +120,25 @@ func drop_handoff(refresh_primary:=true) -> void:
 	if refresh_primary and was in ["medical","fire"] and g.taxi.allowed(g):
 		g.taxi.sync_target(g)
 
+func owns_police_target(id: int) -> bool:
+	return not police_ticket.is_empty() and id>=0 and id in [int(police_ticket.target),int(police_ticket.second)]
+
+func settle_police_ticket(status: String) -> bool:
+	if not handoff_live("police"): return false
+	var ticket:=police_ticket
+	police_ticket={}
+	g.finish_crew_ticket(ticket,status)
+	record("police",status,"Выезд назначенного резерва №%03d"%int(ticket.id),"primary_police:"+str(ticket.id))
+	drop_handoff(false)
+	if not g.test_mode and not g.preview_mode: g.save_profile()
+	return true
+
 func fail_handoff() -> void:
-	if handoff_live("police"):
-		# An unavailable reserve must not convert a paused handoff into an
-		# immediate failure/fine for the player. Re-offer the very same case.
-		g.dispatch.phase="offered"
-		g.dispatch.remaining=g.DispatchMission.OFFER_TIME
+	if settle_police_ticket("Экипаж не прибыл"): return
 	drop_handoff()
 
 func cancel_shift() -> void:
+	if handoff_live("police"): settle_police_ticket("Передача прервана")
 	# Quiet common end-of-duty cleanup: no synthetic resolution, pay or custody changes.
 	if is_instance_valid(car):
 		nav.stop(g.roads,car,true)
@@ -159,19 +171,17 @@ func cancel_shift() -> void:
 	route_primary=false
 	case_contact=Vector3.INF
 
-func finish_handoff() -> bool:
+func finish_handoff(acknowledged_serial: int=-1) -> bool:
 	if not handoff_live(): return false
+	if handoff_role=="police":
+		if phase!="assist" or acknowledged_serial!=handoff_serial: return false
+		return settle_police_ticket("Передан экипажу")
 	var role:=handoff_role
 	var serial:=handoff_serial
-	var key: String="primary_"+role+":"+str(serial)
 	drop_handoff(false)
-	if role=="police":
-		record(role,"Передан экипажу","Резерв принял выезд на месте; без выплаты игроку",key)
-		g.finish_dispatch("handed_off")
-	else:
-		if not g.taxi.finish_primary_handoff(g,role,serial): return false
-		record(role,"Передан экипажу","Основной выезд завершён резервом; без выплаты игроку",key)
-		if not g.test_mode and not g.preview_mode: g.save_profile()
+	if not g.taxi.finish_primary_handoff(g,role,serial): return false
+	record(role,"Передан экипажу","Основной выезд завершён резервом; без выплаты игроку","primary_"+role+":"+str(serial))
+	if not g.test_mode and not g.preview_mode: g.save_profile()
 	return true
 
 func record(which: String,status: String,detail: String, incident: String="") -> void:
@@ -227,6 +237,7 @@ func summary() -> String:
 	return text
 
 func police_call_caption() -> String:
+	if g.traffic_offer_node>=0: return "Принять выезд к пробке"
 	if g.social_dispatch.offered(): return "Принять социальный вызов"
 	if g.dispatch.phase=="offered": return "Принять вызов"
 	return "Запросить вызов"
@@ -238,6 +249,18 @@ func accept_dispatch() -> void:
 		if g.radio_panel.visible: g.refresh_radio_panel(false)
 		return
 	if g.profession=="police":
+		if g.traffic_offer_node>=0:
+			var node: int=g.traffic_offer_node
+			g.traffic_offer_node=-1
+			if g.jam_is_live(node) and g.dispatch_available():
+				g.traffic_job_node=node
+				g.notice="Выезд принят. На перекрёстке встаньте в бирюзовый круг."
+				record("police","Принят","Очередь на перекрёстке","junction:"+str(node))
+				g.close_radio_for_action()
+			else:
+				g.notice="Обстановка изменилась. Запросите другой вызов."
+				g.refresh_radio_panel(false)
+			return
 		if g.social_dispatch.offered():
 			if g.social_dispatch.accept():
 				record("police","Принят","Социальный вызов")
@@ -283,6 +306,7 @@ func police_scene() -> Vector3:
 
 func request_reason(which: String="") -> String:
 	if not enabled(): return disabled_reason()
+	if which in ["self","foot"] and g.profession=="police" and g.personal_backup_pending(): return "Подкрепление к вашей позиции уже вызвано."
 	if phase!="idle":
 		if phase=="return": return "Экипаж на обратном маршруте."
 		if phase=="failed": return "Экипаж вернуться не может: занят проезд."
@@ -384,7 +408,11 @@ func choice(which: String="") -> bool:
 	if transfer:
 		handoff_role=role
 		handoff_serial=g.dispatch.serial if role=="police" else g.taxi.emergency_serial(role)
-		g.cancel_navigation(false)
+		if role=="police":
+			police_ticket=g.release_personal_case_to_crew()
+			assert(not police_ticket.is_empty())
+			record("police","Принят экипажем","Назначение по рации подтверждено; личный патруль свободен","primary_police:"+str(handoff_serial))
+		else: g.cancel_navigation(false)
 	reserve.begin(role,aid_kind)
 	phase="outbound"
 	car.set_siren(aid_kind!="tow",not g.test_mode and not g.preview_mode)
@@ -396,7 +424,7 @@ func choice(which: String="") -> bool:
 	if role!="police" and aid_kind!="fire_help": make_scene_item(place,role)
 	if transfer and role!="police": g.taxi.sync_target(g)
 	if transfer:
-		aid_message="Вызов передаётся экипажу. Вы получите статус по рации."
+		aid_message=("Экипаж принял вызов №%03d. Можно взять следующий."%handoff_serial) if role=="police" else "Вызов передаётся экипажу. Вы получите статус по рации."
 		if not g.test_mode and not g.preview_mode: g.save_profile()
 	g.notice=aid_message
 	return true
@@ -494,16 +522,17 @@ func make_goal(point: Vector3,is_home: bool, with_route_score:=false) -> Diction
 func incident_approach_clear(road_point: Vector3) -> bool:
 	# Do not aim the navigation stop at the still occupied incident lane. The
 	# crew stops on the road before the obstruction and walks to the actual case.
-	for id in [g.dispatch.target,g.incident_secondary]:
+	var ids: Array=[int(police_ticket.target),int(police_ticket.second)] if not police_ticket.is_empty() else [g.dispatch.target,g.incident_secondary]
+	for id in ids:
 		if id>=0 and id<g.cars.size():
 			var vehicle: Node3D=g.cars[id].node
 			if road_point.distance_squared_to(vehicle.position)<6.3*6.3: return false
 	return true
 
 func police_handoff_contact() -> Vector3:
-	if not handoff_live("police") or g.dispatch.target<0 or g.dispatch.target>=g.cars.size():
+	if not handoff_live("police") or int(police_ticket.target)<0 or int(police_ticket.target)>=g.cars.size():
 		return Vector3.INF
-	var victim: Node3D=g.cars[g.dispatch.target].node
+	var victim: Node3D=g.cars[int(police_ticket.target)].node
 	var best:=INF
 	var chosen:=Vector3.INF
 	# Meet beside the existing car instead of walking into its collision hull.
@@ -584,7 +613,7 @@ func update(dt: float) -> void:
 				if not case_contact.is_finite():
 					record(aid_role,"Не может помочь","Нет безопасной точки встречи у автомобиля")
 					fail_handoff()
-					aid_message="Нет безопасной точки встречи. Вызов снова доступен вам."
+					aid_message="Нет безопасной точки встречи. Ваш текущий выезд не изменён."
 					begin_return(false)
 					return
 			if aid_kind=="foot":
@@ -607,7 +636,7 @@ func update(dt: float) -> void:
 				aid_message="Не может прибыть: маршрут заблокирован."
 				if primary:
 					fail_handoff()
-					aid_message+=" Вызов снова доступен вам."
+					aid_message+=" Ваш текущий выезд не изменён."
 				begin_return()
 	elif phase=="assist" and aid_kind in ReserveScene.EMERGENCY:
 		emergency_approach(dt)
@@ -634,7 +663,7 @@ func update(dt: float) -> void:
 			aid_message="Не может помочь: пешеходный подход занят."
 			if handoff_live():
 				fail_handoff()
-				aid_message+=" Вызов снова доступен вам."
+				aid_message+=" Ваш текущий выезд не изменён."
 			begin_return()
 	elif phase=="board":
 		var door:=car.position+Vector3(1.68 if car.position.x>0.0 else -1.68,0.08,1.1)
@@ -677,7 +706,7 @@ func do_assist() -> void:
 				patient_transferred=true
 				record(aid_role,"Помощь оказана","Задержанный передан прибывшему экипажу")
 		"self","case","foot":
-			patient_transferred=finish_handoff() if handoff_role=="police" else true
+			patient_transferred=finish_handoff(handoff_serial) if handoff_role=="police" else true
 			if patient_transferred:
 				record(aid_role,"Помощь оказана","Пешие сотрудники проверили площадку" if aid_kind=="foot" else ("Экипаж проверил район события" if aid_kind=="case" else "Экипаж обеспечил присутствие у игрока"))
 			if aid_kind=="case":
@@ -729,6 +758,7 @@ func park_returned() -> void:
 	aid_home_until=clock+12.0
 
 func emergency_fail(detail: String, hospital:=false) -> void:
+	if handoff_live("police"): fail_handoff()
 	reserve.append("Не может помочь",detail)
 	aid_message="Не может помочь: "+detail
 	drop_handoff()

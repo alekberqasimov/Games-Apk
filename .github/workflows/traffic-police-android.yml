@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "test (public test key) or release (owner signing secrets)"
+        description: "RC4 Android Test only (public test fixture)"
         type: choice
         options:
           - test
-          - release
         default: test
         required: true
   push:
+    branches: ['traffic-police-v1.7.0-rc.4']
     paths:
       - 'games/traffic-police-simulator/**'
       - '.github/workflows/traffic-police-android.yml'
@@ -26,12 +26,13 @@ concurrency:
 
 jobs:
   android:
+    if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.4'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       GAME: games/traffic-police-simulator
       GODOT_VERSION: 4.8
-      BUILD_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'release' && 'release' || 'test' }}
+      BUILD_CHANNEL: test
       TEST_FIXTURE: .github/test-fixtures/traffic-police/public-test-only.jks
       TEST_FIXTURE_BLOB: af8bab9be9fa2a143a857e6abb4724ad5501647a
     steps:
@@ -57,8 +58,8 @@ jobs:
           python3 "$GAME/tools/version_preflight.py" "$GAME" "$GITHUB_ENV" "$BUILD_CHANNEL"
           (cd "$GAME/tools" && python3 -m unittest -v test_android_release_readiness test_android_align_unsigned)
           if [ "$BUILD_CHANNEL" = test ]; then
-            PREVIOUS_TEST_RELEASE="2fb925a656e478988edd3e742d232eea2ae3db9b"
-            PREVIOUS_TEST_PATH="$GAME/builds/v1.7.0-rc.2"
+            PREVIOUS_TEST_RELEASE="827608fdfb639a84c032a2ca4d49e5c3ae5d4760"
+            PREVIOUS_TEST_PATH="$GAME/builds/v1.7.0-rc.3"
             git fetch --no-tags --depth=1 --filter=blob:none origin "$PREVIOUS_TEST_RELEASE"
             previous_code="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/version.code")"
             previous_cert="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/certificate.sha256")"
@@ -66,21 +67,6 @@ jobs:
             [[ "$previous_code" =~ ^[0-9]+$ && "$current_code" =~ ^[0-9]+$ && "$previous_cert" =~ ^[0-9a-f]{64}$ ]]
             test "$current_code" -gt "$previous_code"
             echo "PRIOR_TEST_CERT=$previous_cert" >> "$GITHUB_ENV"
-          fi
-      - name: Require permanent signing configuration for official release
-        if: env.BUILD_CHANNEL == 'release'
-        env:
-          SIGNING_ALIAS: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEY_ALIAS || '' }}
-          SIGNING_PASSWORD: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEY_PASSWORD || '' }}
-          SIGNING_KEY_B64: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 || '' }}
-          EXPECTED_CERT: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_CERT_SHA256 || '' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = "refs/heads/main" || { echo "::error::Official release must run on main"; exit 1; }
-          if [[ -z "$SIGNING_ALIAS" || -z "$SIGNING_PASSWORD" || -z "$SIGNING_KEY_B64" || ! "$EXPECTED_CERT" =~ ^[0-9a-fA-F]{64}$ ]]; then
-            echo "::error::Permanent APK signing is not configured. Follow games/traffic-police-simulator/docs/ANDROID_SIGNING.md. Official release cannot use a public test key."
-            exit 1
           fi
       - uses: actions/setup-java@v4
         with:
@@ -118,50 +104,31 @@ jobs:
           "$GODOT" --headless --path "$GAME" --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
       - name: Export signed Android APK
-        env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEY_ALIAS || '' }}
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEY_PASSWORD || '' }}
-          SIGNING_KEY_B64: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_KEYSTORE_BASE64 || '' }}
         shell: bash
         run: |
           set -euo pipefail
           GODOT=Godot_v4.8-stable_linux.x86_64
           OUT="$GITHUB_WORKSPACE/dist"
           mkdir -p "$OUT"
-          if [ "$BUILD_CHANNEL" = "release" ]; then
-            test "$GITHUB_REF" = "refs/heads/main"
-            test -n "$SIGNING_KEY_B64"
-            test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_USER"
-            test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
-            printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$RUNNER_TEMP/traffic-police.keystore"
-            chmod 600 "$RUNNER_TEMP/traffic-police.keystore"
-            trap 'rm -f "$RUNNER_TEMP/traffic-police.keystore"' EXIT
-            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/traffic-police.keystore"
-            "$GODOT" --headless --verbose --path "$GAME" --export-release Android "$OUT/$APK_NAME" 2>&1 | tee "$RUNNER_TEMP/export.log"
-            echo "Persistent signing key configured" > "$OUT/SIGNING.txt"
-          else
-            # Public, non-production fixture. Never use for the official package.
-            test "$(git hash-object "$TEST_FIXTURE")" = "$TEST_FIXTURE_BLOB"
-            KEY="$RUNNER_TEMP/traffic-police-public-test.jks"
-            cp "$TEST_FIXTURE" "$KEY"
-            chmod 600 "$KEY"
-            trap 'rm -f "$RUNNER_TEMP/traffic-police-public-test.jks"' EXIT
-            TOOLS="$ANDROID_SDK_ROOT/build-tools/36.1.0"
-            RAW="$RUNNER_TEMP/TrafficPolice-unsigned.apk"
-            ALIGNED="$RUNNER_TEMP/TrafficPolice-aligned.apk"
-            "$GODOT" --headless --verbose --path "$GAME" --export-debug "Android Test" "$RAW" 2>&1 | tee "$RUNNER_TEMP/export.log"
-            python3 "$GAME/tools/android_align_unsigned.py" "$RAW" "$ALIGNED"
-            "$TOOLS/zipalign" -c -P 16 4 "$ALIGNED"
-            "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias androiddebugkey \
-              --ks-pass pass:android --key-pass pass:android --out "$OUT/$APK_NAME" "$ALIGNED"
-            test "$(stat -c '%s' "$OUT/$APK_NAME")" -lt 95000000
-            echo "Public test-only signing key; not a production release." > "$OUT/SIGNING.txt"
-          fi
+          # Public, non-production fixture. Never use for the official package.
+          test "$(git hash-object "$TEST_FIXTURE")" = "$TEST_FIXTURE_BLOB"
+          KEY="$RUNNER_TEMP/traffic-police-public-test.jks"
+          cp "$TEST_FIXTURE" "$KEY"
+          chmod 600 "$KEY"
+          trap 'rm -f "$RUNNER_TEMP/traffic-police-public-test.jks"' EXIT
+          TOOLS="$ANDROID_SDK_ROOT/build-tools/36.1.0"
+          RAW="$RUNNER_TEMP/TrafficPolice-unsigned.apk"
+          ALIGNED="$RUNNER_TEMP/TrafficPolice-aligned.apk"
+          "$GODOT" --headless --verbose --path "$GAME" --export-debug "Android Test" "$RAW" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          python3 "$GAME/tools/android_align_unsigned.py" "$RAW" "$ALIGNED"
+          "$TOOLS/zipalign" -c -P 16 4 "$ALIGNED"
+          "$TOOLS/apksigner" sign --alignment-preserved true --ks "$KEY" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --out "$OUT/$APK_NAME" "$ALIGNED"
+          test "$(stat -c '%s' "$OUT/$APK_NAME")" -lt 95000000
+          echo "Public test-only signing key; not a production release." > "$OUT/SIGNING.txt"
           test -s "$OUT/$APK_NAME"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to export|Export failed' "$RUNNER_TEMP/export.log"; then exit 1; fi
       - name: Verify APK signature, identity, version and Godot payload
-        env:
-          EXPECTED_CERT: ${{ github.ref == 'refs/heads/main' && env.BUILD_CHANNEL == 'release' && secrets.TRAFFIC_POLICE_CERT_SHA256 || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -173,19 +140,13 @@ jobs:
           keytool -exportcert -keystore "$GITHUB_WORKSPACE/$TEST_FIXTURE" -alias androiddebugkey -storepass android -file "$RUNNER_TEMP/public-test-certificate.der"
           test_cert="$(sha256sum "$RUNNER_TEMP/public-test-certificate.der" | cut -d ' ' -f 1)"
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signature.txt | tr '[:upper:]' '[:lower:]')"
-          if [ "$BUILD_CHANNEL" = "release" ]; then
-            expected="$(printf '%s' "$EXPECTED_CERT" | tr '[:upper:]' '[:lower:]')"
-            package="az.demo.trafficpolice"
-            test "$actual" != "$test_cert" || { echo "::error::Official package cannot use the public test key"; exit 1; }
-          else
-            expected="$test_cert"
-            test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from pinned RC8"; exit 1; }
-            package="az.demo.trafficpolice.test"
-          fi
+          expected="$test_cert"
+          test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from signed RC3"; exit 1; }
+          package="az.demo.trafficpolice.test"
           [[ "$actual" =~ ^[0-9a-f]{64}$ ]]
           test "$actual" = "$expected" || { echo "::error::APK signer mismatch"; exit 1; }
           marker="$(cat SIGNING.txt)"
-          if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$BUILD_CHANNEL" = "test" ]; then
+          if [ "$BUILD_CHANNEL" = "test" ]; then
             while IFS= read -r -d '' previous; do
               if grep -Fxq "$marker" "$previous"; then
                 old="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$(dirname "$previous")/signature.txt" | tr '[:upper:]' '[:lower:]')"
@@ -252,6 +213,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/private-car-market-profile"
           TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/private-car-market-profile" timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/private_car_market_smoke.gd 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^PRIVATE_CAR_MARKET_OK' "$RUNNER_TEMP/smoke.log"
+          mkdir -p "$RUNNER_TEMP/patrol-playability-profile"
+          TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/patrol-playability-profile" timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/patrol_playability_smoke.gd 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^PLAYABILITY_AUDIT checks_failed=0$' "$RUNNER_TEMP/smoke.log"
           mkdir -p "$RUNNER_TEMP/shift-dispatch-progress-profile"
           TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/shift-dispatch-progress-profile" timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/shift_dispatch_progress_smoke.gd 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^SHIFT_DISPATCH_PROGRESS_OK' "$RUNNER_TEMP/smoke.log"
@@ -418,6 +382,16 @@ jobs:
             export XDG_DATA_HOME="$RUNNER_TEMP/case-handoff-$role"
             timeout 140 "$GODOT" --headless --path "$GAME" --script res://tools/service_handoff_smoke.gd -- "$role" 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
             grep "^SERVICE_HANDOFF_OK role=$role " "$RUNNER_TEMP/smoke.log"
+          done
+          for mode in next refused timeout backup; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/rc4-resume-$mode"
+            timeout 140 "$GODOT" --headless --path "$GAME" --script res://tools/service_handoff_smoke.gd -- police "$mode" 2>&1 | tee "$RUNNER_TEMP/rc4-resume-$mode.log"
+            case "$mode" in
+              next) grep '^NEXT_AFTER_HANDOFF_OK ' "$RUNNER_TEMP/rc4-resume-$mode.log" ;;
+              backup) grep '^SERVICE_BACKUP_RESUME_OK ' "$RUNNER_TEMP/rc4-resume-$mode.log" ;;
+              *) grep "^SERVICE_HANDOFF_RECOVERY_OK mode=$mode " "$RUNNER_TEMP/rc4-resume-$mode.log" ;;
+            esac
+            cat "$RUNNER_TEMP/rc4-resume-$mode.log" >> "$RUNNER_TEMP/smoke.log"
           done
           for mode in connector ownerless abandoned protected; do
             export XDG_DATA_HOME="$RUNNER_TEMP/traffic-owner-$mode"
@@ -620,17 +594,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/traffic-police-v1.7.0-rc.3' && env.BUILD_CHANNEL == 'test')
+        if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.4' && env.BUILD_CHANNEL == 'test'
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$BUILD_CHANNEL" = "release" ]; then
-            TARGET="$GAME/builds/release/v$VERSION_NAME"
-            grep -Fxq "Persistent signing key configured" dist/SIGNING.txt
-          else
-            TARGET="$GAME/builds/v$VERSION_NAME"
-            grep -Fxq "Public test-only signing key; not a production release." dist/SIGNING.txt
-          fi
+          TARGET="$GAME/builds/v$VERSION_NAME"
+          grep -Fxq "Public test-only signing key; not a production release." dist/SIGNING.txt
           mkdir -p "$TARGET"
           test -s dist/certificate.sha256
           ZIP_NAME="${APK_NAME%.apk}.zip"
@@ -644,7 +613,7 @@ jobs:
           if [ -s dist/zipalign-16k.txt ]; then cp dist/zipalign-16k.txt "$TARGET/"; fi
           if [ -s dist/siren-av/siren-av.log ]; then cp dist/siren-av/siren-av.log "$TARGET/"; fi
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.7.0-rc.3" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.7.0-rc.4" ]; then
             printf 'Godot 4.8 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -655,8 +624,8 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          if [ "$branch" != "main" ] && { [ "$branch" != "traffic-police-v1.7.0-rc.3" ] || [ "$BUILD_CHANNEL" != "test" ]; }; then
-            echo "::error::Refusing to publish outside the approved test branch or main"
+          if [ "$branch" != "traffic-police-v1.7.0-rc.4" ] || [ "$BUILD_CHANNEL" != "test" ]; then
+            echo "::error::Refusing to publish outside the RC4 Android Test branch"
             exit 1
           fi
           test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"

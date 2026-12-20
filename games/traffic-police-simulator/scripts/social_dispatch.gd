@@ -126,7 +126,7 @@ func candidates() -> Array[Dictionary]:
 	return result
 
 func offer_from_world() -> bool:
-	if not call.is_empty() or not reaction.is_empty() or now<next_offer or not g.career.can_accept() or g.dispatch.active() or not g.base_case_clear():
+	if not call.is_empty() or not reaction.is_empty() or now<next_offer or not g.career.can_accept() or g.traffic_offer_node>=0 or g.traffic_job_node>=0 or g.dispatch.active() or not g.base_case_clear():
 		return false
 	var pick: Dictionary={}
 	var best:=INF
@@ -147,7 +147,7 @@ func offer_from_world() -> bool:
 	return true
 
 func accept() -> bool:
-	if not offered() or not g.career.can_accept() or not g.base_case_clear() or g.dispatch.active(): return false
+	if not offered() or not g.career.can_accept() or not g.base_case_clear() or g.traffic_offer_node>=0 or g.traffic_job_node>=0 or g.dispatch.active(): return false
 	# Revalidate offer against the current world; no fabricated replacement guest.
 	var still_valid:=false
 	for q in candidates():

@@ -21,6 +21,20 @@ func tap(button: Button) -> void:
 		touch.position=g.ui.transform*p
 		touch.pressed=down
 		root.push_input(touch,true)
+func world_touch(point: Vector2, down: bool) -> void:
+	var e:=InputEventScreenTouch.new()
+	e.index=81
+	e.position=g.ui.transform*point
+	e.pressed=down
+	root.push_input(e,true)
+
+func control_restored(label: String) -> void:
+	check(not g.radio_panel.visible and not g.radio_close_float.visible,label+": modal closed on ACK")
+	var point: Vector2=g.joy_center+Vector2(0,-32)
+	world_touch(point,true)
+	check(g.joy_id==81 and g.joy_vector.length()>0.1,label+": joystick receives real input")
+	world_touch(point,false)
+
 func reveal(btn: Button) -> void:
 	for i in range(10):
 		var area: Rect2=g.radio_scroll.get_global_rect()
@@ -90,6 +104,32 @@ func run() -> void:
 	g.update_hud()
 	if not g.radio_panel.visible: tap(g.dispatch_request_button)
 	await process_frame
+	if role=="police" and mode=="backup":
+		var self_row: Button=g.service_command_buttons["self"]
+		var previous: int=g.dispatch.serial
+		await reveal(self_row)
+		tap(self_row)
+		check(radio.phase=="outbound" and not radio.handoff_live(), "backup is independent of personal assignment")
+		control_restored("help accepted")
+		if g.radio_panel.visible: g.close_radio_for_action()
+		g.update_hud(); tap(g.dispatch_request_button); await process_frame
+		await reveal(self_row)
+		check(self_row.disabled,"repeated physical reserve help disabled")
+		var rpoint:=self_row.get_global_rect().get_center()
+		world_touch(rpoint,true);world_touch(rpoint,false)
+		g.close_radio_for_action();g.update_hud()
+		if g.has_method("personal_backup_pending"): check(not g.radio_backup_here(),"other backup path does not create a second team")
+		check(radio.history.filter(func(r):return r.status=="Принят запрос помощи").size()==1 and g.crew_radio_jobs.is_empty(),"one physical reserve and no additional ambient unit")
+		var target=g.cars[g.dispatch.target].node
+		g.officer.position=target.position+Vector3(1.45,0.08,0)
+		g.update_hud()
+		check(g.dispatch_action_button.visible and not g.dispatch_action_button.disabled,"original case action actually enabled before reserve returns")
+		tap(g.dispatch_action_button)
+		check(g.dispatch.serial==previous and g.dispatch.phase=="secure" and radio.phase=="outbound","player progresses own accepted mission while support travels")
+		if errors.is_empty(): print("SERVICE_BACKUP_RESUME_OK real_touch=true continued_case=",previous," duplicate=false")
+		quit(0 if errors.is_empty() else 1);return
+	if role=="police":
+		await own_case_gate(mode,row,accept);return
 	await reveal(row)
 	tap(row)
 	check(radio.handoff_live(role) and radio.phase=="outbound","one actual crew owns assignment: "+radio.aid_message)
@@ -146,4 +186,81 @@ func run() -> void:
 	await boot()
 	check(g.career.balance==balance and g.career.xp==xp and not g.service_radio.handoff_live(),"actual reload no second payout")
 	if errors.is_empty(): print("SERVICE_HANDOFF_OK role=",role," moved=",int(motion)," physical_return=true duplicate=false")
+	quit(0 if errors.is_empty() else 1)
+
+func own_case_gate(mode: String,row: Button,accept: Button) -> void:
+	var radio=g.service_radio
+	var original_id: int=g.dispatch.serial
+	var original_target: int=g.dispatch.target
+	var balance: int=g.career.balance
+	var xp: int=g.career.xp
+	var failed: int=g.dispatch_failed
+	var start: Vector3=g.parking.pose("police",1)
+	var blocker: Node3D
+	if mode=="refused":
+		blocker=Node3D.new();g.add_child(blocker);blocker.position=start;blocker.rotation.y=g.parking.yaw("police");g.parked_bodies.append(blocker)
+	await reveal(row);tap(row)
+	if mode=="refused":
+		check(not radio.handoff_live() and radio.phase=="idle" and not radio.car.visible and g.dispatch.phase=="enroute" and g.dispatch.serial==original_id,"blocked garage rejects request; original player case intact; no vehicle")
+		check(g.dispatch_log.filter(func(r):return r.id==original_id).is_empty() and balance==g.career.balance and xp==g.career.xp,"no fake ACK, reward or duplicate")
+		g.parked_bodies.erase(blocker);blocker.queue_free()
+		if g.radio_panel.visible: tap(g.radio_close_float)
+		control_restored("refused handoff")
+		if errors.is_empty():print("SERVICE_HANDOFF_RECOVERY_OK mode=refused previous=",original_id," owner=player")
+		quit(0 if errors.is_empty() else 1);return
+	control_restored("handoff accepted")
+	g.update_hud()
+	check(radio.handoff_live("police") and radio.phase=="outbound" and radio.car.position.distance_to(start)<.05,"real reserve ACK; still at departure bay, no simulated travel")
+	check(not g.dispatch.active() and not g.incident_scene.visible and not g.overlay.incident_visible,"player call and old markers released on acceptance, not on arrival")
+	check(not g.evidence.text.contains("\\n"),"street HUD has no literal slash-n")
+	if g.dispatch.active():
+		print("CREW_ACK_BLOCKER player_phase=",g.dispatch.phase," reserve=",radio.phase," old_id=",original_id)
+		quit(1);return
+	check(g.stationary_traffic_owned(original_target) and g.cars[original_target].state=="incident","crew owns original real incident car")
+	check(radio.history.filter(func(r):return r.status=="Принят экипажем" and r.incident=="primary_police:"+str(original_id)).size()==1,"one ACK recorded")
+	check(not radio.can_request("handoff_police"),"no repeated handoff")
+	check(not radio.finish_handoff(original_id-1) and not radio.finish_handoff(original_id),"wrong or premature ACK cannot complete the crew assignment")
+	if mode=="interrupt":
+		g.save_profile();g.queue_free();await process_frame;await boot()
+		check(not g.service_radio.handoff_live() and g.dispatch.serial>=original_id and g.career.balance==balance and g.career.xp==xp and g.dispatch_log.any(func(r):return r.id==original_id and r.result=="Передача прервана"),"restart never leaves busy unit or reuses an old ticket id")
+		if errors.is_empty():print("SERVICE_HANDOFF_INTERRUPT_OK role=police no_pay=true original_case_retained=false")
+		quit(0 if errors.is_empty() else 1);return
+	tap(g.dispatch_request_button);await process_frame
+	await reveal(accept);tap(accept)
+	var next_node: int=g.traffic_offer_node
+	var next_road: bool=g.dispatch.phase=="offered" and g.dispatch.serial!=original_id and g.dispatch.target!=original_target
+	check(g.radio_panel.visible and (next_road or (next_node>=0 and g.jam_is_live(next_node))),"real distinct incident/queue confidently offered")
+	await reveal(accept);tap(accept)
+	var next_id: int=g.dispatch.serial
+	var next_target: int=g.dispatch.target
+	var next_is_ours: bool=(g.dispatch.phase=="enroute" and g.dispatch.serial!=original_id) if next_road else (next_node>=0 and g.traffic_job_node==next_node)
+	check(not g.radio_panel.visible and next_is_ours and radio.phase=="outbound" and radio.car.position.distance_to(start)<.05,"second task accepted while first crew still at its bay")
+	print("PARALLEL_OWNERS previous=",original_id," crew_phase=",radio.phase," traveled=",radio.car.position.distance_to(start)," next_id=",next_id," next_jam=",next_node," player=",g.dispatch.phase)
+	if mode=="timeout":
+		radio.deadline=radio.clock;radio.update(.05)
+		check(not radio.handoff_live() and g.dispatch_log.any(func(r):return r.id==original_id and r.result=="Экипаж не прибыл"),"deadline settles only failed background ticket")
+	else:
+		var motion:=0.0
+		var saw_worker:=false
+		var saw_done:=false
+		for i in range(9700):
+			g.advance_traffic(.05)
+			motion=maxf(motion,start.distance_to(radio.car.position));saw_worker=saw_worker or radio.helper.visible
+			if not radio.handoff_live() and radio.phase=="board":
+				saw_done=true; break
+		check(saw_done and saw_worker and motion>8.0 and radio.assistance_count==1 and g.dispatch_log.filter(func(r):return r.id==original_id and r.result=="Передан экипажу").size()==1,"same reserved crew physically arrived, walked and finished its OWN old case exactly once")
+		print("BACKGROUND_CREW old=",original_id," moved=",int(motion)," worker=",saw_worker," done=",saw_done)
+	check(not radio.finish_handoff(),"late duplicate cannot settle a different ticket")
+	if next_road: check(g.dispatch.active() and g.dispatch.serial==next_id and g.dispatch.target==next_target and g.dispatch.phase=="enroute","late crew success/failure never clears new player's case")
+	else: check(g.traffic_job_node==next_node,"late crew success/failure never clears new player's jam")
+	check(g.career.balance==balance and g.career.xp==xp and g.dispatch_failed==failed,"no fine, reward or phantom completion")
+	if errors.is_empty() and mode=="timeout": print("SERVICE_HANDOFF_RECOVERY_OK mode=timeout next_preserved=true")
+	elif errors.is_empty():
+		print("NEXT_AFTER_HANDOFF_OK previous=",original_id," next=",next_id," crew_outbound_at_accept=true late_callback_isolated=true")
+		if mode=="complete":
+			for i in range(9700):
+				g.advance_traffic(.05)
+				if radio.phase in ["idle","failed"]: break
+			check(radio.phase=="idle" and g.parking.fits(radio.car,g.parking.pose("police",1)),"reserve returns to its actual bay")
+			if errors.is_empty(): print("SERVICE_HANDOFF_OK role=police physical_return=true duplicate=false")
 	quit(0 if errors.is_empty() else 1)
