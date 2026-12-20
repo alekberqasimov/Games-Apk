@@ -1,0 +1,83 @@
+{
+  "assessment": "NOT_PLAY_READY",
+  "scope": "APK evidence, not a console or policy determination",
+  "manifest": {
+    "package": "az.demo.trafficpolice.test",
+    "version_code": 71,
+    "version_name": "1.7.0-rc.1",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "permissions": []
+  },
+  "signer_sha256_from_ci": "447813540af0c5f5841f51d819ca0dba679d2f6fd4e1548f33e2d77efe72eef5",
+  "libraries": {
+    "lib/arm64-v8a/libc++_shared.so": {
+      "abi": "arm64-v8a",
+      "stored": false,
+      "apk_data_offset": 2179072,
+      "zip_offset_16k": true,
+      "load_mode": "extracted",
+      "load_segments_16k": true,
+      "elf_loads": [
+        {
+          "alignment": 16384,
+          "offset_congruent_16k": true
+        },
+        {
+          "alignment": 16384,
+          "offset_congruent_16k": true
+        },
+        {
+          "alignment": 16384,
+          "offset_congruent_16k": true
+        }
+      ]
+    },
+    "lib/arm64-v8a/libgodot_android.so": {
+      "abi": "arm64-v8a",
+      "stored": false,
+      "apk_data_offset": 2637824,
+      "zip_offset_16k": true,
+      "load_mode": "extracted",
+      "load_segments_16k": true,
+      "elf_loads": [
+        {
+          "alignment": 16384,
+          "offset_congruent_16k": true
+        },
+        {
+          "alignment": 16384,
+          "offset_congruent_16k": true
+        },
+        {
+          "alignment": 16384,
+          "offset_congruent_16k": true
+        }
+      ]
+    },
+    "lib/armeabi-v7a/libc++_shared.so": {
+      "abi": "armeabi-v7a",
+      "stored": false,
+      "apk_data_offset": 27295744,
+      "zip_offset_16k": true,
+      "load_mode": "extracted"
+    },
+    "lib/armeabi-v7a/libgodot_android.so": {
+      "abi": "armeabi-v7a",
+      "stored": false,
+      "apk_data_offset": 27705344,
+      "zip_offset_16k": true,
+      "load_mode": "extracted"
+    }
+  },
+  "android_16k_runtime": "PENDING_NO_16K_DEVICE_RUN",
+  "open": [
+    "PUBLIC_TEST_PACKAGE_OR_SIGNER_NOT_FOR_PLAY",
+    "STORE_AAB_AND_SPLIT_APK_NOT_VERIFIED",
+    "PROTECTED_UPLOAD_KEY_AND_PLAY_APP_SIGNING_NOT_VERIFIED",
+    "PHYSICAL_ANDROID_UPGRADE_AND_THERMAL_GATE_PENDING",
+    "STORE_LISTING_CONTENT_RATING_AND_PRIVACY_REVIEW_PENDING"
+  ],
+  "android_16k_static": "ELF_AND_ACTUAL_ZIP_OFFSETS_PASS",
+  "manifest_extract_native_libs": "(type 0x12)0xffffffff"
+}
