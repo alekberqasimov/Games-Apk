@@ -1,3 +1,11 @@
+# Traffic Police 1.7.0-rc.3 · A private car at the market
+
+Android Test candidate code 73 based on published RC2 (2fb925a656e478988edd3e742d232eea2ae3db9b). An off-duty player can approach a willing civilian at the existing market parking, inspect a real parked Kedr T, see its running condition, 17 L of fuel and price (195 game AZN), then explicitly confirm. The original wallet and garage record one atomic purchase, a receipt and the fuel of the same drivable car. Unavailable parking, insufficient funds and a failed save do not charge or transfer anything. The one listing stays closed after payment, including after relaunch.
+
+Existing cockpit, field HUD, equipment and RC1 dispatch are retained. Godot touches, purchase, cancellation, disk-error rollback, relaunch, actual driving and parking are covered locally. The player’s phone and Play release are not verified. [Market acceptance](docs/RC173_PRIVATE_CAR_QA.md).
+
+---
+
 # Traffic Police 1.7.0-rc.2 · On-foot equipment selection (stage 01)
 
 Android Test candidate code 72, based on published RC1 (48105e62d94c84a4f1746a16aa672ffc78e7c854). The on-foot minimap is in the upper left. Existing available tools use one panel in the upper right; touching a tile selects and highlights it, while the separate «İstifadə et» button invokes its original control. An unowned, currently unavailable or disabled item cannot be selected. The panel hides in a vehicle, settings, radio or other modal, and discards the old selection. No new equipment, aim or game action, and no changes to the cockpit or career scenario.

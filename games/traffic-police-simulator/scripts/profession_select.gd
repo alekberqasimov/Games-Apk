@@ -11,6 +11,8 @@ var top_line: Label
 var statement: Label
 var sub: Label
 var back: Button
+var used_next: Button
+var used_stage: String=""
 var stock: Dictionary={}
 var garage_open:=false
 var catalog:=false
@@ -51,6 +53,15 @@ func setup(game) -> void:
 	back.pressed.connect(leave_view)
 	add_child(back)
 	actions.append(back)
+	used_next=Button.new()
+	used_next.name="UsedCarNext"
+	used_next.focus_mode=Control.FOCUS_NONE
+	used_next.add_theme_font_size_override("font_size",22)
+	g.hud_button_style(used_next,"access")
+	used_next.pressed.connect(used_action)
+	add_child(used_next)
+	actions.append(used_next)
+	used_next.hide()
 	for id in CityEmployment.GOODS:
 		var key: String=id
 		var b:=Button.new()
@@ -80,12 +91,66 @@ func layout(bounds: Vector2) -> void:
 
 func present(as_shop: bool) -> void:
 	shop=as_shop
+	used_stage=""
 	garage_open=false
 	garage_pending=""
 	garage_pending_id=""
 	show()
 	refresh()
 	queue_redraw()
+
+func present_used() -> void:
+	shop=false
+	garage_open=false
+	used_stage="receipt" if g.employment.private_garage.used_market_taken else "inspect"
+	show()
+	refresh()
+	queue_redraw()
+
+func used_action() -> void:
+	var market=g.private_market
+	if not visible or used_stage.is_empty() or not market.personally_available(): return
+	match used_stage:
+		"inspect":
+			used_stage="offer"
+		"offer":
+			if market.quote_reason(market.OFFER).is_empty(): used_stage="confirm"
+		"confirm":
+			if g.employment.private_garage.apply(g,g.employment,"buy_used",market.OFFER,true):
+				used_stage="receipt"
+			else:
+				# Retain the inspection, but any failed quote requires explicit preparation and confirmation again.
+				used_stage="offer"
+	refresh()
+	g.update_hud()
+
+func refresh_used(x: float,w: float,top: float) -> void:
+	var market=g.private_market
+	var garage=g.employment.private_garage
+	var model: Dictionary=garage.MODELS[market.MODEL]
+	header.text="ЧАСТНОЕ ОБЪЯВЛЕНИЕ"
+	used_next.visible=used_stage!="receipt"
+	var why: String=market.quote_reason(market.OFFER,used_stage=="confirm")
+	sub.text=g.notice if why.is_empty() else why
+	match used_stage:
+		"inspect":
+			statement.text="Владелец предлагает личный автомобиль.\nОсмотр ничего не списывает. Цена: %d игровых AZN."%market.PRICE
+			used_next.text="Осмотреть автомобиль"
+		"offer","confirm":
+			statement.text="%s · %s\nНа ходу. Штатная комплектация. Топливо: %.0f л.\nЦена: %d AZN · Баланс: %d AZN"%[model.name,model.kind,market.FUEL,market.PRICE,g.career.balance]
+			used_next.text="Продолжить к подтверждению" if used_stage=="offer" else "Купить за %d AZN"%market.PRICE
+			if used_stage=="confirm" and why.is_empty():
+				sub.text="Списание только после подтверждения. Машина останется у рынка."
+		"receipt":
+			var receipt: Dictionary=garage.used_receipt
+			if receipt.is_empty():
+				statement.text="Объявление закрыто. Повторной оплаты нет."
+			else:
+				statement.text="Чек частной покупки · %s\nОплачено: %d игровых AZN · Топливо при покупке: %.0f л.\n%s"%[garage.MODELS[receipt.model].name,receipt.price,receipt.fuel,
+					"Автомобиль в личном гараже." if garage.owns_id(receipt.id) else "Автомобиль больше не в гараже."]
+			sub.text=""
+	used_next.disabled=not why.is_empty() and used_stage!="inspect"
+	g.place_control(used_next,Rect2(x+20,top+363,w-40,58))
 
 func refresh() -> void:
 	if not is_instance_valid(header): return
@@ -100,6 +165,10 @@ func refresh() -> void:
 	for b in stock.values(): b.hide()
 	for b in garage_buttons: b.hide()
 	for l in [garage_title,garage_details,garage_footer]: l.hide()
+	used_next.hide()
+	if not used_stage.is_empty():
+		refresh_used(x,w,top)
+		return
 	if shop and garage_open:
 		refresh_garage(w,x,top)
 		return
@@ -127,7 +196,7 @@ func refresh() -> void:
 	header.text="РАБОТА"
 	if role=="none":
 		statement.text="Статус: без работы\nПолицейский участок · таксопарк «Янтарь»\nГородская больница · пожарное депо № 2\nУстраивайтесь лично у стойки нужной базы."
-		sub.text="Пешком и на личном транспорте город открыт. Транспорт продаётся в мастерской «Маяк»."
+		sub.text="Город открыт пешком и на личной машине. Объявления у рынка, каталог в мастерской «Маяк»."
 	else:
 		statement.text="%s  ·  %s\n%s\nБаланс: %d AZN"%[NAMES[role],CityEmployment.PLACES[role],g.employment.equipment_text(g,role),g.career.balance]
 		var back_to_base: String=g.employment.reason(g)

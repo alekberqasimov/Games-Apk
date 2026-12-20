@@ -1,3 +1,7 @@
+## 1.7.0-rc.3: used-car purchase vertical slice
+
+On an actual phone update the Test app over RC2 without deleting saves. Walk to the market parking off duty, inspect the civilian's offer and then choose whether to buy. Verify that the car shown at the market becomes the real selected personal car, and the receipt and remaining wallet balance are present on the next launch. A broader stall catalogue, additional vehicles and graphical quality are separate passes.
+
 ## 1.7.0-rc.2: equipment selection stage 01
 
 Validate test update over RC1, touch accuracy, legibility and safe areas on a real Android device. This is only the approved equipment selection interface, not a new underlying tool or input mode.

@@ -419,6 +419,8 @@ var overlay: MobileOverlay
 var hud_panel: ColorRect
 const FieldEquipmentTray=preload("res://scripts/field_equipment_tray.gd")
 var equipment_tray=FieldEquipmentTray.new()
+const PrivateCarMarket=preload("res://scripts/private_car_market.gd")
+var private_market=PrivateCarMarket.new()
 const FootObjectiveHud=preload("res://scripts/foot_objective_hud.gd")
 var foot_objective=FootObjectiveHud.new()
 var foot_tools_button: Button
@@ -494,6 +496,7 @@ func _ready() -> void:
 	build_hud()
 	impulse_marker.setup(self)
 	equipment_tray.install(self)
+	private_market.install(self)
 	layout_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
@@ -511,6 +514,7 @@ func _ready() -> void:
 	profession_art.change(self,profession)
 	if profession in ["taxi","medical","fire"]: place_at_profession()
 	employment.sync_park()
+	private_market.sync_offer()
 	taxi.resume(self)
 	if profile_load_state=="backup":
 		notice="Последнее сохранение повреждено. Загружена предыдущая контрольная точка."
@@ -1856,6 +1860,7 @@ func gather_city_contacts() -> void:
 		if body.visible: moving_contacts.append(body)
 	if is_instance_valid(custody_actor) and custody_actor.visible: moving_contacts.append(custody_actor)
 	if is_instance_valid(field_officer) and field_officer.visible: moving_contacts.append(field_officer)
+	if is_instance_valid(private_market.seller): moving_contacts.append(private_market.seller)
 	if is_instance_valid(service_radio.helper) and service_radio.helper.visible: moving_contacts.append(service_radio.helper)
 	if is_instance_valid(service_radio.partner) and service_radio.partner.visible: moving_contacts.append(service_radio.partner)
 	if is_instance_valid(service_radio.reserve.staff) and service_radio.reserve.staff.visible: moving_contacts.append(service_radio.reserve.staff)
@@ -3096,6 +3101,7 @@ func apply_layout(size: Vector2) -> void:
 	else:
 		foot_objective.relayout()
 	equipment_tray.layout()
+	private_market.layout()
 	overlay.queue_redraw()
 
 func toggle_foot_tools() -> void:
@@ -3111,6 +3117,7 @@ func sync_foot_tools() -> void:
 	foot_tools_button.text="Свернуть" if foot_tools_open else "Настройки"
 	quality_mode_button.visible=field and foot_tools_open
 	equipment_tray.refresh()
+	private_market.refresh()
 	if driving: return # DriveConsole owns its own controls, including weather.
 	for control in [view_button,sensitivity_button,quality_button,reset_button]:
 		control.visible=field and foot_tools_open
@@ -3136,6 +3143,7 @@ func open_city_shop() -> void:
 func close_professions() -> void:
 	if not profession_select.visible: return
 	profession_select.hide()
+	profession_select.used_stage=""
 	clear_touches()
 	update_hud()
 

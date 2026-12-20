@@ -18,6 +18,8 @@ var records: Dictionary={}
 var active:=""
 var next_id:=1
 var busy:=false
+var used_market_taken:=false
+var used_receipt: Dictionary={}
 
 func ids() -> Array:
 	return records.keys()
@@ -54,7 +56,7 @@ func owns_id(id: String) -> bool:
 	return records.has(id)
 
 func saved() -> Dictionary:
-	return {"schema":1,"active":active,"next":next_id,"cars":records.duplicate(true)}
+	return {"schema":1,"active":active,"next":next_id,"cars":records.duplicate(true),"used_market_taken":used_market_taken,"used_receipt":used_receipt.duplicate()}
 
 func clean_parts(value: Variant) -> Dictionary:
 	var ret: Dictionary={}
@@ -67,8 +69,14 @@ func restore(g, desk, data: Dictionary) -> void:
 	records.clear()
 	active=""
 	next_id=1
+	used_market_taken=false
+	used_receipt.clear()
 	var payload: Variant=data.get("private_garage",null)
 	if payload is Dictionary and int(payload.get("schema",0))==1:
+		used_market_taken=payload.get("used_market_taken",false)==true
+		var saved_receipt: Variant=payload.get("used_receipt",{})
+		if used_market_taken and saved_receipt is Dictionary and saved_receipt.get("offer")=="market-kedr-01" and MODELS.has(saved_receipt.get("model")) and saved_receipt.get("price") is int and saved_receipt.get("fuel") is float and saved_receipt.get("id") is String:
+			used_receipt=saved_receipt.duplicate()
 		var raw: Variant=payload.get("cars",{})
 		if raw is Dictionary:
 			for key in raw:
@@ -157,13 +165,14 @@ func reason(g,desk,action: String,id: String) -> String:
 	elif action not in ["sell","select","deliver"]: return "Неизвестное действие."
 	return ""
 
-func pose_free(g,desk,p: Vector3,yaw: float,ignore_display: bool,avoid_player: bool) -> bool:
+func pose_free(g,desk,p: Vector3,yaw: float,ignore_display: bool,avoid_player: bool,ignore_offer: Node3D=null) -> bool:
 	if avoid_player and g.officer.position.distance_squared_to(p)<2.8*2.8: return false
 	var bodies: Array[Node3D]=[]
 	bodies.assign(g.drive_obstacles)
 	bodies.append_array(g.parked_bodies)
 	bodies.append(g.patrol_car)
 	if ignore_display: bodies.erase(desk.personal_stand)
+	if is_instance_valid(ignore_offer): bodies.erase(ignore_offer)
 	var people: Array[Node3D]=[]
 	people.assign(g.population.bodies)
 	people.append_array(g.moving_contacts)
@@ -188,7 +197,7 @@ func purchase_text(g,action: String,id: String) -> String:
 
 func apply(g,desk,action: String,id: String,confirmed:=false) -> bool:
 	if busy or (action!="quick_buy" and action!="select" and not confirmed): return false
-	var why:=reason(g,desk,action,id)
+	var why: String=g.private_market.quote_reason(id,true,true) if action=="buy_used" else reason(g,desk,action,id)
 	if not why.is_empty():
 		g.notice=why
 		return false
@@ -215,6 +224,19 @@ func apply(g,desk,action: String,id: String,confirmed:=false) -> bool:
 	var supplies: Dictionary=g.fuel_stops.cans.duplicate()
 	var notice: String=""
 	match action:
+		"buy_used":
+			var buy=g.private_market
+			var fresh:="car"+str(next_id)
+			if not g.career.spend(buy.PRICE,"Частная покупка · "+String(MODELS[buy.MODEL].name)):
+				busy=false
+				return false
+			next_id+=1
+			records[fresh]={"model":buy.MODEL,"park":buy.slot(),"yaw":g.parking.yaw("market"),"parts":{}}
+			active=fresh
+			g.fuel_stops.set_level(buy.FUEL,fresh)
+			used_market_taken=true
+			used_receipt={"offer":buy.OFFER,"id":fresh,"model":buy.MODEL,"price":buy.PRICE,"fuel":buy.FUEL}
+			notice="Оплачено %d игровых AZN. %s добавлен в гараж; ключи у вас."%[buy.PRICE,describe(fresh)]
 		"buy","quick_buy":
 			var fresh:="car"+str(next_id)
 			next_id+=1
@@ -260,6 +282,7 @@ func apply(g,desk,action: String,id: String,confirmed:=false) -> bool:
 		g.notice="Не удалось сохранить операцию. Деньги, машины и детали не изменились."
 		busy=false
 		return false
+	if action=="buy_used": g.private_market.sync_offer()
 	desk.sync_park()
 	g.notice=notice
 	busy=false

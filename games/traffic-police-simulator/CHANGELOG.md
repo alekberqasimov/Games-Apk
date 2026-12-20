@@ -1,3 +1,9 @@
+## 1.7.0-rc.3 (Android Test)
+
+- One genuine voluntary civilian offer for a used unbranded Kedr T near the market: walk over off duty, inspect, review exact terms, confirm separately.
+- Real cost through the existing wallet, an owned car and independent fuel in the existing garage, and a durable receipt.
+- No money, ownership or tank change if the bay is blocked, the balance is inadequate, or the atomic save fails. No duplicated purchase after a restart.
+
 ## 1.7.0-rc.2 (Android Test)
 
 - On foot, the minimap moves to the upper left and one compact equipment panel sits at the upper right.

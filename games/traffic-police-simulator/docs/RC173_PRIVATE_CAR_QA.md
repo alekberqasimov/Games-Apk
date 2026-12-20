@@ -1,0 +1,7 @@
+# RC3: One voluntary private-car purchase
+
+Walk to the signed market parking off duty. The civilian seller and the displayed used Kedr T are genuine world objects; inspect the offer to view model, factory equipment, 17 litres of fuel and 195 game AZN. Neither inspection nor leaving the panel changes the profile. Confirmation goes through the existing wallet and garage and saves both before replacing the seller's car with the owned drivable one. The buyer can drive and park it through the existing personal-car controls. The parked car and its fuel and receipt are restorable; the seller will not create a duplicate sale.
+
+The transaction checks proximity, off-duty state, current offer and funds, free garage capacity and a clear marked transfer bay, and uses the existing atomic profile file. Godot acceptance includes native touches, actual in-game scene geometry, eight compact/wide/inset menu layouts, refusal to skip confirmation, actual blocked parking, staged-file failure and rollback, one exact wallet debit, fresh native relaunch and optional driving and returning to the marked bay. Money is exclusively fictional; there is no real checkout or coercion. No pitch, camera, tool, aim or dealership catalogue changes were made.
+
+Suggested phone check: install **Traffic Police Test 1.7.0-rc.3** over RC2 without erasing its save, then test the offer and confirm only if you want to spend the existing in-game wallet. Physical Android acceptance remains pending.
