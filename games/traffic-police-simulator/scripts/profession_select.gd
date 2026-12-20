@@ -60,7 +60,6 @@ func setup(game) -> void:
 	g.hud_button_style(used_next,"access")
 	used_next.pressed.connect(used_action)
 	add_child(used_next)
-	actions.append(used_next)
 	used_next.hide()
 	for id in CityEmployment.GOODS:
 		var key: String=id
@@ -219,6 +218,8 @@ func garage_button(node_name: String,action: Callable) -> Button:
 	return b
 
 func input_actions() -> Array[Button]:
+	if used_stage=="receipt": return [back]
+	if not used_stage.is_empty(): return [back,used_next]
 	return actions+garage_buttons if shop else actions
 
 func leave_view() -> void:
