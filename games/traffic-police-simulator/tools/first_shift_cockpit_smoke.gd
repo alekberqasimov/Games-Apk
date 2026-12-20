@@ -92,9 +92,16 @@ func run() -> void:
 	g.update_hud()
 	check_foot(safe,g.station_button)
 	tap(g.station_button)
-	for f in range(4): await process_frame
 	check(g.indoors and not g.overlay.foot_goal_visible,"real door entered; exterior marker stays hidden")
-	g.toggle_station(false)
+	check(g.service_door.hot(),"the real door input guard starts on entry")
+	tap(g.station_button)
+	check(g.indoors,"native touch cannot activate the exit during the guard")
+	# Don't assume a number of CI frames advances elapsed time. Advance the actual transition clock.
+	g.service_door.advance(g.service_door.DURATION)
+	check(not g.service_door.hot() and g.station_button.visible,"door transition opens real exit")
+	tap(g.station_button)
+	g.service_door.advance(g.service_door.DURATION)
+	check(not g.service_door.hot(),"exit transition permits the next touch")
 	g.fit_interface(safe)
 	var contact: Node3D
 	for person in g.population.people:
@@ -113,5 +120,5 @@ func run() -> void:
 	g.officer.position=Vector3(102,0,90)
 	g.update_hud()
 	check(not hud.card.visible and not g.overlay.foot_goal_visible,"idle street has no guidance panel")
-	if errors.is_empty(): print("FIRST_SHIFT_COCKPIT_OK concepts=foot_v2 safe=10 joystick=true real_touch=true rc10_cockpit=true")
+	if errors.is_empty(): print("FIRST_SHIFT_COCKPIT_OK concepts=foot_v2 safe=10 joystick=true real_touch=true rc10_cockpit=true door_guard=true")
 	quit(0 if errors.is_empty() else 1)
