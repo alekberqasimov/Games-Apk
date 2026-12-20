@@ -6319,8 +6319,8 @@ func recall_radio_unit() -> void:
 func request_specialty_work() -> void:
 	if profession!="police" or employment.personal_driving or not service_radio.enabled() or not career.can_accept() or career.shift_specialty==0:
 		return
-	close_radio_for_action()
 	if career.shift_specialty==3:
+		close_radio_for_action()
 		if not field_stop_allowed():
 			notice="Перехват: завершите текущую работу или снизьте скорость."
 		else:
@@ -6337,18 +6337,22 @@ func request_specialty_work() -> void:
 		update_hud()
 		return
 	if dispatch.active():
+		close_radio_for_action()
 		notice="Профильный запрос: сначала примите или отклоните текущий вызов." if dispatch.phase=="offered" else "Профильный запрос: завершите текущий вызов."
 		update_hud()
 		return
 	if not dispatch_available():
+		close_radio_for_action()
 		notice="Профильный запрос недоступен, пока открыто другое дело."
 		update_hud()
 		return
 	for kind in career.specialty_calls():
 		if offer_dispatch(kind):
 			career.specialty_offered(kind)
+			if radio_panel.visible: refresh_radio_panel(false)
 			if not test_mode and not preview_mode: save_profile()
 			return
+	close_radio_for_action()
 	notice="Диспетчер: сейчас нет подходящего профильного выезда."
 	update_hud()
 
