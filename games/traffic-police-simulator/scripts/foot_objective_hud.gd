@@ -82,7 +82,7 @@ func brief(subject: String,next_step: String,destination:=Vector3.INF) -> void:
 func position_card() -> void:
 	if not card.visible: return
 	var width:=minf(496.0,g.overlay.size.x-550.0)
-	g.place_control(card,Rect2(16,14,width,78))
+	g.place_control(card,Rect2(170,14,width,78))
 	g.place_control(title,Rect2(16,8,width-30,22))
 	g.place_control(step,Rect2(16,32,width-30,35))
 

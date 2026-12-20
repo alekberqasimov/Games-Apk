@@ -1,3 +1,11 @@
+# Traffic Police 1.7.0-rc.2 · On-foot equipment selection (stage 01)
+
+Android Test candidate code 72, based on published RC1 (48105e62d94c84a4f1746a16aa672ffc78e7c854). The on-foot minimap is in the upper left. Existing available tools use one panel in the upper right; touching a tile selects and highlights it, while the separate «İstifadə et» button invokes its original control. An unowned, currently unavailable or disabled item cannot be selected. The panel hides in a vehicle, settings, radio or other modal, and discards the old selection. No new equipment, aim or game action, and no changes to the cockpit or career scenario.
+
+Godot 4.8 verified genuine touch, 16 safe-area layouts and no overlap with the current objective, original radar and radio. Physical Android, visual-on-device and production are separate gates. [Stage 01 acceptance](docs/RC172_FIELD_EQUIPMENT_QA.md).
+
+---
+
 # Traffic Police 1.7.0-rc.1 · Patrol dispatch and career
 
 Android Test candidate, code 71, based on published RC12 (2cffdd6171c7f0457b545d3b62e37492de86b53f). An ordinary patrol call, Lost Cargo, only appears where both items can be reached. Accept via radio, find two actual marked objects, remove each in order, and confirm the roadway is reopened. Completion leaves the original driver in the city and records one result.

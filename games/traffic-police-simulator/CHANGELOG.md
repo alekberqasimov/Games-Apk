@@ -1,3 +1,9 @@
+## 1.7.0-rc.2 (Android Test)
+
+- On foot, the minimap moves to the upper left and one compact equipment panel sits at the upper right.
+- Selecting an available existing tool highlights it, without activating it. «İstifadə et» remains a separate action routed to the original control.
+- Existing item eligibility, cockpit, settings, world actions and saved data are unchanged.
+
 ## 1.7.0-rc.1 (Android Test)
 
 - New ordinary dispatch, Lost Cargo: a real stopped driver and two distinct items. Both must be reached on foot, cleared separately, and confirmed before the lane returns to normal.

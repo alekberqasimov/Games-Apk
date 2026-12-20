@@ -1,3 +1,7 @@
+## 1.7.0-rc.2: equipment selection stage 01
+
+Validate test update over RC1, touch accuracy, legibility and safe areas on a real Android device. This is only the approved equipment selection interface, not a new underlying tool or input mode.
+
 ## 1.7.0-rc.1: ordinary dispatch and career loop
 
 On-device Test checks: update over RC12 without deleting saves, play Lost Cargo from the existing dispatcher, check both walking interactions and the career receipt after restart, then check a settled shift. RC12 cockpit/walking visual controls are unchanged. This candidate is not a Play release.

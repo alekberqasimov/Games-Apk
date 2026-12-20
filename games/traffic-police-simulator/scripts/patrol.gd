@@ -417,6 +417,8 @@ var graphics_floor:=0
 var sun_light: DirectionalLight3D
 var overlay: MobileOverlay
 var hud_panel: ColorRect
+const FieldEquipmentTray=preload("res://scripts/field_equipment_tray.gd")
+var equipment_tray=FieldEquipmentTray.new()
 const FootObjectiveHud=preload("res://scripts/foot_objective_hud.gd")
 var foot_objective=FootObjectiveHud.new()
 var foot_tools_button: Button
@@ -491,6 +493,7 @@ func _ready() -> void:
 	zone_events.setup(self)
 	build_hud()
 	impulse_marker.setup(self)
+	equipment_tray.install(self)
 	layout_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
@@ -3017,11 +3020,12 @@ func apply_layout(size: Vector2) -> void:
 	joy_center=Vector2(128,h-126)
 	overlay.joy_center=joy_center
 	overlay.joy_radius=JOY_RADIUS
-	overlay.map_rect=Rect2(w-164,82,144,144)
-	var info_width:=minf(668.0,w-632.0)
-	place_control(hud_panel,Rect2(16,14,info_width,124))
-	place_control(status,Rect2(29,21,info_width-25,30))
-	place_control(evidence,Rect2(29,55,info_width-25,77))
+	overlay.map_rect=Rect2(w-164,82,144,144) if driving else Rect2(16,14,132,132)
+	var info_width:=minf(668.0,w-632.0) if driving else minf(600.0,w-680.0)
+	var info_x:=16.0 if driving else 170.0
+	place_control(hud_panel,Rect2(info_x,14,info_width,124))
+	place_control(status,Rect2(info_x+13,21,info_width-25,30))
+	place_control(evidence,Rect2(info_x+13,55,info_width-25,77))
 	place_control(foot_tools_button,Rect2(w-164,16,148,50))
 	place_control(view_button,Rect2(w-488,16,148,50))
 	place_control(sensitivity_button,Rect2(w-330,16,150,50))
@@ -3091,6 +3095,7 @@ func apply_layout(size: Vector2) -> void:
 		dash.layout(size)
 	else:
 		foot_objective.relayout()
+	equipment_tray.layout()
 	overlay.queue_redraw()
 
 func toggle_foot_tools() -> void:
@@ -3105,6 +3110,7 @@ func sync_foot_tools() -> void:
 	foot_tools_button.visible=field
 	foot_tools_button.text="Свернуть" if foot_tools_open else "Настройки"
 	quality_mode_button.visible=field and foot_tools_open
+	equipment_tray.refresh()
 	if driving: return # DriveConsole owns its own controls, including weather.
 	for control in [view_button,sensitivity_button,quality_button,reset_button]:
 		control.visible=field and foot_tools_open

@@ -1,0 +1,7 @@
+# Stage 01: on-foot equipment selection
+
+The tray is one fixed upper-right group when the player is on foot with existing eligible tools. The map sits top left, with the objective beside it. The current tool is highlighted immediately. Tapping any tile does not call a gameplay action. The separate button «İstifadə et» delegates to the existing enabled action only if the selected item is still available; the original world control remains available in its established place. The modal, car and item eligibility logic remains authoritative. A second finger changing selection invalidates a held apply tap instead of reusing it for another tool.
+
+The native Godot test checks cased live touch, idempotent repeat selection, a separate click reaching the old radar exactly once, no call on the other tiles, dismissal in radio/settings/vehicle, an unavailable unowned tool, and control/brief/map separation at 16 combinations of aspect ratio and inset. The original RC10 cockpit and its input/coordinates remain unchanged. Other mechanics, interface phases and actual phone verification are not part of stage 01.
+
+To test on an Android device, update **Traffic Police Test 1.7.0-rc.2** over RC1 without removing your save. On a police shift, exit the vehicle; available tools appear at top right, with the map at the other corner. Tap a tile, then (separately) use «İstifadə et». Reopen the radio/settings and enter the car to confirm the panel stays out of the way.
