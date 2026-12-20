@@ -1,0 +1,456 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RADIO_TOUCH_RC_OK clipped=true scroll=true cancel=true selected_crew_moved=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+REGULATOR_CLEARANCE_RC_OK routes=392 segments=12544 minimum=2.15000009536743 cars_passed=8 auto_restored=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+LIVING_NETWORK_OK pedestrians=328 red=38
+NETWORK_SMOKE_OK transitions=664 turns=438 moving=48
+IMMEDIATE_STOP_SMOKE_OK
+CONTROLS_SMOKE_OK checks=539
+VISUAL_SMOKE_OK batched=4577 batches=570 styles=3
+REVERSE_RECOVERY_SMOKE_OK existing_overlap=true rear_guard=true
+VEHICLE_SMOKE_OK checks=47
+LANE_RESET_SMOKE_OK boxed_in=true free_lane=true progress_preserved=true cooldown=true
+FINE_SMOKE_OK categories=20 cases=2 total=340
+LIVING_CITY_SMOKE_OK crossings=328 red=39 yields=1 warnings=1
+PURSUIT_SMOKE_OK resolved=1 detained=1 towed=1
+DISPATCH_SMOKE_OK completed=1 bonus=100 history=1
+TABLET_LAYOUT_SMOKE_OK explicit_filters=true side_summary=true cards_separated=true clear_selection=true
+FIELD_TABLET_SMOKE_OK discovered_filter=true selected_filter=true batch_selection=true
+TABLET_SMOKE_OK categories=20 pages=4 selected_total=140 prior_debt=80
+POLICE_OPERATIONS_SMOKE_OK cycle=true observed_only=true journal=true legacy_profile=true
+CAREER_SMOKE_OK ranks=15 payout=272 shift=2
+CAREER_ECONOMY_SMOKE_OK objectives=3 ledger=true legacy=true duplicate_payment=false
+NAVIGATION_SMOKE_OK route_pairs=19600 dispatch_arrived=arrived chase=surrender distance=172
+GARAGE_SMOKE_OK ranks=15 fleet=7 upgrades=4 wallet=272
+CAREER_EXPANSION_SMOKE_OK medals=6 specialties=4 vehicles=6 upgrades=4 once_only=true legacy=true
+STATION_SMOKE_OK zones=3 ranks=15 physical_backup=true fast_service=5s
+CITIZEN_CONTACT_SMOKE_OK consent=true database=true evidence_gate=true once_per_shift=true queue_specialty=true uniforms=4
+DEBT_SUPPORT_SMOKE_OK shared=true persistent=true no_duplicate=true field=5s pursuit=5s
+FAST_PATROL_REPUTATION_SMOKE_OK timers=5s silent_vehicle=true silent_foot=true severity=2/4/7/12 dedup=true persisted=true
+CUSTODY_SMOKE_OK restraint=true evidence=true board_gate=true station_gate=true intake=5s persisted=true duplicate=false tablet_sizes=3
+STATION_ROUTE_SMOKE_OK starts=5 stationary=true junctions_released=true
+CLIMATE_SMOKE_OK night=true rain=true fog=true traction=true headlights=true persistence=true wet_stop_ratio=1.39382295810657
+REALISTIC_MOTION_SMOKE_OK wheels=4 steering=true wet_grip=true brake_reverse=true audio_loops=true bounded_beacon=true
+CITY_STABILIZATION_SMOKE_OK turn_left_right=true lamps=174 vegetation=19 quality=3
+DISPATCH_DECISION_SMOKE_OK scenarios=8 evidence_gate=true single_context_action=true fixed_service=5s
+PRIORITY_PASS_DIAGNOSTIC arrived=arrived passes=1 progress=46.4335697373166 lateral=0.0
+PRIORITY_SMOKE_OK passed_yielding=1 red_priority=1 occupied_junction_blocked=true service_seconds=5.0
+EXPANDED_CITY_SMOKE_OK junctions=35 edges=140 extra_lanes=24 traffic=48 pedestrians=70 outer_route=arrived
+INTELLIGENT_TRAFFIC_SMOKE_OK changes=15 gap_checks=795 rear_blocked=true exact_stop=true rush_hour=true signal_updates=2538
+ROAD_CONTRAST_SMOKE_OK profiles=3 dark_asphalt=true independent_paint=true wet_mat=true paint_materials=6
+PERFORMANCE_SMOKE_OK mesh_before=2928 mesh_after=1008 spatial_candidates=258241 spatial_full=11888644 lane_candidates=304212 lane_full=11752594 ticks=6208 worst_tick_us=2057 ticks_over_16ms=0 sky_updates=13
+EMERGENCY_SERVICES_SMOKE_OK scenarios=5 priority=true ambulance=true fire=true timer=5s cleanup=true
+MULTI_INCIDENT_SMOKE_OK pair=true no_teleport=true cancel_cleanup=true roadworks=true timer=5s
+AMBIENT_PATROL_SMOKE_OK units=2 cap=48 driver_styles=3 detour=true ticks=3200
+PEDESTRIAN_PRIORITY_SMOKE_OK profiles=3 weather=true defer=true crossing_preserved=true oncoming=true
+LIVING_CITY_STABILITY_SMOKE_OK ticks=800 vehicles=48 transitions=65
+DRIVER_CUSTODY_RELOAD_SMOKE_OK config=true hidden=true no_repeat=true
+CAREER_TRAFFIC_BATCH_SMOKE_OK
+TRAFFIC_HOTPATH_SMOKE_OK checks=735
+RADIO_TRAFFIC_SMOKE_OK scaled_tap=true in_motion=true close=true centre_ring=true
+CREW_DRIVER_026_SMOKE_OK selected_fallback=true arrival=true recall=true red_light_guard=true
+AUTONOMOUS_PURSUIT_028_SMOKE_OK profiles=3 offense_priority=true rate_limit=true active_case_guard=true
+PEDESTRIAN_GRID_SMOKE_OK checks=1145
+PATROL_SMOKE_OK checks=984499
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TRAFFIC edge=0 siren=false cars=48 people=70 seconds=170.95 speed=0.0 distance=5.54063701629639 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=38 siren=true cars=48 people=70 seconds=63.7 speed=0.0 distance=5.54063701629639 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=57 siren=false cars=48 people=70 seconds=172.2 speed=0.0 distance=5.56442451477051 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=92 siren=true cars=48 people=70 seconds=62.0 speed=0.0 distance=5.56442451477051 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+CUSTODY_TRAFFIC_SMOKE_OK arrived=4/4 vehicles=48 pedestrians=34 siren=on/off manual_override=true hz=20
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TRAFFIC edge=0 siren=false cars=48 people=70 seconds=149.2 speed=0.0 distance=5.56985998153687 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=38 siren=true cars=48 people=70 seconds=80.7666666666667 speed=0.0 distance=5.56985998153687 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=57 siren=false cars=48 people=70 seconds=180.35 speed=0.0 distance=5.56844282150269 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+TRAFFIC edge=92 siren=true cars=48 people=70 seconds=57.5666666666667 speed=0.0 distance=5.56844282150269 state=idle collisions=0
+DELIVERED manual_override=true intake=true
+CUSTODY_TRAFFIC_SMOKE_OK arrived=4/4 vehicles=48 pedestrians=34 siren=on/off manual_override=true hz=60
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FIRST_SHIFT_COCKPIT_OK concepts=foot_v2 safe=10 joystick=true real_touch=true rc10_cockpit=true door_guard=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FIELD_EQUIPMENT_TRAY_OK layouts=16 touch=true select_once=true use_independent=true cancels_stale=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SHIFT_DISPATCH_PROGRESS_OK live_touch=true cargo=2 promotion=true persisted=true no_duplicate=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SHIFT_DISPATCH_CANCEL_OK partial=true persisted=true no_credit=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+CITY_FLOW_SMOKE_OK static_parts=860 groups=140 signals=116 footprint_checks=1960 two_walkers=true countdown=true live_index=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DRIVING_HUD_SMOKE_OK layouts=144
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+STABILITY_SMOKE_OK exact_queries=1680 opt_in_auto=2->1->0 focus_resume=true modal_reopen=true traffic=48/70
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DRIVING_STABILITY_SMOKE_OK routes=19740 ticks=7200 distance=1174.13118934631 mirror_opt_in=true manual_start=true traffic=48/70
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FOOT_HUD_OK layouts=96 closed=12 open=16 real_touch=true modal=true context=car,door,street
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+GRAPHICS_POLICY_OK manual=true startup=true resume=true restart=true low_not_ultra=true legacy=true auto_floor=Low/Med real_touch=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SIGNAL_RENDER_AB_OK frames_each=3200 heads=116 junctions=35 parity=371200 legacy_us_per_frame=61.66375 grouped_us_per_frame=15.33578125
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WALKER_GRID_AB_OK actors=70 passes=1200 memberships=220480 legacy_us=52.2016666666667 incremental_us=13.0925
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WARNING: Profile checkpoint could not be saved: Can't open file
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] save_profile (res://scripts/patrol.gd:2718)
+         [1] apply (res://scripts/personal_garage.gd:251)
+         [2] garage_action (res://scripts/profession_select.gd:196)
+         [3] <anonymous lambda> (res://scripts/profession_select.gd:70)
+         [4] touch_end (res://scripts/patrol.gd:1772)
+         [5] _input (res://scripts/patrol.gd:1791)
+         [6] tap (res://tools/personal_garage_smoke.gd:26)
+         [7] run (res://tools/personal_garage_smoke.gd:116)
+         [8] boot (res://tools/personal_garage_smoke.gd:32)
+PERSONAL_GARAGE_OK catalog=5 live_touch=true multi_ownership=true save_rollback=true delivery=true upgrades=true fuel=true parking=true restart=true sale_once=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PERSONAL_GARAGE_LEGACY_OK exact_park=true zero_fuel=true reserve=true upgrades=true no_duplicate=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+POLICE_SPECIALTY_ROAD traveled=12.0178527832031 target_distance=13.9821472167969 phase=enroute
+POLICE_SPECIALTY_OK mode=1 profile=28 wallet=629
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+POLICE_SPECIALTY_OK mode=2 profile=36 wallet=727
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+POLICE_SPECIALTY_OK mode=3 profile=22 wallet=449
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+POLICE_SPECIALTY_LEGACY_OK rank=true terms=true fleet=true cap=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROFILE_LEGACY_WRITTEN
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROFILE_COMPAT_SMOKE_OK career=true controls=true preferred_quality=true fuel=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+EVENING_TAXI_OK real_touch=true no_duty_jobs=true fares=13 active_resume=true wallet=356
+PUBLIC_SERVICES_OK medical=1 fire=1 actual_roads=false mutual_exclusion=true legacy_preserved=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TAXI_ALL_ROADS_OK live_traffic=48 return_to_depot=true rides=3
+EVENING_TAXI_OK real_touch=true no_duty_jobs=true fares=3 active_resume=true wallet=82
+PUBLIC_SERVICES_OK medical=1 fire=1 actual_roads=true mutual_exclusion=true legacy_preserved=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SOCIAL_WORLD_OK zones=5 slots=30 cases=6 touch=true visual_poses=true journal=true pursuit=true heat=device_pending
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SOCIAL_HANGOUTS_OK zones=5 slots=30 traffic=48/70 motion=854 peak_poses=12 no_snap=true player_gap=true no_penalty=true bounded_events=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+LANTERN_PARK_OK parks=2 mounted=30 slots=36 traffic=48/70 walked=21.25 day_motion=17.56 night_motion=11.26 peak_local=6 readable_map=true public_return=true solid_rim=true neutral=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+CITY_SPACE_OK geometry=true yard=true arch=true reciprocal=true bays=12 handback=tight
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=police own_dispatch=true blocked=true moved=88 assistance=1 return=true profile=true command=standard
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=taxi gated=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=medical own_dispatch=true blocked=true moved=85 assistance=1 return=true profile=true command=standard
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=fire own_dispatch=true blocked=true moved=88 assistance=1 return=true profile=true command=standard
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=medical slot=0 command= failure= carry=true loaded_distance=162 handoff=true fire_visible=false no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=medical slot=2 command= failure= carry=true loaded_distance=203 handoff=true fire_visible=false no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=medical slot=1 command= failure=restart carry=true loaded_distance=12 handoff=true fire_visible=false no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=medical slot=1 command= failure=hospital carry=true loaded_distance=12 handoff=true fire_visible=false no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=medical slot=1 command= failure=transport carry=true loaded_distance=0 handoff=false fire_visible=false no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=fire slot=0 command= failure= carry=false loaded_distance=0 handoff=false fire_visible=true no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RESERVE_SCENE_OK role=fire slot=2 command=fire_help failure= carry=false loaded_distance=0 handoff=false fire_visible=true no_extra_earnings=true profile=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DISTRICT_EVENTS_OK bounded=true cooldown=true queue=true crowd=2 alley=true ambient_patrol=true dissolves=true city=48/70/30
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_SIREN_YIELD_OK colors=3 hud=true sound_saved=true silent_no_yield=true shoulder=true saturated=true restores=true civilians_gated=true
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASSING observed=true passer=37.4158218608379 edge=41 wanted=41 blocked=63.0 nearest=71.0 state=drive speed=9.03214313602447
+DISTRICT_COLLISION_OK expiry
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DISTRICT_COLLISION_OK radio
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=police own_dispatch=true blocked=true moved=88 assistance=1 return=true profile=true command=self
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=police own_dispatch=true blocked=true moved=127 assistance=1 return=true profile=true command=case
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=police own_dispatch=true blocked=true moved=88 assistance=1 return=true profile=true command=foot
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=medical own_dispatch=true blocked=true moved=85 assistance=1 return=true profile=true command=tow
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_RADIO_OK role=fire own_dispatch=true blocked=true moved=88 assistance=1 return=true profile=true command=fire_help
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+EMPLOYMENT_LAUNCH_OK role=police walk_hire=true resign=true purchase_effect=true restart=true city=48/70
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+EMPLOYMENT_LAUNCH_OK role=taxi walk_hire=true resign=true purchase_effect=true restart=true city=48/70
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+EMPLOYMENT_LAUNCH_OK role=medical walk_hire=true resign=true purchase_effect=true restart=true city=48/70
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+EMPLOYMENT_LAUNCH_OK role=fire walk_hire=true resign=true purchase_effect=true restart=true city=48/70
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_INTERIORS_OK roles=3 workers=12 beds=4 walk=true doorstep=true report=true engine=true live_npcs=true collision=true real_touch=true live_board=true persisted=true moving_door=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ARCADE_MARKER_SMOKE_OK shop=true charges=true genuine_reaction=true unjust_penalty=true save=true civilian_fence=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PARK_ROUNDTRIP expected=(11.13, 0.08, -66.03999) restored=(11.13, 0.08, -66.03999) fallback=(-7.76, 0.08, 26.5)
+PERSONAL_PARK_ROUNDTRIP_OK
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROFILE_RECOVERY_OK atomic=true backup=true damaged_preserved=true staging_ignored=true history_dedup=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TOW_TIMEOUT_OBSERVED stale=0 obstacle_valid=false phase=return
+SERVICE_TOW_TIMEOUT_OK
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+AMBIENT_RESERVATION escort=-1 reserved=40 route=[32] notice=Свободного экипажа нет. Повторите назначение позже.
+AMBIENT_RESERVATION_OK escort
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+AMBIENT_RESERVATION custody=queued active=[] reserved=40
+AMBIENT_RESERVATION_OK custody
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_WORLD_OK pumps=3 real_drive=true real_touch=true paid=true empty_fence=true roadside_walk=true returned_empty=true distinct_tanks=true migration=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_SERVICE_OK role=taxi live_job=true cashless_pump_recovery=true same_car=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_SERVICE_OK role=medical live_job=true cashless_pump_recovery=true same_car=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_SERVICE_OK role=fire live_job=true cashless_pump_recovery=true same_car=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WARNING: Profile checkpoint could not be saved: Can't open file
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] save_profile (res://scripts/patrol.gd:2718)
+         [1] checkout (res://scripts/fuel_stops.gd:266)
+         [2] dashboard_action (res://scripts/fuel_stops.gd:367)
+         [3] activate (res://scripts/drive_console.gd:164)
+         [4] touch_end (res://scripts/patrol.gd:1772)
+         [5] _input (res://scripts/patrol.gd:1791)
+         [6] tap (res://tools/fuel_stops_smoke.gd:23)
+         [7] run (res://tools/fuel_recovery_smoke.gd:91)
+         [8] boot (res://tools/fuel_recovery_smoke.gd:7)
+FUEL_RECOVERY_PAID_OK literal_zero=true bay_edge=true moving_gate=true atomic_rollback=true reserve=2L/3AZN real_drive=true rearm=8L
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_RECOVERY_FREE_OK zero_cash=true persistent=true no_switch_abuse=true canister_priority=true no_walk_abuse=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_RECOVERY_SERVICE_OK role=police active_job_unchanged=true exact_debit=true same_vehicle=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_RECOVERY_SERVICE_OK role=taxi active_job_unchanged=true exact_debit=true same_vehicle=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_RECOVERY_SERVICE_OK role=medical active_job_unchanged=true exact_debit=true same_vehicle=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FUEL_RECOVERY_SERVICE_OK role=fire active_job_unchanged=true exact_debit=true same_vehicle=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=success max_from_base=94.3 max_tick=0.65 worker=true delivered=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=service max_from_base=94.3 max_tick=0.65 worker=true delivered=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_DENY_OK moving=true low_cash=true physical_gate=true no_debit=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_RESTART_OK pending_interrupted=true no_debit=true same_empty_tank=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=crosscancel max_from_base=94.3 max_tick=0.65 worker=false delivered=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=queue max_from_base=35.8 max_tick=0.602 worker=true delivered=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=blocked max_from_base=94.3 max_tick=0.65 worker=false delivered=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WARNING: Profile checkpoint could not be saved: Can't open file
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] save_profile (res://scripts/patrol.gd:2718)
+         [1] checkout (res://scripts/fuel_stops.gd:266)
+         [2] complete (res://scripts/roadside_fuel.gd:489)
+         [3] step (res://scripts/roadside_fuel.gd:411)
+         [4] advance_traffic (res://scripts/patrol.gd:1451)
+         [5] run (res://tools/roadside_fuel_smoke.gd:104)
+         [6] boot (res://tools/fuel_recovery_smoke.gd:7)
+WARNING: Profile checkpoint could not be saved: Can't open file
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] save_profile (res://scripts/patrol.gd:2718)
+         [1] cancel (res://scripts/roadside_fuel.gd:518)
+         [2] complete (res://scripts/roadside_fuel.gd:491)
+         [3] step (res://scripts/roadside_fuel.gd:411)
+         [4] advance_traffic (res://scripts/patrol.gd:1451)
+         [5] run (res://tools/roadside_fuel_smoke.gd:104)
+         [6] boot (res://tools/fuel_recovery_smoke.gd:7)
+ROADSIDE_FUEL_OK mode=savefail max_from_base=35.8 max_tick=0.602 worker=true delivered=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=ownreserve max_from_base=7.6 max_tick=0.15 worker=false delivered=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=cashdrop max_from_base=7.6 max_tick=0.15 worker=false delivered=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ROADSIDE_FUEL_OK mode=cancel max_from_base=7.6 max_tick=0.15 worker=false delivered=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DUTY_FLOW_OK role=police wallet=108 compact_touch=true cab_settings=true own_base=true remote_denied=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RADIO_FLOW_CLOSE role=police desk_immediate=true active=true
+RADIO_FLOW_OFFER role=police phase=offered panel=true action=Принять вызов
+RADIO_FLOW_OK role=police live_touch=true focused=true no_duplicate_job=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_HANDOFF_OK role=police moved=88 physical_return=true duplicate=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DUTY_FLOW_OK role=medical wallet=26 compact_touch=true cab_settings=true own_base=true remote_denied=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RADIO_FLOW_OK role=medical live_touch=true focused=true no_duplicate_job=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_HANDOFF_OK role=medical moved=85 physical_return=true duplicate=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+DUTY_FLOW_OK role=fire wallet=32 compact_touch=true cab_settings=true own_base=true remote_denied=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+RADIO_FLOW_OK role=fire live_touch=true focused=true no_duplicate_job=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_HANDOFF_OK role=fire moved=88 physical_return=true duplicate=false
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TRAFFIC_ORPHAN_INITIAL mode=connector state=drive junction=11 owner=1
+TRAFFIC_ORPHAN_RESULT mode=connector final=drive moving_m=166.300003051758 junction_owner=10 city_hops=48
+TRAFFIC_ORPHAN_OK connector
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TRAFFIC_ORPHAN_RESULT mode=ownerless final=drive moving_m=63.0419578552246 junction_owner=0 city_hops=62
+TRAFFIC_ORPHAN_OK ownerless
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TRAFFIC_ORPHAN_RESULT mode=abandoned final=drive moving_m=52.6418418884277 junction_owner=0 city_hops=61
+TRAFFIC_ORPHAN_OK abandoned
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+TRAFFIC_ORPHAN_OK protected
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_DESKTOP_PRESS_OK role=medical held_refreshes=4 modal_guard=true no_duplicates=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_DESKTOP_PRESS_OK role=fire held_refreshes=4 modal_guard=true no_duplicates=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_DESKTOP_PRESS_OK role=taxi held_refreshes=4 modal_guard=true no_duplicates=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SERVICE_HANDOFF_INTERRUPT_OK role=medical no_pay=true original_case_retained=true
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+CREW unit=DPS 01 case=1 phase=inbound seconds=0.05 lane=56
+CREW unit=DPS 02 case=2 phase=inbound seconds=0.05 lane=58
+CREW unit=DPS 01 case=1 phase=boarding seconds=60.5 lane=2
+CREW unit=DPS 01 case=1 phase=enroute seconds=63.15 lane=2
+CREW unit=DPS 01 case=1 phase=intake seconds=179.45 lane=10
+CREW unit=DPS 01 case=3 phase=inbound seconds=184.5 lane=10
+CREW unit=DPS 02 case=2 phase=boarding seconds=231.5 lane=7
+CREW unit=DPS 02 case=2 phase=enroute seconds=234.15 lane=7
+CREW unit=DPS 01 case=3 phase=boarding seconds=301.95 lane=12
+CREW unit=DPS 01 case=3 phase=enroute seconds=304.6 lane=12
+CREW unit=DPS 02 case=2 phase=intake seconds=317.25 lane=10
+CREW unit=DPS 01 case=3 phase=intake seconds=412.2 lane=10
+CREW_TRANSPORT_SMOKE_OK delivered=3 crews=2 cars=48 citizens=70 doors=12 reload=true repeat_bonus=false seconds=417.25 hz=20
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+CREW unit=DPS 01 case=1 phase=inbound seconds=0.01666666666667 lane=56
+CREW unit=DPS 02 case=2 phase=inbound seconds=0.01666666666667 lane=58
+CREW unit=DPS 01 case=1 phase=boarding seconds=88.3166666666667 lane=2
+CREW unit=DPS 01 case=1 phase=enroute seconds=90.9333333333333 lane=2
+CREW unit=DPS 01 case=1 phase=intake seconds=180.583333333333 lane=10
+CREW unit=DPS 01 case=3 phase=inbound seconds=185.6 lane=10
+CREW unit=DPS 02 case=2 phase=boarding seconds=238.433333333333 lane=7
+CREW unit=DPS 02 case=2 phase=enroute seconds=241.05 lane=7
+CREW unit=DPS 01 case=3 phase=boarding seconds=265.15 lane=12
+CREW unit=DPS 01 case=3 phase=enroute seconds=267.766666666667 lane=12
+CREW unit=DPS 02 case=2 phase=intake seconds=324.45 lane=10
+CREW unit=DPS 01 case=3 phase=intake seconds=333.2 lane=10
+CREW_TRANSPORT_SMOKE_OK delivered=3 crews=2 cars=48 citizens=70 doors=12 reload=true repeat_bonus=false seconds=338.216666666667 hz=60

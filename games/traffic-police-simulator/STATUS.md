@@ -212,3 +212,6 @@ Godot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run 50
 
 ## Android CI build
 Godot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run 50662164567 from 9dd047f5def0e1c0234a9df6916a5071f2abcaaf. Artifacts: builds/v1.7.0-rc.1. Physical Android acceptance remains open.
+
+## Android CI build
+Godot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run 50664471571 from 7cdf3d00f539b8d9806618c4b7e4428a64d7e2be. Artifacts: builds/v1.7.0-rc.2. Physical Android acceptance remains open.
