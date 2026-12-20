@@ -1,3 +1,7 @@
+## 1.7.0-rc.1: ordinary dispatch and career loop
+
+On-device Test checks: update over RC12 without deleting saves, play Lost Cargo from the existing dispatcher, check both walking interactions and the career receipt after restart, then check a settled shift. RC12 cockpit/walking visual controls are unchanged. This candidate is not a Play release.
+
 ## 1.6.0-rc.12: compact field HUD
 
 Next phone check: update the Test app over the previous Test build, then walk during a shift, approach a door, patrol car and citizen, accept a call by radio and check the returned RC10 cockpit. Use a fresh profile only if safe; do not erase existing saves to test first-run hints. Android runtime and production release are separate gates.

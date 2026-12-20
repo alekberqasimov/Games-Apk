@@ -268,6 +268,11 @@ var incident_smoke: Node3D
 var incident_secondary := -1
 var incident_secondary_marker: Node3D
 var incident_roadwork: Node3D
+var cargo_scene: Node3D
+var cargo_items: Array[Node3D]=[]
+const CARGO_REACH:=1.55
+const CARGO_X:=2.48
+const CARGO_Z:=[-2.95,2.95]
 var incident_hazard: Node3D
 var incident_label: Label3D
 var pursuit: PursuitSession=PursuitSession.new()
@@ -4804,7 +4809,7 @@ func dispatch_decision_smoke() -> int:
 		probe.reset()
 		assert(probe.decision_text.is_empty())
 		checks+=10
-	print("DISPATCH_DECISION_SMOKE_OK scenarios=7 evidence_gate=true single_context_action=true fixed_service=5s")
+	print("DISPATCH_DECISION_SMOKE_OK scenarios=",DispatchMission.CATALOG.size()," evidence_gate=true single_context_action=true fixed_service=5s")
 	return checks
 
 func realistic_motion_smoke() -> int:
@@ -5901,6 +5906,23 @@ func build_incident_scene() -> void:
 	work_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	incident_roadwork.add_child(work_label)
 	incident_roadwork.visible=false
+	cargo_scene=Node3D.new()
+	incident_scene.add_child(cargo_scene)
+	for i in range(2):
+		var item:=Node3D.new()
+		cargo_scene.add_child(item)
+		cargo_items.append(item)
+		box(item,Vector3(0,0.16,0),Vector3(0.52,0.32,0.39),Color("#dc9e4b") if i==0 else Color("#507782"))
+		box(item,Vector3(0,0.327,0),Vector3(0.14,0.012,0.39),Color("#eee4ba"))
+		var marker:=Label3D.new()
+		marker.position=Vector3(0,0.94,0)
+		marker.font_size=37
+		marker.modulate=Color("#ffe5ad")
+		marker.pixel_size=0.008
+		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		marker.text="%d / 2"%(i+1)
+		item.add_child(marker)
+	cargo_scene.hide()
 	incident_secondary_marker=Node3D.new()
 	add_child(incident_secondary_marker)
 	box(incident_secondary_marker,Vector3(0,0.48,-2.10),Vector3(1.46,0.14,0.15),Color("#45494d"))
@@ -6452,6 +6474,16 @@ func incident_pair(candidates: Array[int],max_gap:=17.0) -> Vector2i:
 				return Vector2i(first,second)
 	return Vector2i(-1,-1)
 
+# Both interaction points must lie on playable ground before the dispatcher can offer this case.
+func cargo_approach_side(n: Node3D) -> int:
+	for side in [1,-1]:
+		var valid:=true
+		for z in CARGO_Z:
+			var point:=n.to_global(Vector3(CARGO_X*side,0.0,z))
+			if not city_space.foot_open(point): valid=false
+		if valid: return side
+	return 0
+
 func begin_city_incident(chosen: int,scenario: int,secondary: int=-1,max_pair_gap:=17.0) -> bool:
 	if not incident_candidate(chosen) or incident_secondary>=0:
 		return false
@@ -6461,10 +6493,12 @@ func begin_city_incident(chosen: int,scenario: int,secondary: int=-1,max_pair_ga
 			return false
 	elif secondary>=0:
 		return false
-	if not dispatch.begin(chosen,scenario):
-		return false
 	var c: Dictionary=cars[chosen]
 	var n:=c["node"] as Node3D
+	var side:=cargo_approach_side(n) if scenario==DispatchMission.LOST_CARGO else 0
+	if scenario==DispatchMission.LOST_CARGO and side==0: return false
+	if not dispatch.begin(chosen,scenario):
+		return false
 	c["state"]="incident"
 	c["speed"]=0.0
 	incident_secondary=secondary
@@ -6485,6 +6519,11 @@ func begin_city_incident(chosen: int,scenario: int,secondary: int=-1,max_pair_ga
 	incident_medical.visible=scenario==3
 	incident_smoke.visible=scenario==4
 	incident_roadwork.visible=scenario==DispatchMission.ROADWORKS
+	cargo_scene.visible=scenario==DispatchMission.LOST_CARGO
+	if cargo_scene.visible:
+		for i in range(cargo_items.size()):
+			cargo_items[i].position=Vector3(CARGO_X*side,0.0,CARGO_Z[i])
+			cargo_items[i].show()
 	incident_hazard.visible=true
 	incident_label.text="ВЫЗОВ %03d"%dispatch.serial
 	notice="Новый вызов · %s приоритет. Примите или отклоните."%dispatch.priority_name()
@@ -6509,15 +6548,23 @@ func offer_dispatch(kind: int=-1) -> bool:
 		update_hud()
 		return false
 	var pair:=incident_pair(candidates)
+	var cargo_candidates: Array[int]=[]
+	if kind in [-1,DispatchMission.LOST_CARGO]:
+		for i in candidates:
+			if cargo_approach_side(cars[i]["node"] as Node3D)!=0: cargo_candidates.append(i)
 	var scenarios: Array[int]=[]
 	for i in range(DispatchMission.CATALOG.size()):
-		if i!=DispatchMission.MULTI_CRASH or pair.x>=0:
-			scenarios.append(i)
+		if i==DispatchMission.MULTI_CRASH and pair.x<0: continue
+		if i==DispatchMission.LOST_CARGO and cargo_candidates.is_empty(): continue
+		scenarios.append(i)
 	var scenario:=choose_dispatch_scenario(scenarios) if kind<0 else kind
 	if scenario==DispatchMission.MULTI_CRASH:
 		if pair.x<0:
 			return false
 		return begin_city_incident(pair.x,scenario,pair.y)
+	if scenario==DispatchMission.LOST_CARGO:
+		if cargo_candidates.is_empty(): return false
+		return begin_city_incident(cargo_candidates[rng.randi_range(0,cargo_candidates.size()-1)],scenario)
 	return begin_city_incident(candidates[rng.randi_range(0,candidates.size()-1)],scenario)
 
 # Favor the current specialization and avoid immediate repeat calls where possible.
@@ -6537,6 +6584,9 @@ func choose_dispatch_scenario(scenarios: Array[int]) -> int:
 func near_incident() -> bool:
 	if not dispatch.active() or driving:
 		return false
+	var item:=dispatch.cargo_index()
+	if item>=0:
+		return not indoors and cargo_items[item].visible and officer.position.distance_to(cargo_items[item].global_position)<CARGO_REACH
 	var n:=cars[dispatch.target]["node"] as Node3D
 	if officer.position.distance_to(n.position)<9.0:
 		return true
@@ -6560,7 +6610,9 @@ func dispatch_action() -> void:
 		notice="Сначала завершите текущую проверку. Вызов пока ожидает."
 		update_hud()
 		return
+	var item:=dispatch.cargo_index()
 	if dispatch.act(near_incident()):
+		if item>=0: cargo_items[item].hide()
 		if dispatch.phase=="enroute" and dispatch.service_role() in ["ambulance","fire"]:
 			response_retry=0.0
 			spawn_response(dispatch.service_role(),dispatch.target)
@@ -6568,7 +6620,7 @@ func dispatch_action() -> void:
 			incident_cones.visible=dispatch.kind!=2
 		notice=dispatch.instructions()
 	else:
-		notice="Остановитесь, выйдите и подойдите к месту вызова."
+		notice=dispatch.instructions() if item>=0 else "Остановитесь, выйдите и подойдите к месту вызова."
 	update_hud()
 
 func report_dispatch(choice: int) -> void:
@@ -6594,6 +6646,8 @@ func cancel_dispatch() -> void:
 func finish_dispatch(outcome: String) -> void:
 	if not dispatch.active():
 		return
+	if outcome=="complete" and dispatch.kind==DispatchMission.LOST_CARGO and (dispatch.phase!="service" or dispatch.cargo_collected!=2):
+		return
 	if service_radio!=null and outcome not in ["handed_off","shift_end"]:
 		var recorded: String={"complete":"Завершён","declined":"Отклонён","expired":"Предложение истекло"}.get(outcome,"Не выполнен")
 		service_radio.record("police",recorded,dispatch.instructions(),"road:"+str(dispatch.serial))
@@ -6603,22 +6657,33 @@ func finish_dispatch(outcome: String) -> void:
 	var scenario: Dictionary=DispatchMission.CATALOG[dispatch.kind]
 	var reward:=0
 	var result_name: String=outcome
+	var progress: Dictionary={}
 	if outcome=="complete":
+		var before_xp:=career.xp
+		var before_rep:=career.reputation
+		var before_rank:=career.rank_index
+		var before_rewards:=career.pending_rewards
+		var before_calls:=career.calls_done
 		dispatch_done+=1
 		reward=int(scenario["bonus"])
 		dispatch_bonus+=reward
 		career.register_event("dispatch_complete",reward)
 		var profile_pay:=career.award_specialty("dispatch",dispatch.serial,dispatch.kind)
+		if career.calls_done>before_calls:
+			progress={"shift":career.shift_number,"xp":career.xp-before_xp,"rep":career.reputation-before_rep,
+				"rank_before":before_rank,"rank_after":career.rank_index,"bonus":career.pending_rewards-before_rewards}
 		score+=int(scenario["points"])
 		result_name="Выполнен"
-		if dispatch.kind in [2,3,DispatchMission.ROADWORKS]:
+		if dispatch.kind in [2,3,DispatchMission.ROADWORKS,DispatchMission.LOST_CARGO]:
 			c["state"]="drive"
 			c["speed"]=0.0
 			c["recheck_after"]=clock+20.0
 		else:
 			# Fast game service: abstract clearance after the fixed five-second report timer.
 			impound_vehicle(c)
-		notice="Вызов выполнен. +%d очков, +%d AZN бонус."%[int(scenario["points"]),reward]
+		notice="Вызов закрыт. "+dispatch_progress_text(progress,true) if not progress.is_empty() else "Вызов выполнен."
+		if not progress.is_empty() and progress.rank_after>progress.rank_before:
+			notice+=" Повышение: "+career.rank_name()+"."
 		if profile_pay>0: notice+=" Профиль: +%d AZN к расчёту."%profile_pay
 	else:
 		c["state"]="drive"
@@ -6640,6 +6705,8 @@ func finish_dispatch(outcome: String) -> void:
 			result_name="Отклонён"
 			notice="Диспетчер: вызов передан другой смене."
 	dispatch_log.append({"id":dispatch.serial,"kind_id":dispatch.kind,"type":scenario["name"],"plate":String(c["plate"]),"result":result_name,"bonus":reward,"seconds":roundi(dispatch.elapsed),"errors":dispatch.errors})
+	if not progress.is_empty(): dispatch_log.back()["progress"]=progress
+	if dispatch.kind==DispatchMission.LOST_CARGO: dispatch_log.back()["cargo_collected"]=dispatch.cargo_collected
 	dispatch_log.back()["decision"]=dispatch.decision_text
 	dispatch_log.back()["priority"]=dispatch.priority_name()
 	dispatch_log.back()["service"]=response_name(dispatch.service_role())
@@ -6657,6 +6724,7 @@ func finish_dispatch(outcome: String) -> void:
 	incident_secondary=-1
 	incident_secondary_marker.visible=false
 	incident_roadwork.visible=false
+	cargo_scene.hide()
 	if dispatch_log.size()>20:
 		dispatch_log.pop_front()
 	dispatch.reset()
@@ -6703,7 +6771,9 @@ func update_dispatch_hud() -> void:
 		return
 	var c:=cars[dispatch.target]
 	var n:=c["node"] as Node3D
-	overlay.incident_pos=Vector2(n.position.x,n.position.z)
+	var item:=dispatch.cargo_index()
+	var waypoint:=cargo_items[item].global_position if item>=0 else n.position
+	overlay.incident_pos=Vector2(waypoint.x,waypoint.z)
 	if personal_dispatch_active():
 		target_button.visible=false
 		stop_button.visible=false
@@ -6732,6 +6802,22 @@ func update_dispatch_hud() -> void:
 			b.add_theme_font_size_override("font_size",19)
 			place_control(b,Rect2(screen.x-490,screen.y-350+float(i)*64.0,474,56))
 
+func dispatch_progress_text(progress: Dictionary,pending:=false) -> String:
+	return "+%d XP · реп. +%d · %d AZN %s"%[int(progress.get("xp",0)),int(progress.get("rep",0)),int(progress.get("bonus",0)),
+		"к расчёту" if pending else "бонус смены"]
+
+func latest_dispatch_progress() -> String:
+	for i in range(dispatch_log.size()-1,-1,-1):
+		var row: Dictionary=dispatch_log[i]
+		var progress: Variant=row.get("progress")
+		if row.get("result")!="Выполнен" or not progress is Dictionary: continue
+		var before:=clampi(int(progress.get("rank_before",0)),0,CareerState.RANKS.size()-1)
+		var after:=clampi(int(progress.get("rank_after",0)),0,CareerState.RANKS.size()-1)
+		var rank: String=String(CareerState.RANKS[after].name)
+		return "Вызов №%03d, смена %d: %s%s"%[int(row["id"]),int(progress.get("shift",0)),dispatch_progress_text(progress),
+			(" · Повышение: "+rank) if after>before else ""]
+	return ""
+
 func refresh_dispatch_history() -> void:
 	tablet_title.text="ЖУРНАЛ ВЫЗОВОВ · ДИСПЕТЧЕР"
 	var lines: Array[String]=[]
@@ -6740,6 +6826,8 @@ func refresh_dispatch_history() -> void:
 		lines.append("№%03d | %s | %s | %s | +%d AZN | Ошибки: %d"%[row["id"],row["type"],row["plate"],row["result"],row["bonus"],int(row.get("errors",0))])
 		if i==dispatch_log.size()-1 and not String(row.get("decision","")).is_empty():
 			lines.append("Решение: "+String(row["decision"]))
+	var last:=latest_dispatch_progress()
+	if not last.is_empty(): lines.push_front(last)
 	tablet_result.text="\n".join(lines) if not lines.is_empty() else "Вызовов пока нет."
 	tablet_sum.text="Выполнено: %d  |  Не выполнено: %d  |  Бонусы: %d AZN (игровые)"%[dispatch_done,dispatch_failed,dispatch_bonus]
 
@@ -7052,11 +7140,12 @@ func refresh_career() -> void:
 	tablet_title.text="ЛИЧНОЕ ДЕЛО · %s"%career.rank_name()
 	var left:=maxi(0,ceili(CareerState.SHIFT_SECONDS-career.elapsed))
 	var shift_state: String="Завершена" if not career.active else ("Завершите текущий вызов / проверку" if career.due() else "Осталось %02d:%02d"%[left/60,left%60])
+	var latest:=latest_dispatch_progress()
 	var lines: Array[String]=[
 		"Смена №%d · %s · Завершено смен: %d"%[career.shift_number,shift_state,career.shifts_completed],
 		"Опыт: %d XP · Репутация: %d/100 · Личный баланс: %d AZN"%[career.xp,career.reputation,career.balance],
 		"Следующее повышение: "+career.next_rank_text(),
-		"Оклад и коэффициент премии по новому званию действуют с новой смены.",
+		latest if not latest.is_empty() else "Оклад по новому званию действует с новой смены.",
 		"Верные решения: %d · Вызовы: %d · Погони: %d · Ошибки: %d"%[career.correct_cases,career.calls_done,career.chases_done,career.mistakes],
 		"Оклад: %d · Премия: %d · Бонусы вызовов: %d AZN"%[career.shift_salary,career.quality_bonus(),career.pending_rewards],
 		"Задание смены: "+career.objective_text(),
@@ -7065,7 +7154,7 @@ func refresh_career() -> void:
 	if career.active and career.shift_specialty>0: lines.append(career.specialty_progress_text())
 	if not career.statements.is_empty():
 		var last: Dictionary=career.statements.back()
-		lines.append("Последняя выплата: смена %d · %d AZN (надбавка %d · профиль %d · награды %d)"%[last["shift"],last["total"],int(last.get("allowance",0)),int(last.get("specialty_premium",0)),int(last.get("medal_bonus",0))])
+		lines.append("Итог смены %d: %d вызовов · бонусы %d AZN · выплата %d AZN"%[last["shift"],int(last.get("calls",0)),int(last.get("rewards",0)),last["total"]])
 	lines.append("Штрафы не являются личным доходом. Все суммы игровые.")
 	tablet_result.text="\n".join(lines)
 	tablet_sum.text=("К выплате после смены: %d AZN"%career.projected_pay()) if career.active else ("Баланс: %d AZN · Начните новую смену"%career.balance)
@@ -9271,7 +9360,7 @@ func emergency_services_smoke() -> int:
 	return checks
 
 func multi_incident_smoke() -> int:
-	assert(DispatchMission.CATALOG.size()==7 and not dispatch.active())
+	assert(DispatchMission.CATALOG.size()==8 and not dispatch.active())
 	var saved_primary: Dictionary=cars[0].duplicate(true)
 	var saved_secondary: Dictionary=cars[1].duplicate(true)
 	var primary_body:=cars[0]["node"] as Node3D

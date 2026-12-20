@@ -1,3 +1,9 @@
+## 1.7.0-rc.1 (Android Test)
+
+- New ordinary dispatch, Lost Cargo: a real stopped driver and two distinct items. Both must be reached on foot, cleared separately, and confirmed before the lane returns to normal.
+- Completed calls expose the actual experience, reputation, rank change, and bonus credited at shift settlement. Journal totals remain available. The existing profile retains each receipt and prevents replay.
+- Preserves the RC12 walking HUD and RC10 driving cockpit, the Test package/signer, compatibility with existing saves, and remaining roles/calls.
+
 ## 1.6.0-rc.12 (Android Test)
 
 - Restored the RC10 driving cockpit; changed only on-foot guidance, contextual controls and markers.

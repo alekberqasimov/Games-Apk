@@ -1,0 +1,10 @@
+# 1.7.0-rc.1 · Lost Cargo
+
+On a police shift, use the regular radio to request and explicitly accept a call; «Потерянный груз» is one of the ordinary dispatch types, not every call. In this call the two numbered objects are real scene nodes at distinct reachable points beside the stopped car. Approach on foot. The first touch at the car marks arrival, the next two touches work only near the indicated item. Reporting before clearing both cannot finish the case. «Открыть проезд» releases the visible original car after the normal report timer.
+
+The existing journal shows the latest real successful dispatch contribution without replacing the aggregate counts. Career records the actual experience, reputation, any earned promotion and the bonus attributed to the shift. The wallet is credited only when the shift is settled. The saved dispatch receipt records real applied deltas; no new profile format or wallet transaction is fabricated. Cancelling after one item logs an incomplete result without reward and restores the road scene.
+
+## Native evidence
+- Positive and cancelled scenarios use actual InputEventScreenTouch, actual dispatcher offer and acceptance, the off-car control at each distinct item, movement from one to the other, journal/Career, and fresh Godot scene launches using the same isolated saved profile. Test-only fixture starts at 75 XP to check crossing the ordinary 100 XP threshold; the call provides the remaining 25 XP and shows the real promotion. A second completion and second shift settlement are rejected.
+- A native older-profile fixture is created with RC12 and loaded by this candidate, preserving career balance, graphics, controls and fuel. Existing 144 driving and 96 walking layouts and service radio/duty checks still run.
+- An Android Test build is not a physical phone result. On a device, use **Traffic Police Test 1.7.0-rc.1** (not the separate regular installation), update over the current Test build without erasing saves, and reopen the app after completing a call.

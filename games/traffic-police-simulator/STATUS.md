@@ -1,3 +1,13 @@
+# Traffic Police 1.7.0-rc.1 · Patrol dispatch and career
+
+Android Test candidate, code 71, based on published RC12 (2cffdd6171c7f0457b545d3b62e37492de86b53f). An ordinary patrol call, Lost Cargo, only appears where both items can be reached. Accept via radio, find two actual marked objects, remove each in order, and confirm the roadway is reopened. Completion leaves the original driver in the city and records one result.
+
+The journal and Career show the actual experience, reputation, promotion and shift bonus. A separate settlement displays the calls completed and the payout booked. Partial cancellation has no reward; save and restart retain completed credit without duplicates. The cabin and walking HUD layouts are unchanged.
+
+Native Godot 4.8: end-to-end touch, walking to the second item, early-action gating, cancel/reload and paid shift after reload; RC12-created legacy profile loads with its stored settings. Existing render/device/Play claims are separate; physical Android remains pending. [Acceptance](docs/RC170_PATROL_DISPATCH_QA.md).
+
+---
+
 # Traffic Police 1.6.0-rc.12 · Outdoor patrol HUD
 
 New Android Test candidate, code 70. The RC10 driving console source and standard geometry tests are restored unchanged; the RC12 changes are on foot. A small upper-left objective gives the next action, a subdued marker points at the actual destination, and the current usable action occupies the lower right. A small radio stays beside the minimap; walking, job, door, citizen, incident and vehicle actions use the existing game. Ordinary free-roam and open menus do not carry the objective card.
