@@ -1,3 +1,16 @@
+## 1.6.0-rc.12 (Android Test)
+
+- Restored the RC10 driving cockpit; changed only on-foot guidance, contextual controls and markers.
+- Compact task card and own next action; actual work desk/shift/vehicle/call change the content. An available door, patrol car or citizen uses the same existing action in a larger thumb target.
+- Moved the walking radio below the minimap and kept the focused dispatcher and optional crew section. Modal screens, driving and idle free-roam do not retain the briefing.
+
+## 1.6.0-rc.11 (Android Test)
+
+- Contextual first-work guidance and map destination, including actual nearby hire/shift/vehicle actions.
+- Police dispatcher presented before secondary crew controls, without changing the two-tap offer/accept semantics.
+- Separate service and vehicle shortcut groups, secondary switches under «Пульт», and a low live speed/RPM/fuel/gear cluster. Pedal response, steering choices and saved preferences are preserved.
+- Added a native touch regression for the first shift and cockpit; expanded safe-area and crew controls assertions.
+
 ## 1.6.0-rc.10 (Android Test, code 68) · Contextual walking HUD
 
 - Collapsed six secondary settings into one button; reopening the radio or entering the cab closes it.

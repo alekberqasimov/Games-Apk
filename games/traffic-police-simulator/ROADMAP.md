@@ -1,3 +1,11 @@
+## 1.6.0-rc.12: compact field HUD
+
+Next phone check: update the Test app over the previous Test build, then walk during a shift, approach a door, patrol car and citizen, accept a call by radio and check the returned RC10 cockpit. Use a fresh profile only if safe; do not erase existing saves to test first-run hints. Android runtime and production release are separate gates.
+
+## 1.6.0-rc.11: first shift, dispatcher, cockpit
+
+Validate in-place update from RC10 on a real Android Test installation; check the five primary cockpit switches, daylight/night legibility, steering+pedal reach with actual thumbs, small notched windows, and sustained on-device performance. Preserve RC10 as fallback; do not uninstall the Test profile merely to exercise first-run guidance.
+
 ## 1.6.0-rc.10 candidate: contextual HUD
 
 - [Walking HUD regression and phone checks](docs/RC10_CONTEXT_HUD_QA.md). Keep driving and role radio/duty checks.

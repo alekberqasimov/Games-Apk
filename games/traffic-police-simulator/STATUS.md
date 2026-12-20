@@ -1,3 +1,19 @@
+# Traffic Police 1.6.0-rc.12 · Outdoor patrol HUD
+
+New Android Test candidate, code 70. The RC10 driving console source and standard geometry tests are restored unchanged; the RC12 changes are on foot. A small upper-left objective gives the next action, a subdued marker points at the actual destination, and the current usable action occupies the lower right. A small radio stays beside the minimap; walking, job, door, citizen, incident and vehicle actions use the existing game. Ordinary free-roam and open menus do not carry the objective card.
+
+Native Godot 4.8 tests cover the first shift and live touch on desk, shift, vehicle, radio, door and citizen; 144 driving and 96 walking layouts; scope of Android checks is recorded separately. No personal phone test or public release. No save schema changes or automatic employment. See [RC12 field HUD acceptance](docs/RC12_FIELD_HUD_QA.md).
+
+---
+
+# Traffic Police 1.6.0-rc.11 · First shift and driving instruments
+
+Android Test candidate, code 69 on the RC10 Test package, based on verified RC10 `f412fd26312e2450f37fee157bf3a9c5b45334c4`. No change to main, save schema, release signing or Google Play. First-time players see the nearest work desk and its map marker. Arriving at a different base still allows their own choice. Police duty and entering a patrol vehicle are explicitly named; the dispatcher's next action is above folded crew commands. Driving opens a new five-shortcut layout with a low central cluster and a secondary switch panel, not a fullscreen menu.
+
+Native Godot 4.8 (Dot): complete first-shift touch route, 144 driving layouts, 96 walking layouts, police/medical/fire dispatch and duty flows, four specialty scenarios, and general smoke passed. Real Android installation, physical phone readability, update-over-install, thermal behavior, and Play certification remain unverified. The local virtual display could not accept a connection; these checks are headless, not screenshots. See [RC11 QA](docs/RC11_FIRST_SHIFT_COCKPIT.md). APK publication and any CI result must be checked independently.
+
+---
+
 # Traffic Police 1.6.0-rc.10 · Contextual walking HUD
 
 Android Test candidate, code 68, based on published RC9 `b273035ba69e38feab21808afe31031bd83af2ad`. Secondary settings are collapsed under «Настройки» while walking. Proximity-based vehicle and building controls and role radio stay separate. No production, package ID, signer or save schema change.

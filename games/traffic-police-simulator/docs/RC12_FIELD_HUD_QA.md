@@ -1,0 +1,9 @@
+# RC12: field HUD (concept 02)
+
+Outside a vehicle only: the top-left briefing has a title and one next action. The location comes from the actual nearest work desk, police/civilian base, vehicle or a real accepted dispatch. The map and optional visible world diamond show that same position; the marker clears on arrival, modal takeover or re-entry into the cab. Without a current objective, the panel is hidden. Existing detailed UI remains where necessary (interiors or active complex cases).
+
+The lower-right slot moves an already available action; it never creates a duplicate or opens a door, car, record, call or job automatically. Nearby doors and citizens use the proven original handlers. The left joystick stays untouched. Opening a radio, tablet or settings hides the contextual emphasis, and optional crew commands stay behind their section. Driving console source and the original layout test are exactly RC10.
+
+Godot 4.8 acceptance uses native transformed touch, real dialogs and real scene positions. A few fixture positions are advanced directly to avoid walking the entire city. The tests verify the small briefing, action bounds/ownership, joystick movement, actual hiring and shift, vehicle entry/exit, exact radio offer/accept, door entry, and citizen tablet. The unchanged driving test covers 144 viewport/inset/steering/control-size combinations, and the walking test covers 96 view/profile/context combinations. No screenshot or physical Android result is implied.
+
+Phone procedure: open **Traffic Police Test 1.6.0-rc.12** (not the separate regular app). On foot, check the upper-left step and the large action that appears only near something usable. Approach the patrol car and enter; compare the original RC10 driving HUD. Do not uninstall a previous Test installation to test new-player guidance. Physical readability, update-over-install, long play and Android 16 KiB runtime remain pending.

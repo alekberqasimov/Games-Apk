@@ -17,6 +17,10 @@ var lantern_pos:=Vector2.INF
 var foot_patrol_positions: Array[Vector2]=[]
 var street_crime_visible:=false
 var street_crime_pos:=Vector2.ZERO
+var foot_goal_visible:=false
+var foot_goal_pos:=Vector2.ZERO
+var foot_world_visible:=false
+var foot_world_pos:=Vector2.ZERO
 var target_visible:=false
 var pursuit_active:=false
 var incident_visible:=false
@@ -79,6 +83,9 @@ func _draw() -> void:
 		draw_circle(knob,27.0,Color("#18354ed9"))
 		draw_circle(knob,24.0,Color("#c6d8dfaf"))
 		draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
+	if not driving and foot_world_visible:
+		var q:=foot_world_pos
+		draw_colored_polygon(PackedVector2Array([q+Vector2(0,5),q+Vector2(-7,-2),q+Vector2(0,-9),q+Vector2(7,-2)]),Color("#a7e8d0df"))
 	draw_rect(map_rect,Color("#172c35d9"))
 	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
 	if indoors:
@@ -180,6 +187,10 @@ func _draw() -> void:
 	if target_visible:
 		draw_circle(map_point(target_pos),6.0 if pursuit_active else 4.5,Color("#ff665e") if pursuit_active else Color("#f5c66d"))
 	draw_rect(Rect2(map_point(patrol_pos)-Vector2(3.0,3.0),Vector2(6.0,6.0)),Color("#4992e1"))
+	if not driving and foot_goal_visible:
+		var spot:=map_point(foot_goal_pos)
+		draw_circle(spot,8.3,Color("#b5f3dcb0"),false,1.5,true)
+		draw_circle(spot,3.0,Color("#b5f3dc"))
 	var here:=map_point(player_pos)
 	draw_circle(here,4.8,Color("#63d7ec"))
 	var forward:=Vector2(-sin(player_yaw),-cos(player_yaw))

@@ -41,6 +41,10 @@ func probe() -> void:
 	tap(g.dispatch_request_button.get_global_rect().get_center())
 	for i in range(4): await process_frame
 	check(g.radio_panel.visible,"HUD button must open radio")
+	check(not g.radio_units.visible and g.radio_crew_toggle.visible,"crew tools start collapsed")
+	tap(g.radio_crew_toggle.get_global_rect().get_center())
+	for i in range(3): await process_frame
+	check(g.radio_units.visible and g.radio_menu_actions[3].visible,"real crew toggle restores commands")
 	# Restrict visible height as on a short landscape display so the target really requires scrolling.
 	g.radio_panel.size.y=310
 	for i in range(3): await process_frame

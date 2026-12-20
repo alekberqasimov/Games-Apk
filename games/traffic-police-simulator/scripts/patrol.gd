@@ -211,6 +211,8 @@ var radio_menu_actions: Array[Button]=[]
 var radio_info: Label
 var radio_service_info: Label
 var radio_units: OptionButton
+var radio_crew_toggle: Button
+var radio_crew_open:=false
 var radio_buttons: Array[Button]=[]
 var radio_selected_unit: int=-1
 var radio_pending: Array[int]=[]
@@ -410,6 +412,8 @@ var graphics_floor:=0
 var sun_light: DirectionalLight3D
 var overlay: MobileOverlay
 var hud_panel: ColorRect
+const FootObjectiveHud=preload("res://scripts/foot_objective_hud.gd")
+var foot_objective=FootObjectiveHud.new()
 var foot_tools_button: Button
 var foot_tools_open:=false
 var view_button: Button
@@ -2872,6 +2876,7 @@ func build_hud() -> void:
 	hud_panel.color=Color("#172a38c9")
 	hud_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	ui.add_child(hud_panel)
+	foot_objective.install(self)
 	status=label_at("FIRST PATROL",Rect2(25,18,635,30),23)
 	evidence=label_at("",Rect2(25,52,635,72),18)
 	hint=label_at("",Rect2(305,552,640,75),20)
@@ -3079,6 +3084,8 @@ func apply_layout(size: Vector2) -> void:
 	layout_tablet(size)
 	if driving:
 		dash.layout(size)
+	else:
+		foot_objective.relayout()
 	overlay.queue_redraw()
 
 func toggle_foot_tools() -> void:
@@ -3097,6 +3104,7 @@ func sync_foot_tools() -> void:
 	for control in [view_button,sensitivity_button,quality_button,reset_button]:
 		control.visible=field and foot_tools_open
 	weather_button.visible=field and foot_tools_open and not indoors
+	foot_objective.refresh()
 
 func open_professions() -> void:
 	if not employment.visible_controls(self): return
@@ -3112,6 +3120,7 @@ func open_city_shop() -> void:
 	clear_touches()
 	notice="Покупки доступны у стойки."
 	profession_select.present(true)
+	foot_objective.refresh()
 
 func close_professions() -> void:
 	if not profession_select.visible: return
@@ -3365,7 +3374,7 @@ func refresh_taxi_hud() -> void:
 	if profession=="police" and not employment.personal_driving:
 		taxi_button.visible=false
 		status.text="ДПС · %s · %d XP · реп. %d/100"%[career.rank_name(),career.xp,career.reputation] if not pursuit.active() else status.text
-		if not pursuit.active(): evidence.text+="\nРост: "+career.next_rank_short()
+		if not pursuit.active(): evidence.text+="\\nРост: "+career.next_rank_short()
 		if not driving and employment.near_personal(self):
 			enter_button.visible=true
 			enter_button.text="Личная машина"
@@ -3492,7 +3501,7 @@ func update_hud() -> void:
 	release_button.visible=false
 	history_button.visible=not driving
 	enter_button.visible=driving or nearby_patrol_car()
-	enter_button.text="Выйти" if driving else "Сесть"
+	enter_button.text="Выйти" if driving else "В патрульную"
 	enter_button.disabled=profession=="taxi" and driving and absf(patrol_car.speed)>0.45
 	gas_button.visible=driving
 	brake_button.visible=driving
@@ -3623,6 +3632,7 @@ func update_hud() -> void:
 	overlay.fuel_points=fuel_stops.map_points()
 	fuel_stops.refresh_hud(fuel_button)
 	roadside_fuel.update_hud(roadside_fuel_button)
+	foot_objective.before_driving()
 	dash.sync()
 	sync_foot_tools()
 	overlay.queue_redraw()
@@ -5948,7 +5958,13 @@ func build_radio_panel() -> void:
 	stack.add_child(radio_units)
 	radio_buttons.append(radio_units)
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
-	radio_menu_button(stack,"Принять / запросить вызов",service_radio.accept_dispatch)
+	var primary:=radio_menu_button(stack,"Принять / запросить вызов",service_radio.accept_dispatch)
+	stack.move_child(primary,radio_info.get_index()+1)
+	radio_crew_toggle=service_button(stack,"Экипажи и команды",func():
+		radio_crew_open=not radio_crew_open
+		refresh_radio_panel()
+	)
+	stack.move_child(radio_crew_toggle,primary.get_index()+1)
 	specialty_radio_button=Button.new()
 	specialty_radio_button.custom_minimum_size=Vector2(0,48)
 	hud_button_style(specialty_radio_button,"radio")
@@ -6027,6 +6043,7 @@ func toggle_radio_panel() -> void:
 		update_hud()
 		return
 	clear_touches()
+	radio_crew_open=false
 	radio_panel.show()
 	radio_scroll.scroll_vertical=0
 	radio_close_float.show()
@@ -6046,10 +6063,13 @@ func toggle_autonomous_patrol() -> void:
 
 func refresh_radio_panel(refresh_roster:=true) -> void:
 	var police:=profession=="police"
-	radio_units.visible=police
+	radio_crew_toggle.visible=police
+	radio_crew_toggle.text="Свернуть команды экипажей" if radio_crew_open else "Экипажи и команды ▾"
+	radio_units.visible=police and radio_crew_open
 	radio_service_info.visible=police
 	if police: radio_service_info.text=service_radio.summary()
-	for action in radio_menu_actions: action.visible=police
+	for i in range(radio_menu_actions.size()):
+		radio_menu_actions[i].visible=police and (radio_crew_open or i not in [1,3,4,5,6,7])
 	specialty_radio_button.visible=police and career.shift_specialty>0 and career.active and service_radio.enabled()
 	specialty_radio_button.disabled=not career.can_accept()
 	specialty_radio_button.text="Профиль: "+String(CareerState.SPECIALTY_WORK[career.shift_specialty])
@@ -6109,9 +6129,11 @@ func refresh_radio_panel(refresh_roster:=true) -> void:
 	radio_menu_actions[5].disabled=not controls_available or career.rank_index<9 or radio_units.item_count==0
 	radio_menu_actions[7].disabled=not controls_available or career.rank_index<7
 	radio_menu_actions[7].text="Автопатруль: выключить" if autonomous_patrol_enabled else "Автопатруль: включить"
-	radio_info.text="РАЦИЯ | Вызовы: %d | Экипажи: %d | Назначены: %d\nУспешно: %d | Отозвано: %d | Сбоев: %d\nАвтопатруль: %s, проверок: %d / %d\n%s\n%s"%[radio_pending.size(),radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed,crew_radio_recalled,crew_radio_failed,"ВКЛ" if autonomous_patrol_enabled else "ВЫКЛ",autonomous_patrol_completed,autonomous_patrol_cases,"Команды зависят от звания и активной смены." if not controls_available or career.rank_index<7 else "Выберите экипаж для назначения.",notice]
-	if not unavailable.is_empty():
-		radio_info.text+="\nДиспетчер: "+unavailable
+	radio_info.text="ДИСПЕТЧЕР  /  ДПС"
+	if not unavailable.is_empty(): radio_info.text+="\\n"+unavailable
+	elif dispatch.phase=="offered": radio_info.text+="\\nВызов предложен. Нажмите «Принять вызов»."
+	else: radio_info.text+="\\nЗапросите вызов, затем подтвердите его здесь."
+	if radio_crew_open: radio_info.text+="\\nЭкипажи: %d · Назначены: %d · Завершили: %d"%[radio_units.item_count,crew_radio_jobs.size(),crew_radio_completed]
 	radio_panel.size=Vector2(minf(560.0,overlay.size.x-32.0),minf(530.0,overlay.size.y-44.0))
 	radio_panel.position=(overlay.size-radio_panel.size)*0.5
 	radio_close_float.position=Vector2(minf(overlay.size.x-185.0,radio_panel.position.x+radio_panel.size.x-180.0),maxf(6.0,radio_panel.position.y-48.0))
@@ -7000,6 +7022,7 @@ func start_career_shift() -> void:
 	if not test_mode and not preview_mode:
 		sync_citizen_roles()
 	next_dispatch_at=clock+5.0
+	foot_objective.vehicle_intro_until=clock+22.0
 	notice="Смена %d начата. Удачного патрулирования."%career.shift_number
 	if not test_mode and not preview_mode:
 		save_profile()
