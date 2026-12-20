@@ -74,7 +74,12 @@ func run_call(expected: int,physical_road: bool) -> void:
 	if not g.dispatch.active(): return
 	var money: int=g.career.balance
 	var pre: int=g.career.specialty_premium()
-	tap(g.dispatch_action_button)
+	var serial: int=g.dispatch.serial
+	check(g.radio_panel.visible and not g.dispatch_action_button.visible and not g.dispatch_cancel_button.visible and not g.overlay.incident_visible,"profile proposal stays only in the dispatcher, no detached action or premature route marker")
+	check(g.radio_info.text.contains("%03d"%serial) and g.radio_info.text.contains(g.dispatch.incident_title()),"real profile serial and incident are displayed before accepting")
+	var accept: Button=g.radio_menu_actions[0]
+	tap(accept)
+	check(not g.radio_panel.visible and g.dispatch.serial==serial,"separate real tap accepts exactly the shown request and dismisses radio")
 	check(g.dispatch.phase=="enroute" and not g.navigation_goal().is_empty() and g.career.specialty_premium()==pre,"accept builds route without paying")
 	var target: Node3D=g.cars[g.dispatch.target].node
 	var direction: Vector3=g.roads.direction_vector(int(g.roads.edges[int(g.cars[g.dispatch.target].edge)].dir))

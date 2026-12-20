@@ -69,8 +69,12 @@ func run() -> void:
 		g.update_hud()
 		tap(g.enter_button)
 		check(g.offer_dispatch(0),"native dispatch fixture")
-		tap(g.dispatch_action_button)
-		check(g.dispatch.active(),"native live unfinished case")
+		var serial: int=g.dispatch.serial
+		tap(g.dispatch_request_button)
+		for i in range(5): await process_frame
+		check(g.radio_panel.visible and not g.dispatch_action_button.visible,"offer is owned by radio inside the patrol car")
+		tap(g.radio_menu_actions[0])
+		check(g.dispatch.phase=="enroute" and g.dispatch.serial==serial and not g.radio_panel.visible,"real touch accepts the same unfinished case")
 		g.career.register_event("dispatch_complete",100) # fixture for an earlier paid-eligible completion
 	else:
 		tap(g.taxi_button)

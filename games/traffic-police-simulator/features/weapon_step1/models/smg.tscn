@@ -1,0 +1,35 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="StandardMaterial3D" id="color"]
+albedo_color = Color(0.6588, 0.8000, 0.6000, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="base"]
+albedo_color = Color(0.13, 0.20, 0.25, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="piece0"]
+material = SubResource("color")
+size = Vector3(0.14, 0.135, 0.43)
+
+[sub_resource type="BoxMesh" id="piece1"]
+material = SubResource("base")
+size = Vector3(0.102, 0.14, 0.15)
+
+[sub_resource type="BoxMesh" id="piece2"]
+material = SubResource("base")
+size = Vector3(0.085, 0.12, 0.105)
+
+[node name="StylizedProp" type="Node3D"]
+
+[node name="Part0" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.03, 0)
+mesh = SubResource("piece0")
+
+[node name="Part1" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.1, 0.02)
+mesh = SubResource("piece1")
+
+[node name="Part2" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.06, 0.17)
+mesh = SubResource("piece2")

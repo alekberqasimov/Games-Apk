@@ -60,7 +60,6 @@ var parked_bodies: Array[Node3D]=[]
 var moving_contacts: Array[Node3D]=[]
 const SocialDispatch=preload("res://scripts/social_dispatch.gd")
 var social_dispatch:=SocialDispatch.new()
-var social_accept_button: Button
 var social_cancel_button: Button
 var stagger_until:=-1.0
 const CityEmployment=preload("res://scripts/city_employment.gd")
@@ -210,6 +209,7 @@ var radio_close_float: Button
 var radio_menu_actions: Array[Button]=[]
 var radio_info: Label
 var radio_service_info: Label
+var radio_decline_offer_button: Button
 var radio_units: OptionButton
 var radio_crew_toggle: Button
 var radio_crew_open:=false
@@ -291,6 +291,19 @@ var red_events := 0
 var yield_events := 0
 var lane_change_events := 0
 const AMBIENT_PATROL_COUNT := 8
+# One stable circuit per ordinary unit, in startup slot order. All IDs refer to
+# existing directed road edges, with a legal connector between adjacent goals.
+# Neither the reserve's routing nor assignments change these original circuits.
+const AMBIENT_PATROL_CIRCUITS := [
+	[98,112,117,55], # cars: western district
+	[58,99,114,121], # northeast boundary
+	[14,6,3,11], # northeast centre
+	[62,31,71,67], # southwest
+	[65,79,75,34], # southeast boundary
+	[23,19,11,15], # southeast centre
+	[69,17,8,12,33,74], # motorcycles: park / central approach
+	[73,75,23,33], # south / central approach
+]
 var ambient_patrol_ids: Array[int]=[]
 var incident_detours := 0
 var lane_change_checks := 0
@@ -425,6 +438,8 @@ const FieldEquipmentTray=preload("res://scripts/field_equipment_tray.gd")
 var equipment_tray=FieldEquipmentTray.new()
 const PrivateCarMarket=preload("res://scripts/private_car_market.gd")
 var private_market=PrivateCarMarket.new()
+const PlayerLoadout=preload("res://features/weapon_step1/PlayerLoadout.gd")
+var player_gear=PlayerLoadout.new()
 const FootObjectiveHud=preload("res://scripts/foot_objective_hud.gd")
 var foot_objective=FootObjectiveHud.new()
 var foot_tools_button: Button
@@ -501,6 +516,7 @@ func _ready() -> void:
 	impulse_marker.setup(self)
 	equipment_tray.install(self)
 	private_market.install(self)
+	player_gear.install(self)
 	layout_hud()
 	if not test_mode and not preview_mode and not route_qa:
 		career.review_enabled=true
@@ -1019,7 +1035,7 @@ func configure_city_traffic() -> void:
 		c["red_junction"]=-1
 		c["peak"]=0.0
 		c["recheck_after"]=1.0e9
-		c["patrol_goals"]=[0,24,46,72] if i==0 else [8,35,66,90]
+		c["patrol_goals"]=AMBIENT_PATROL_CIRCUITS[i].duplicate()
 		c["patrol_goal_index"]=0
 		c["patrol_visits"]=0
 		if not c["turning"] and int(c.get("change_to",-1))<0:
@@ -1602,6 +1618,7 @@ func clear_touches() -> void:
 	wheel_angle=0.0
 	look_touches.clear()
 	action_touches.clear()
+	player_gear.intent.clear()
 	radio_primary_intents.clear()
 	radio_finger=NO_TOUCH
 	radio_dragging=false
@@ -1615,6 +1632,10 @@ func clear_touches() -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED]: service_door.dismiss()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		if is_instance_valid(player_gear.anchor):
+			player_gear.cancel_active()
+			player_gear.expanded=false
+			player_gear.refresh()
 		desktop_service_press=null
 		if what==NOTIFICATION_APPLICATION_PAUSED:
 			application_suspended=true
@@ -1664,6 +1685,10 @@ func hit_button(pos: Vector2) -> Button:
 				continue
 			if button_hit_at(b,pos):
 				return b
+		return null
+	if player_gear.modal():
+		for gear_button in player_gear.modal_actions():
+			if button_hit_at(gear_button,pos): return gear_button
 		return null
 	var candidates: Array[Button]=tablet_buttons if tablet_open or history_open else action_buttons
 	for b in candidates:
@@ -1719,12 +1744,13 @@ func touch_begin(id: int, pos: Vector2) -> void:
 		radio_dragging=false
 	if b!=null:
 		action_touches[id]=b
-		if radio_panel.visible and profession=="police" and b==radio_menu_actions[0] and not b.disabled:
+		player_gear.capture_press(id,b)
+		if radio_panel.visible and profession=="police" and b in [radio_menu_actions[0],radio_decline_offer_button] and not b.disabled:
 			radio_primary_intents[id]=radio_primary_intent()
 		if not b.disabled and b.has_meta("hold_key"):
 			set_hold(String(b.get_meta("hold_key")),true)
 		return
-	if profession_select.visible or tablet_open or history_open or (is_instance_valid(radio_panel) and radio_panel.visible):
+	if profession_select.visible or tablet_open or history_open or player_gear.modal() or (is_instance_valid(radio_panel) and radio_panel.visible):
 		return
 	if (not driving or drive_mode!=1) and pos.distance_to(joy_center)<=overlay.joy_radius+(17.0 if driving else 35.0) and joy_id==NO_TOUCH:
 		joy_id=id
@@ -1791,6 +1817,7 @@ func touch_end(id: int, pos: Vector2, cancelled: bool=false) -> void:
 	elif action_touches.has(id):
 		var b: Button=action_touches[id]
 		action_touches.erase(id)
+		if player_gear.release_press(id,b,not cancelled and is_instance_valid(b) and not b.disabled and hit_button(pos)==b): return
 		if is_instance_valid(b) and b.has_meta("hold_key"):
 			set_hold(String(b.get_meta("hold_key")),action_touches.values().has(b))
 			return
@@ -1816,6 +1843,17 @@ func _input(event: InputEvent) -> void:
 		close_professions()
 		get_viewport().set_input_as_handled()
 		return
+	if player_gear.modal() and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		player_gear.close_access()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"interact") and not event.is_echo() and not player_gear.modal() and not player_gear._where().is_empty():
+		player_gear.open_access()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action(&"aim") and player_gear.desktop_aim(event.is_pressed()):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
 			touch_begin(event.index,(ui.transform.affine_inverse()*event.position))
@@ -1834,7 +1872,10 @@ func _input(event: InputEvent) -> void:
 				# Native Button mouse focus is lost when a service HUD refreshes.
 				# Keep a single press owner; revalidate against the current modal
 				# and enabled state on release, not against yesterday's HUD.
-				if hit in [taxi_button,station_button,dispatch_request_button,end_shift_button,handback_button]:
+				if hit!=null and hit.has_meta(&"gear_item"):
+					touch_begin(MOUSE_TOUCH,point)
+					get_viewport().set_input_as_handled()
+				elif hit in [taxi_button,station_button,dispatch_request_button,end_shift_button,handback_button]:
 					if is_instance_valid(hit) and not hit.disabled: desktop_service_press=hit
 					get_viewport().set_input_as_handled()
 				elif hit==null:
@@ -1899,7 +1940,7 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 		return
 	var motion:=Vector3(input.x,0,input.y).limit_length(1.0).rotated(Vector3.UP,yaw)
 	var speed:=2.05 if clock<stagger_until else (7.5 if running else 3.6)
-	var step:=motion*speed*minf(dt,0.20)
+	var step:=motion*speed*player_gear.walk_scale()*minf(dt,0.20)
 	var start:=officer.position
 	var count:=maxi(1,ceili(step.length()/0.17))
 	step/=float(count)
@@ -1924,7 +1965,8 @@ func move_officer(input: Vector2, dt: float, running: bool) -> void:
 		arms[i].rotation.x=lerpf(arms[i].rotation.x,-signed_swing*0.8,clampf(dt*14.0,0.0,1.0))
 
 func _physics_process(dt: float) -> void:
-	if test_mode or preview_mode or application_suspended or profession_select.visible:
+	player_gear.tick(dt)
+	if test_mode or preview_mode or application_suspended or profession_select.visible or player_gear.modal():
 		return
 	if indoors: interiors.tick(dt,officer.position,station)
 	update_career(dt)
@@ -2253,7 +2295,7 @@ func update_camera(dt: float) -> void:
 		update_vehicle_camera(dt)
 		return
 	patrol_car.set_inside(false)
-	camera.fov=lerpf(camera.fov,65.0,1.0-exp(-dt*4.0))
+	camera.fov=lerpf(camera.fov,player_gear.fov(65.0),1.0-exp(-dt*4.0))
 	var aim:=officer.position+Vector3(0,1.35,0)
 	var elevation:=maxf(0.09,pitch)
 	var offset:=Vector3(0,sin(elevation)*camera_distance,cos(elevation)*camera_distance).rotated(Vector3.UP,yaw)
@@ -2711,13 +2753,14 @@ func resolve_case(action: String) -> void:
 	update_hud()
 
 
-func save_profile() -> Error:
+func save_profile(report_error: bool=true) -> Error:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("career","score",score)
 	cfg.set_value("progression","state",career.serialize())
 	cfg.set_value("garage","state",fleet.serialize())
 	cfg.set_value("civilian_taxi","state",taxi.saved())
 	cfg.set_value("employment","state",employment.saved(self))
+	if is_instance_valid(player_gear.anchor): player_gear.store(cfg)
 	cfg.set_value("service_radio","history",service_radio.saved())
 	service_radio.reserve.store(cfg)
 	cfg.set_value("impulse_marker","state",impulse_marker.save_data())
@@ -2747,7 +2790,8 @@ func save_profile() -> Error:
 	cfg.set_value("graphics","mode","auto" if graphics_auto else "manual")
 	cfg.set_value("graphics","auto_floor",graphics_floor)
 	var result:=ProfileStore.save(cfg)
-	if result!=OK:
+	if result==OK and is_instance_valid(player_gear.anchor): player_gear.saved_ok()
+	if result!=OK and report_error:
 		push_warning("Profile checkpoint could not be saved: "+error_string(result))
 		notice="Не удалось сохранить прогресс. Предыдущее сохранение не изменено."
 	return result
@@ -2843,6 +2887,7 @@ func load_profile() -> void:
 		ultra_low=bool(cfg.get_value("graphics","ultra_low",false))
 		graphics_auto=cfg.get_value("graphics","mode","manual")=="auto"
 		graphics_floor=clampi(int(cfg.get_value("graphics","auto_floor",0)),0,1)
+		player_gear.restore(cfg)
 
 func label_at(text_value: String, rect: Rect2, font_size: int) -> Label:
 	var l:=Label.new()
@@ -2995,9 +3040,7 @@ func build_hud() -> void:
 	hud_button_style(dispatch_request_button,"radio")
 	build_radio_panel()
 	dispatch_action_button=button_at("Принять вызов",Rect2(0,0,240,62),dispatch_action)
-	social_accept_button=button_at("Принять вызов",Rect2(0,0,205,48),func(): social_dispatch.accept())
-	social_cancel_button=button_at("Пропустить",Rect2(0,0,205,48),func(): social_dispatch.clear_call("Вызов пропущен без начисления.",false))
-	hud_button_style(social_accept_button,"radio")
+	social_cancel_button=button_at("Снять соцвызов",Rect2(0,0,205,48),func(): social_dispatch.clear_call("Вызов пропущен без начисления.",false))
 	hud_button_style(social_cancel_button,"default")
 	custody_action_button=button_at("Задержанный",Rect2(0,0,240,62),custody_action)
 	terminal_style(custody_action_button,"primary")
@@ -3102,7 +3145,6 @@ func apply_layout(size: Vector2) -> void:
 	place_control(dispatch_request_button,Rect2(w-164,234,148,50))
 	if is_instance_valid(radio_panel) and radio_panel.visible:
 		refresh_radio_panel()
-	place_control(social_accept_button,Rect2(w-369,290,208,47))
 	place_control(social_cancel_button,Rect2(w-369,342,208,47))
 	place_control(dispatch_action_button,Rect2(w-256,h-297,240,62))
 	place_control(custody_action_button,Rect2(w-256,h-297,240,62))
@@ -3131,6 +3173,7 @@ func apply_layout(size: Vector2) -> void:
 		foot_objective.relayout()
 	equipment_tray.layout()
 	private_market.layout()
+	player_gear.layout()
 	overlay.queue_redraw()
 
 func toggle_foot_tools() -> void:
@@ -3147,6 +3190,8 @@ func sync_foot_tools() -> void:
 	quality_mode_button.visible=field and foot_tools_open
 	equipment_tray.refresh()
 	private_market.refresh()
+	player_gear.sync_role()
+	player_gear.refresh()
 	if driving: return # DriveConsole owns its own controls, including weather.
 	for control in [view_button,sensitivity_button,quality_button,reset_button]:
 		control.visible=field and foot_tools_open
@@ -3492,17 +3537,14 @@ func refresh_taxi_hud() -> void:
 
 func refresh_social_hud() -> void:
 	var field:=profession=="police" and not employment.personal_driving and not indoors and not tablet_open and not history_open and not radio_panel.visible
-	social_accept_button.visible=field and social_dispatch.offered()
-	social_accept_button.disabled=not base_case_clear()
-	social_cancel_button.visible=field and (social_dispatch.offered() or social_dispatch.active())
-	social_cancel_button.text="Пропустить" if social_dispatch.offered() else "Снять соцвызов"
+	social_cancel_button.visible=field and social_dispatch.active()
 	overlay.social_scene_visible=field and social_dispatch.active()
 	overlay.social_points.clear()
 	for z in SocialCity.ZONES:
 		var spot: Vector3=z.center
 		overlay.social_points.append(Vector2(spot.x,spot.z))
 	if not field: return
-	if not social_dispatch.call.is_empty():
+	if social_dispatch.active():
 		var place: Vector3=social_dispatch.scene()
 		overlay.social_scene_pos=Vector2(place.x,place.z)
 		evidence.text=social_dispatch.text()+"\n"+String(SocialCity.ZONES[int(social_dispatch.call.zone)].name)+" · %.0f м"%officer.position.distance_to(place)
@@ -3674,7 +3716,7 @@ func update_hud() -> void:
 	# Set each interactive control once: hide/show in one refresh discards
 	# Godot mouse focus between down and up on desktop.
 	dispatch_request_button.visible=service_radio.enabled() and not (radio_panel.visible or tablet_open or history_open or (driving and dash.settings))
-	dispatch_request_button.text=("Рация (%d)"%radio_pending.size()) if profession=="police" and not radio_pending.is_empty() else "Рация"
+	dispatch_request_button.text="Вызов" if profession=="police" and career.can_accept() and police_offer_pending() else "Рация"
 	if is_instance_valid(impulse_marker.reticle): impulse_marker.refresh()
 	refresh_interior_controls()
 	overlay.fuel_points=fuel_stops.map_points()
@@ -6025,11 +6067,13 @@ func build_radio_panel() -> void:
 	radio_units.item_selected.connect(func(index: int): radio_selected_unit=radio_units.get_item_id(index))
 	var primary:=radio_menu_button(stack,"Принять / запросить вызов",service_radio.accept_dispatch)
 	stack.move_child(primary,radio_info.get_index()+1)
+	radio_decline_offer_button=service_button(stack,"Пропустить",service_radio.decline_police_offer)
+	stack.move_child(radio_decline_offer_button,primary.get_index()+1)
 	radio_crew_toggle=service_button(stack,"Экипажи и команды",func():
 		radio_crew_open=not radio_crew_open
 		refresh_radio_panel()
 	)
-	stack.move_child(radio_crew_toggle,primary.get_index()+1)
+	stack.move_child(radio_crew_toggle,radio_decline_offer_button.get_index()+1)
 	specialty_radio_button=Button.new()
 	specialty_radio_button.custom_minimum_size=Vector2(0,48)
 	hud_button_style(specialty_radio_button,"radio")
@@ -6137,6 +6181,9 @@ func toggle_autonomous_patrol() -> void:
 	notice="Самостоятельное патрулирование: включено." if autonomous_patrol_enabled else "Самостоятельное патрулирование: новые задания отключены."
 	refresh_radio_panel()
 
+func police_offer_pending() -> bool:
+	return traffic_offer_node>=0 or social_dispatch.offered() or dispatch.phase=="offered"
+
 func radio_primary_intent() -> String:
 	if not radio_panel.visible or not service_radio.enabled(): return ""
 	if traffic_offer_node>=0: return "traffic:"+str(traffic_offer_node)
@@ -6147,6 +6194,8 @@ func radio_primary_intent() -> String:
 
 func refresh_radio_panel(refresh_roster:=true) -> void:
 	var police:=profession=="police"
+	radio_decline_offer_button.visible=police and police_offer_pending()
+	radio_decline_offer_button.disabled=not service_radio.enabled()
 	radio_crew_toggle.visible=police
 	radio_crew_toggle.text="Свернуть команды экипажей" if radio_crew_open else "Экипажи и команды ▾"
 	radio_units.visible=police and radio_crew_open
@@ -6186,7 +6235,7 @@ func refresh_radio_panel(refresh_roster:=true) -> void:
 		radio_close_float.position=radio_panel.position+Vector2(radio_panel.size.x-180.0,-48)
 		radio_close_float.size=Vector2(180,44)
 		return
-	radio_service_info.text=details
+	radio_service_info.text=details if radio_pending.is_empty() else details+"\nОчередь диспетчера: %d · ещё не назначены"%radio_pending.size()
 	if refresh_roster:
 		radio_units.clear()
 		for id in ambient_patrol_ids:
@@ -6208,7 +6257,7 @@ func refresh_radio_panel(refresh_roster:=true) -> void:
 	radio_menu_actions[0].tooltip_text=unavailable
 	radio_menu_actions[0].text=service_radio.police_call_caption()
 	radio_menu_actions[2].text="Отменить выезд к пробке" if traffic_job_node>=0 else "Вызов: устранить пробку"
-	radio_menu_actions[2].disabled=traffic_job_node<0 and (not controls_available or not no_open_cases() or dispatch.active() or social_dispatch.offered())
+	radio_menu_actions[2].disabled=traffic_job_node<0 and (not controls_available or not no_open_cases() or dispatch.active() or police_offer_pending())
 	radio_menu_actions[1].disabled=not controls_available or career.rank_index<7 or radio_pending.is_empty()
 	radio_menu_actions[3].disabled=not controls_available or radio_units.item_count==0 or personal_backup_pending()
 	radio_menu_actions[3].text="Подкрепление уже вызвано" if personal_backup_pending() else "Экипаж к моей позиции"
@@ -6224,7 +6273,7 @@ func refresh_radio_panel(refresh_roster:=true) -> void:
 		var junction: Vector3=roads.nodes[traffic_offer_node]
 		radio_info.text+="\nПробка · "+RoadNetwork.district(junction)+" · %.0f м. Принять выезд?"%officer.position.distance_to(junction)
 	elif social_dispatch.offered():
-		radio_info.text+="\n"+social_dispatch.text()
+		radio_info.text+="\n"+social_dispatch.text()+" · %.0f м"%officer.position.distance_to(social_dispatch.scene())
 	elif dispatch.phase=="offered":
 		radio_info.text+="\n№%03d · %s · %.0f м"%[dispatch.serial,dispatch.incident_title(),officer.position.distance_to((cars[dispatch.target]["node"] as Node3D).position)]
 	elif dispatch.active():
@@ -6305,8 +6354,8 @@ func recall_radio_unit() -> void:
 func request_specialty_work() -> void:
 	if profession!="police" or employment.personal_driving or not service_radio.enabled() or not career.can_accept() or career.shift_specialty==0:
 		return
-	close_radio_for_action()
 	if career.shift_specialty==3:
+		close_radio_for_action()
 		if not field_stop_allowed():
 			notice="Перехват: завершите текущую работу или снизьте скорость."
 		else:
@@ -6323,18 +6372,22 @@ func request_specialty_work() -> void:
 		update_hud()
 		return
 	if dispatch.active():
+		close_radio_for_action()
 		notice="Профильный запрос: сначала примите или отклоните текущий вызов." if dispatch.phase=="offered" else "Профильный запрос: завершите текущий вызов."
 		update_hud()
 		return
 	if not dispatch_available():
+		close_radio_for_action()
 		notice="Профильный запрос недоступен, пока открыто другое дело."
 		update_hud()
 		return
 	for kind in career.specialty_calls():
 		if offer_dispatch(kind):
 			career.specialty_offered(kind)
+			if radio_panel.visible: refresh_radio_panel(false)
 			if not test_mode and not preview_mode: save_profile()
 			return
+	close_radio_for_action()
 	notice="Диспетчер: сейчас нет подходящего профильного выезда."
 	update_hud()
 
@@ -6621,7 +6674,7 @@ func begin_city_incident(chosen: int,scenario: int,secondary: int=-1,max_pair_ga
 			cargo_items[i].show()
 	incident_hazard.visible=true
 	incident_label.text="ВЫЗОВ %03d"%dispatch.serial
-	notice="Новый вызов · %s приоритет. Примите или отклоните."%dispatch.priority_name()
+	notice="Диспетчер: поступил новый вызов."
 	update_hud()
 	return true
 
@@ -6891,8 +6944,8 @@ func update_dispatch_hud() -> void:
 	place_control(dispatch_cancel_button,Rect2(screen.x-401,screen.y-297,133,58))
 	for b in dispatch_report_buttons:
 		b.visible=false
-	overlay.incident_visible=dispatch.active()
-	if not dispatch.active():
+	overlay.incident_visible=personal_dispatch_active()
+	if not overlay.incident_visible:
 		return
 	var c:=cars[dispatch.target]
 	var n:=c["node"] as Node3D
@@ -6905,14 +6958,14 @@ func update_dispatch_hud() -> void:
 		doc_button.visible=false
 		history_button.visible=false
 	var distance:=officer.position.distance_to(n.position)
-	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title() if dispatch.phase!="offered" else dispatch.priority_name(),dispatch.remaining]
-	var participants: String=" · 2 автомобиля" if incident_secondary>=0 and dispatch.phase!="offered" else ""
+	status.text="Вызов %03d | %s | %.0f сек."%[dispatch.serial,dispatch.incident_title(),dispatch.remaining]
+	var participants: String=" · 2 автомобиля" if incident_secondary>=0 else ""
 	evidence.text="До места %.0f м  |  %s%s\n%s"%[distance,c["plate"],participants,dispatch.instructions()]
 	dispatch_cancel_button.visible=dispatch.phase!="service"
-	dispatch_cancel_button.text="Отклонить" if dispatch.phase=="offered" else "Отмена"
+	dispatch_cancel_button.text="Отмена"
 	dispatch_action_button.visible=dispatch.phase!="decision"
 	dispatch_action_button.text=dispatch.action_text()
-	dispatch_action_button.disabled=dispatch.phase=="service" or (dispatch.phase!="offered" and not near_incident())
+	dispatch_action_button.disabled=dispatch.phase=="service" or not near_incident()
 	if dispatch.phase=="decision":
 		place_control(dispatch_cancel_button,Rect2(screen.x-147,screen.y-87,130,58))
 		var options:=dispatch.decision_options()

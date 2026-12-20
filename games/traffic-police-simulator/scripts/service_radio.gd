@@ -242,6 +242,18 @@ func police_call_caption() -> String:
 	if g.dispatch.phase=="offered": return "Принять вызов"
 	return "Запросить вызов"
 
+func decline_police_offer() -> void:
+	if g.profession!="police" or not enabled() or not g.radio_panel.visible: return
+	if g.traffic_offer_node>=0:
+		g.traffic_offer_node=-1
+		g.notice="Выезд к пробке пропущен."
+	elif g.social_dispatch.offered():
+		g.social_dispatch.clear_call("Вызов пропущен без начисления.",false)
+	elif g.dispatch.phase=="offered":
+		g.finish_dispatch("declined")
+	else: return
+	g.close_radio_for_action()
+
 func accept_dispatch() -> void:
 	var unavailable:=dispatch_reason()
 	if not unavailable.is_empty():

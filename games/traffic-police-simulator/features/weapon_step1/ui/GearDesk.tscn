@@ -1,0 +1,35 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+bg_color = Color(0.094, 0.157, 0.227, 0.99)
+border_width_left = 1
+border_width_right = 1
+border_width_top = 1
+border_width_bottom = 1
+border_color = Color(0.47, 0.60, 0.64, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_left = 12
+corner_radius_bottom_right = 12
+
+[node name="GearDesk" type="Panel"]
+visible = false
+mouse_filter = 0
+theme_override_styles/panel = SubResource("panel")
+
+[node name="Heading" type="Label" parent="."]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 24
+
+[node name="Message" type="Label" parent="."]
+mouse_filter = 2
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="Rows" type="VBoxContainer" parent="."]
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Back" type="Button" parent="."]
+focus_mode = 0
+text = "Назад"

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://features/weapon_step1/WeaponData.gd" id="1"]
+[ext_resource type="Texture2D" path="res://features/weapon_step1/icons/rifle.svg" id="2"]
+[ext_resource type="PackedScene" path="res://features/weapon_step1/models/rifle.tscn" id="3"]
+[ext_resource type="AudioStream" path="res://features/weapon_step1/ActionCue.wav" id="4"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = &"rifle"
+display_name = "Винтовка · игровой реквизит"
+weapon_type = 3
+damage = 16
+fire_rate = 2.0
+mag_size = 5
+max_ammo = 13
+spread_hip = 0.26
+spread_aim = 0.12
+ammo_caliber = &"5.45"
+icon = ExtResource("2")
+model_scene = ExtResource("3")
+shot_sound = ExtResource("4")
+reload_seconds = 0.75

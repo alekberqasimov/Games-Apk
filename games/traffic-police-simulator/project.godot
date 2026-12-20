@@ -3,10 +3,14 @@ config_version=5
 
 [application]
 config/name="Traffic Police Simulator"
-config/version="1.7.0-rc.4"
+config/version="1.7.0-rc.6"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+Inventory="*res://features/weapon_step1/state/Inventory.gd"
+GameState="*res://features/weapon_step1/state/GameState.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -21,6 +25,11 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 anti_aliasing/quality/msaa_3d=0
+
+[input]
+aim={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+
+interact={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":70)]}
 
 [input_devices]
 pointing/emulate_mouse_from_touch=false

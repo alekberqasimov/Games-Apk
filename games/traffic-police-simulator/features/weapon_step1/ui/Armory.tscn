@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://features/weapon_step1/ui/GearDesk.tscn" id="1"]
+[ext_resource type="Script" path="res://features/weapon_step1/ui/Armory.gd" id="2"]
+
+[node name="Armory" instance=ExtResource("1")]
+script = ExtResource("2")
