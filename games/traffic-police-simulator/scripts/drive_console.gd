@@ -248,7 +248,7 @@ func sync() -> void:
 	keys["flash"].visible=g.can_use_siren()
 	keys["siren"].visible=g.can_use_siren()
 	context.clear()
-	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.fuel_button,g.roadside_fuel_button,g.social_accept_button,g.social_cancel_button]+g.dispatch_report_buttons:
+	for b in [g.radar_button,g.target_button,g.stop_button,g.dispatch_request_button,g.backup_button,g.abort_button,g.custody_action_button,g.dispatch_action_button,g.dispatch_cancel_button,g.taxi_button,g.fuel_button,g.roadside_fuel_button,g.social_cancel_button]+g.dispatch_report_buttons:
 		if b.visible:
 			context.append(b)
 	duty_actions.clear()

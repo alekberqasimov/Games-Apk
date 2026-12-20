@@ -195,13 +195,12 @@ func refresh() -> void:
 			choice=g.taxi_button
 		else:
 			brief("НАЧАЛО СМЕНЫ  /  "+String(employment.PLACES[g.profession]),"Подойдите к своей базе"+short_distance(base),base)
-	elif g.profession=="police" and g.dispatch.active() and g.dispatch.phase not in ["decision","service"]:
+	elif g.profession=="police" and g.personal_dispatch_active() and g.dispatch.phase not in ["decision","service"]:
 		var phase: String=g.dispatch.phase
 		var location: Vector3=(g.cars[g.dispatch.target]["node"] as Node3D).position
 		var caption_line:=g.dispatch.instructions() as String
 		var destination:=Vector3.INF
-		if phase=="offered": caption_line="Откройте рацию или примите вызов."
-		elif phase=="enroute" and not usable(g.dispatch_action_button):
+		if phase=="enroute" and not usable(g.dispatch_action_button):
 			caption_line="Подойдите к отметке"+short_distance(location)
 			destination=location
 		elif usable(g.dispatch_action_button): caption_line="Нажмите «"+g.dispatch_action_button.text+"»."

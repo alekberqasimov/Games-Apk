@@ -90,7 +90,9 @@ func run():
 	# Dedupe and real routing are evidence-based; no handcrafted dispatch object needed.
 	check(calls.offer_from_world() and calls.offered(),"automatic offer from actual world")
 	var offered_zone: int=calls.call.zone
-	tap(g.social_accept_button)
+	tap(g.dispatch_request_button)
+	await process_frame
+	tap(g.radio_menu_actions[0])
 	check(calls.active() and not g.navigation_goal().is_empty() and not calls.offer_from_world(),"accepted call, usable navigation, single live request")
 	tap(g.social_cancel_button)
 	check(calls.call.is_empty() and calls.district_times.get(offered_zone,0.0)>calls.now and not calls.marker.visible,"ignore freely and suppress spam")
@@ -148,7 +150,9 @@ func run():
 	calls.next_offer=0.0
 	calls.last_kind="wanted"
 	check(calls.offer_from_world() and calls.call.kind=="crossing","crossing offer from drunk state")
-	tap(g.social_accept_button)
+	tap(g.dispatch_request_button)
+	await process_frame
+	tap(g.radio_menu_actions[0])
 	inspect_contact(20,13.0,"Установлено опьянение")
 	var fines: int=g.fine_total
 	var wallet: int=g.career.balance

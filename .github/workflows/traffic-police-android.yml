@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "RC4 Android Test only (public test fixture)"
+        description: "RC5 Android Test only (public test fixture)"
         type: choice
         options:
           - test
         default: test
         required: true
   push:
-    branches: ['traffic-police-v1.7.0-rc.4']
+    branches: ['traffic-police-v1.7.0-rc.5']
     paths:
       - 'games/traffic-police-simulator/**'
       - '.github/workflows/traffic-police-android.yml'
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   android:
-    if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.4'
+    if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.5'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -58,8 +58,8 @@ jobs:
           python3 "$GAME/tools/version_preflight.py" "$GAME" "$GITHUB_ENV" "$BUILD_CHANNEL"
           (cd "$GAME/tools" && python3 -m unittest -v test_android_release_readiness test_android_align_unsigned)
           if [ "$BUILD_CHANNEL" = test ]; then
-            PREVIOUS_TEST_RELEASE="827608fdfb639a84c032a2ca4d49e5c3ae5d4760"
-            PREVIOUS_TEST_PATH="$GAME/builds/v1.7.0-rc.3"
+            PREVIOUS_TEST_RELEASE="a93c1443d7a7a13a47e99661ba3a2109a439bf82"
+            PREVIOUS_TEST_PATH="$GAME/builds/v1.7.0-rc.4"
             git fetch --no-tags --depth=1 --filter=blob:none origin "$PREVIOUS_TEST_RELEASE"
             previous_code="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/version.code")"
             previous_cert="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/certificate.sha256")"
@@ -141,7 +141,7 @@ jobs:
           test_cert="$(sha256sum "$RUNNER_TEMP/public-test-certificate.der" | cut -d ' ' -f 1)"
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signature.txt | tr '[:upper:]' '[:lower:]')"
           expected="$test_cert"
-          test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from signed RC3"; exit 1; }
+          test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from signed RC4"; exit 1; }
           package="az.demo.trafficpolice.test"
           [[ "$actual" =~ ^[0-9a-f]{64}$ ]]
           test "$actual" = "$expected" || { echo "::error::APK signer mismatch"; exit 1; }
@@ -216,6 +216,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/patrol-playability-profile"
           TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/patrol-playability-profile" timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/patrol_playability_smoke.gd 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^PLAYABILITY_AUDIT checks_failed=0$' "$RUNNER_TEMP/smoke.log"
+          mkdir -p "$RUNNER_TEMP/single-radio-offer-profile"
+          TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/single-radio-offer-profile" timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/radio_single_offer_smoke.gd 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+          grep '^SINGLE_RADIO_OFFER checks_failed=0$' "$RUNNER_TEMP/smoke.log"
+          for seed in 813004 728931 167031; do
+            mkdir -p "$RUNNER_TEMP/night-patrol-$seed"
+            TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/night-patrol-$seed" timeout 160 "$GODOT" --headless --path "$GAME" --script res://tools/night_ambient_routes_smoke.gd -- "$seed" verify 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
+            grep "^NIGHT_ROUTES_OK seed=$seed verified_circuits=true$" "$RUNNER_TEMP/smoke.log"
+          done
           mkdir -p "$RUNNER_TEMP/shift-dispatch-progress-profile"
           TRAFFIC_QA_PROFILE=isolated XDG_DATA_HOME="$RUNNER_TEMP/shift-dispatch-progress-profile" timeout 90 "$GODOT" --headless --path "$GAME" --script res://tools/shift_dispatch_progress_smoke.gd 2>&1 | tee -a "$RUNNER_TEMP/smoke.log"
           grep '^SHIFT_DISPATCH_PROGRESS_OK' "$RUNNER_TEMP/smoke.log"
@@ -594,7 +602,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.4' && env.BUILD_CHANNEL == 'test'
+        if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.5' && env.BUILD_CHANNEL == 'test'
         shell: bash
         run: |
           set -euo pipefail
@@ -613,7 +621,7 @@ jobs:
           if [ -s dist/zipalign-16k.txt ]; then cp dist/zipalign-16k.txt "$TARGET/"; fi
           if [ -s dist/siren-av/siren-av.log ]; then cp dist/siren-av/siren-av.log "$TARGET/"; fi
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.7.0-rc.4" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.7.0-rc.5" ]; then
             printf 'Godot 4.8 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -624,8 +632,8 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          if [ "$branch" != "traffic-police-v1.7.0-rc.4" ] || [ "$BUILD_CHANNEL" != "test" ]; then
-            echo "::error::Refusing to publish outside the RC4 Android Test branch"
+          if [ "$branch" != "traffic-police-v1.7.0-rc.5" ] || [ "$BUILD_CHANNEL" != "test" ]; then
+            echo "::error::Refusing to publish outside the RC5 Android Test branch"
             exit 1
           fi
           test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
