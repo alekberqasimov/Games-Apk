@@ -50,7 +50,7 @@ func run() -> void:
 	check(inventory.add_ammo(&"invalid_qa_token",2)==0 and not inventory.consume_ammo(&"invalid_qa_token",1),"неизвестный калибр не создаёт запас")
 	check(gear.test_item.scene_file_path.ends_with("/AlcoholTest.tscn") and gear.test_item.has_signal("tested"),"актёр алкотеста из реальной сцены предмета")
 	g.career.balance=300  # Только стартовый баланс подопытного профиля.
-	g.officer.position=g.employment.SHOP
+	g.officer.position=gear.storefront.ACCESS_POINT
 	g.update_hud()
 	check(g.save_profile()==OK,"штатная запись фикстуры")
 	var bindings:=InputMap.action_get_events(&"interact")

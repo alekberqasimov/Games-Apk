@@ -130,11 +130,21 @@ func run() -> void:
 	if continuing:
 		var proof:=ConfigFile.new()
 		check(proof.load(RECEIPT)==OK,"квитанция QA доступна после выхода из процесса")
-		check(g.profession=="none" and not g.duty_shift_active(),"после перезапуска нет службы")
+		check(g.profession=="police" and not g.duty_shift_active(),"после перезапуска сотрудник остаётся в полиции вне смены")
 		check(inv.snapshot()==proof.get_value("qa","gear") and cash_state()==proof.get_value("qa","cash"),"на диске сохранились ровно личные покупки, остатки, деньги, чеки и статистика")
-		check(inv.owned.has("pistol") and inv.owned.has("rifle") and inv.loaned.is_empty() and not inv.available("baton"),"возврат выданного и личное владение после остановки процесса")
+		check(inv.owned.has("pistol") and inv.owned.has("rifle") and inv.loaned.has("knife") and inv.available("baton"),"новый процесс сохранил личное и все выдачи после смены")
 		check(kit.selected.is_empty() and not kit.is_aiming(),"после перезапуска нет активного предмета или застрявшего ввода")
-		report_section("SECOND_OS_PROCESS")
+		if not to_kit("knife"): finish(); return
+		var own: Dictionary=inv.owned.duplicate(true)
+		var ammo: Dictionary=inv.personal_stock.duplicate(true)
+		var personal_mag: Dictionary=inv.personal_mag.duplicate(true)
+		at(g.STATION_POINT)
+		if not visible_tap(g.workplace_button): finish(); return
+		check(g.profession=="police" and inv.loaned.has("knife"),"первое касание подтверждает увольнение, но вещи не снимает")
+		if not visible_tap(g.workplace_button): finish(); return
+		check(g.profession=="none" and inv.loaned.is_empty() and inv.service_mag.is_empty() and inv.service_stock.is_empty(),"подтверждённое увольнение сняло только служебное")
+		check(inv.owned==own and inv.personal_stock==ammo and inv.personal_mag==personal_mag and inv.owned.has("pistol"),"личная копия, запас и заряды прежние")
+		report_section("SECOND_OS_PROCESS_THEN_QUIT")
 		finish()
 		return
 	check(not g.test_mode and not g.preview_mode and not g.route_qa and g.profession=="none","штатный Patrol на новом профиле")
@@ -154,7 +164,7 @@ func economy() -> bool:
 	g.yaw=0.0
 	var door_walk:=false
 	for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-		var near: Vector3=g.employment.SHOP+Vector3(direction.x,0,direction.y)*3.7
+		var near: Vector3=kit.storefront.ACCESS_POINT+Vector3(direction.x,0,direction.y)*3.7
 		at(near)
 		if not g.walkable(near) or kit.access.visible: continue
 		for i in 18:
@@ -166,7 +176,7 @@ func economy() -> bool:
 		if door_walk: break
 	check(door_walk,"пешее движение через штатные коллизии действительно открывает доступ к месту магазина")
 	g.career.balance=0 # Точный бюджет только в вымышленном профиле.
-	if not await open_desk(g.employment.SHOP,"shop"): return false
+	if not await open_desk(kit.storefront.ACCESS_POINT,"shop"): return false
 	var buy: Button=kit.rows["pistol"].action
 	check(buy.disabled and buy.is_visible_in_tree(),"покупка недоступна без средств")
 	var before:=cash_state()
@@ -175,7 +185,7 @@ func economy() -> bool:
 	if not visible_tap(kit.back): return false
 	g.career.balance=540
 	check(g.save_profile()==OK,"отдельный тестовый баланс записан штатным методом")
-	if not await open_desk(g.employment.SHOP,"shop"): return false
+	if not await open_desk(kit.storefront.ACCESS_POINT,"shop"): return false
 	var wallet_before:=cash_state()
 	var inventory_before: Dictionary=inv.snapshot()
 	var stage:=ProjectSettings.globalize_path(Profiles.STAGED)
@@ -417,10 +427,22 @@ func retire() -> bool:
 	var personal: Dictionary=inv.owned.duplicate()
 	var pocket: Dictionary=inv.personal_stock.duplicate()
 	var mags: Dictionary=inv.personal_mag.duplicate()
+	var kept: Dictionary=inv.loaned.duplicate(true)
+	var issued_stock: Dictionary=inv.service_stock.duplicate(true)
+	var issued_mag: Dictionary=inv.service_mag.duplicate(true)
 	at(g.STATION_POINT)
 	if not visible_tap(g.end_shift_button): return false
-	check(not g.duty_shift_active() and not inv.available("baton") and not inv.available("alcohol") and inv.loaned.is_empty() and inv.service_stock.is_empty() and inv.service_mag.is_empty(),"закрытие смены возвращает все выданные предметы и их остатки")
-	check(not is_instance_valid(kit.weapon) and kit.selected.is_empty() and inv.owned==personal and inv.personal_stock==pocket and inv.personal_mag==mags,"служебный предмет снят; личные предметы и магазины не тронуты")
+	check(not g.duty_shift_active() and inv.available("baton") and inv.available("alcohol") and inv.loaned==kept and inv.service_stock==issued_stock and inv.service_mag==issued_mag,"окончание смены сохраняет служебные предметы и реальные остатки")
+	check(inv.owned==personal and inv.personal_stock==pocket and inv.personal_mag==mags,"личные предметы и магазины также не тронуты")
+	if not to_kit("baton"): return false
+	at(g.STATION_POINT)
+	if not await open_desk(g.STATION_POINT,"police"): return false
+	check(kit.rows.knife.action.disabled,"вне смены новую выдачу не открываем")
+	if not visible_tap(kit.back) or not visible_tap(g.shift_board_button): return false
+	if not await open_desk(g.STATION_POINT,"police"): return false
+	check(kit.rows.baton.action.disabled and kit.rows.blue.action.disabled and inv.loaned==kept and inv.service_stock==issued_stock,"новая смена не даёт повторную порцию или копию")
+	if not visible_tap(kit.back) or not visible_tap(g.end_shift_button): return false
+
 	# Для проверки другого отдела выбирается уже существующая специальность, а не вручную выданные предметы.
 	g.career.reputation=80
 	g.career.xp=1600
@@ -437,8 +459,7 @@ func retire() -> bool:
 	if not visible_tap(kit.back): return false
 	at(g.STATION_POINT)
 	if not visible_tap(g.end_shift_button): return false
-	if not visible_tap(g.workplace_button) or not visible_tap(g.workplace_button): return false
-	check(g.profession=="none" and kit.job()==Catalog.Job.NONE and not inv.available("knife") and inv.owned.has("pistol") and inv.owned.has("rifle"),"после увольнения личные покупки остаются, служебное удалено")
+	check(g.profession=="police" and not g.duty_shift_active() and inv.available("knife") and inv.owned.has("pistol") and inv.owned.has("rifle"),"перед рестартом полиция работает, вне смены личные и служебные вещи доступны")
 	check(g.save_profile()==OK,"полный профиль штатно записан для запуска новым процессом")
 	var expected:=ConfigFile.new()
 	expected.set_value("qa","gear",inv.snapshot())

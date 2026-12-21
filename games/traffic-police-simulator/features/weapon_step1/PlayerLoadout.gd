@@ -1,5 +1,6 @@
 extends RefCounted
 ## Мост между действующим Patrol, единственным профилем и изолированным игровым оборудованием.
+const Storefront = preload("res://features/weapon_step1/WeaponStorefront.gd")
 const Catalog = preload("res://features/weapon_step1/LoadoutCatalog.gd")
 const InventoryModel = preload("res://features/weapon_step1/StageInventory.gd")
 const Ammo = preload("res://features/weapon_step1/InventoryAmmo.gd")
@@ -20,11 +21,16 @@ const SMALL_ICONS := {
 	"orange":preload("res://features/weapon_step1/icons/orange.svg"),
 	"alcohol":preload("res://features/weapon_step1/icons/alcohol.svg")
 }
-const CAPS := {"baton":"Дубинка","knife":"Нож","pistol":"Пистолет","rifle":"Винтовка","smg":"ПП","alcohol":"ТЕСТ"}
+const CAPS := {"pistol_ember":"Искра","pistol_slate":"Сланец","rifle_gale":"Вихрь","rifle_guard":"Страж","baton":"Дубинка","knife":"Нож","pistol":"Бриз","rifle":"Пульс","smg":"ПП","alcohol":"ТЕСТ"}
 signal money_changed(balance: int)
 signal job_changed(role: int)
 
 var g
+var storefront := Storefront.new()
+var shop_tabs: Array[Button] = []
+var shop_page := 0
+var kit_page := 0
+var kit_next: Button
 var inventory := InventoryModel.new()
 var test_item: Alcohol
 var exchange_tx := Tx.new()
@@ -72,10 +78,10 @@ func job() -> int:
 	return Catalog.job(g)
 
 func _loan_role() -> int:
-	return job() if g.profession=="police" and g.duty_shift_active() else Catalog.Job.NONE
+	return job() if g.profession=="police" else Catalog.Job.NONE
 
 func _shift() -> int:
-	return int(g.career.shift_number) if g.career.active else 0
+	return int(g.career.shift_number) if g.duty_shift_active() else 0
 
 func install(game) -> void:
 	g=game
@@ -90,6 +96,9 @@ func install(game) -> void:
 	access.name="StageGearNearby"
 	open_kit=g.button_at("Снаряжение",Rect2(),toggle_kit)
 	open_kit.name="StageGearToggle"
+	kit_next=g.button_at("Далее",Rect2(),_next_kit_page)
+	kit_next.name="StageGearNextPage"
+	kit_next.hide()
 	pane=_panel(Color("#142335ee"),Color("#587587"))
 	tally=_label("",17)
 	feedback=_label("",16)
@@ -129,7 +138,8 @@ func install(game) -> void:
 	target=orb
 	orb.name="IntegratedArcadeTarget"
 	orb.position=PRACTICE+Vector3(0,1.30,-2.55)
-	_sign(g.employment.SHOP,"МАГАЗИН СНАРЯЖЕНИЯ",Color("#c6ecd5"))
+	storefront.install(g)
+	g.overlay.weapon_store_pos=Vector2(Storefront.ACCESS_POINT.x,Storefront.ACCESS_POINT.z)
 	_sign(DPS_DESK,"ВЫДАЧА · ДПС",Color("#a5d1ff"))
 	_sign(g.STATION_POINT,"ВЫДАЧА · ПОЛИЦИЯ",Color("#a5d1ff"))
 	_sign(PRACTICE,"ИГРОВАЯ ЗОНА · ФИГУРА",Color("#abd8e8"))
@@ -171,6 +181,15 @@ func _build_desk(key: String,scene: PackedScene) -> void:
 	var close: Button=panel.get_node("Back")
 	g.hud_button_style(close,"default")
 	close.pressed.connect(close_access)
+	if key=="shop":
+		for page in range(Catalog.SHOP_PAGES.size()):
+			var tab:=Button.new()
+			tab.name="WeaponStorePage%d"%page
+			tab.text=["Каталог 1","Каталог 2"][page]
+			tab.focus_mode=Control.FOCUS_NONE
+			tab.pressed.connect(_set_shop_page.bind(page))
+			panel.add_child(tab)
+			shop_tabs.append(tab)
 
 func _bind_desk(key: String) -> void:
 	for old in desks.values(): old.hide()
@@ -220,7 +239,7 @@ func _where() -> String:
 	if not _on_foot(): return ""
 	if _near(DPS_DESK,2.5): return "dps"
 	if _near(g.STATION_POINT,2.5): return "police"
-	if _near(g.employment.SHOP,2.8): return "shop"
+	if _near(Storefront.ACCESS_POINT,Storefront.ACCESS_RADIUS): return "shop"
 	return ""
 
 func kit_ready() -> bool:
@@ -235,6 +254,7 @@ func modal() -> bool:
 
 func modal_actions() -> Array[Button]:
 	var buttons: Array[Button]=[back]
+	if mode=="shop": buttons.append_array(shop_tabs)
 	for row in rows.values():
 		if row.root.visible: buttons.append(row.action)
 	return buttons
@@ -246,7 +266,25 @@ func open_access() -> void:
 	g.clear_touches()
 	cancel_active()
 	mode=next
+	shop_page=0
 	_reason=""
+	refresh()
+
+func _set_shop_page(page: int) -> void:
+	if not modal() or mode!="shop" or shop_page==page: return
+	g.clear_touches()
+	intent.clear()
+	shop_page=page
+	_reason=""
+	refresh()
+
+func _next_kit_page() -> void:
+	if not expanded or not kit_ready(): return
+	var ids:=available_set()
+	if ids.size()<=6: return
+	g.clear_touches()
+	clear_selection()
+	kit_page=posmod(kit_page+1,ceili(float(ids.size())/5.0))
 	refresh()
 
 func close_access() -> void:
@@ -322,7 +360,7 @@ func sync_role() -> void:
 		_last_role=role
 		job_changed.emit(role)
 	if inventory.reconcile(_loan_role(),_shift()):
-		if from_loan or not inventory.available(selected): clear_selection()
+		if (from_loan and not inventory.loaned.has(selected)) or not inventory.available(selected): clear_selection()
 	if not transact and _last_money!=money():
 		_last_money=money()
 		money_changed.emit(_last_money)
@@ -380,7 +418,7 @@ func select(id: String) -> void:
 	refresh()
 
 func _allow_action() -> bool:
-	return expanded and kit_ready() and inventory.available(selected) and (not from_loan or (_loan_role()==inventory.loan_role and _shift()==inventory.loan_shift))
+	return expanded and kit_ready() and inventory.available(selected) and (not from_loan or (g.profession=="police" and inventory.loaned.has(selected)))
 
 func _rounds(count: int,_remaining: int,id: String,service: bool,owner: Weapon) -> void:
 	if owner!=weapon or id!=selected: return
@@ -511,13 +549,20 @@ func refresh() -> void:
 	var ready: bool=kit_ready()
 	var ids: Array[String]=available_set()
 	access.visible=not modal() and not near.is_empty()
-	access.text="Магазин снаряжения" if near=="shop" else ("Выдача · ДПС" if near=="dps" else "Выдача · полиция")
+	access.text="Магазин оружия" if near=="shop" else ("Выдача · ДПС" if near=="dps" else "Выдача · полиция")
 	open_kit.visible=ready and not ids.is_empty()
 	open_kit.text="Свернуть" if expanded else "Снаряжение"
 	pane.visible=open_kit.visible and expanded
+	var paged:=ids.size()>6
+	if not paged: kit_page=0
+	var pages:=maxi(1,ceili(float(ids.size())/5.0))
+	kit_page=mini(kit_page,pages-1)
+	var visible_ids:=ids.slice(kit_page*5,kit_page*5+5) if paged else ids
+	kit_next.visible=pane.visible and paged
+	kit_next.text="Ещё %d/%d"%[kit_page+1,pages]
 	for id in item_tiles:
 		var button: Button=item_tiles[id]
-		button.visible=pane.visible and ids.has(id)
+		button.visible=pane.visible and visible_ids.has(id)
 		var active: bool=(selected==id)
 		# Не создаём 24 StyleBox на каждом обычном обновлении HUD: меняется только выбор.
 		if not button.has_meta(&"kit_active") or bool(button.get_meta(&"kit_active"))!=active:
@@ -543,9 +588,9 @@ func refresh() -> void:
 func _refresh_exchange() -> void:
 	var shop: bool=mode=="shop"
 	var wants: int=Catalog.Job.DPS if mode=="dps" else Catalog.Job.POLICE
-	var visible_ids: Array=Catalog.SHOPS if shop else Catalog.issued(wants)
-	heading.text=("СНАРЯЖЕНИЕ · %d игровых AZN"%money()) if shop else "ВЫДАЧА · "+Catalog.job_name(wants)
-	message.text=_reason if not _reason.is_empty() else ("Покупки остаются в личном инвентаре." if shop else "Служебный комплект на смену. "+_reason_for(String(visible_ids[0])))
+	var visible_ids: Array=Catalog.SHOP_PAGES[shop_page] if shop else Catalog.issued(wants)
+	heading.text=("МАГАЗИН ОРУЖИЯ · %d игровых AZN"%money()) if shop else "ВЫДАЧА · "+Catalog.job_name(wants)
+	message.text=_reason if not _reason.is_empty() else (("Оружие и патроны продаются за игровые AZN." if money() > 0 else "Баланс 0 AZN. Доход начисляется за задания и смены.") if shop else "Выдача на службе. Комплект остаётся между сменами. "+_reason_for(String(visible_ids[0])))
 	for id in rows:
 		var r: Dictionary=rows[id]
 		r.root.visible=id in visible_ids
@@ -572,6 +617,7 @@ func layout() -> void:
 		if item_tiles[id].visible:
 			g.place_control(item_tiles[id],Rect2(tray_x+i*91.0,180,88,49))
 			i+=1
+	if kit_next.visible: g.place_control(kit_next,Rect2(tray_x+5.0*91.0,180,88,49))
 	# После перевода «Перезарядить» длиннее старой подписи. Godot не ужимает Button
 	# ниже размера шрифта: следующие кнопки раскладываем по действительной ширине.
 	var left: float=x+18.0+maxf(s.x-1280.0,0.0)*0.5
@@ -585,5 +631,13 @@ func layout() -> void:
 	g.place_control(exchange,Rect2(local_x,local_y,w,505))
 	g.place_control(heading,Rect2(24,14,w-48,34))
 	g.place_control(message,Rect2(24,51,w-48,43))
-	g.place_control(rows_box,Rect2(24,98,w-48,345))
+	if mode=="shop":
+		for page in range(shop_tabs.size()):
+			var tab:=shop_tabs[page]
+			g.place_control(tab,Rect2(24+page*151,95,143,39))
+			tab.disabled=page==shop_page
+			if not tab.has_meta(&"store_active") or tab.get_meta(&"store_active")!=tab.disabled:
+				tab.set_meta(&"store_active",tab.disabled)
+				g.hud_button_style(tab,"access" if tab.disabled else "default")
+	g.place_control(rows_box,Rect2(24,145 if mode=="shop" else 98,w-48,280 if mode=="shop" else 345))
 	g.place_control(back,Rect2(w-162,448,134,43))

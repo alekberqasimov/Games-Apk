@@ -1,17 +1,8 @@
 name: Traffic Police Android build
 
 on:
-  workflow_dispatch:
-    inputs:
-      channel:
-        description: "RC6 Android Test only (public test fixture)"
-        type: choice
-        options:
-          - test
-        default: test
-        required: true
   push:
-    branches: ['traffic-police-v1.7.0-rc.6']
+    branches: ['traffic-police-v1.7.0-rc.8']
     paths:
       - 'games/traffic-police-simulator/**'
       - '.github/workflows/traffic-police-android.yml'
@@ -26,7 +17,7 @@ concurrency:
 
 jobs:
   android:
-    if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.6'
+    if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.8'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -58,16 +49,16 @@ jobs:
           python3 "$GAME/tools/version_preflight.py" "$GAME" "$GITHUB_ENV" "$BUILD_CHANNEL"
           (cd "$GAME/tools" && python3 -m unittest -v test_android_release_readiness test_android_align_unsigned)
           if [ "$BUILD_CHANNEL" = test ]; then
-            # RC5-поведение уже включено; известный, опубликованный предыдущий APK — RC4.
-            PREVIOUS_TEST_RELEASE="a93c1443d7a7a13a47e99661ba3a2109a439bf82"
-            PREVIOUS_TEST_PATH="$GAME/builds/v1.7.0-rc.4"
+            # Предыдущая опубликованная рабочая сборка Android Test — RC6.
+            PREVIOUS_TEST_RELEASE="d55b42fd6a6f5a947917028a917ffeed3f72de5b"
+            PREVIOUS_TEST_PATH="$GAME/builds/v1.7.0-rc.6"
             git fetch --no-tags --depth=1 --filter=blob:none origin "$PREVIOUS_TEST_RELEASE"
             previous_code="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/version.code")"
             previous_cert="$(git show "$PREVIOUS_TEST_RELEASE:$PREVIOUS_TEST_PATH/certificate.sha256")"
             current_code="$(sed -n 's/^VERSION_CODE=//p' "$GITHUB_ENV" | tail -1)"
             [[ "$previous_code" =~ ^[0-9]+$ && "$current_code" =~ ^[0-9]+$ && "$previous_cert" =~ ^[0-9a-f]{64}$ ]]
-            test "$previous_code" = 74
-            test "$current_code" = 76
+            test "$previous_code" = 76
+            test "$current_code" = 78
             test "$previous_cert" = 447813540af0c5f5841f51d819ca0dba679d2f6fd4e1548f33e2d77efe72eef5
             test "$current_code" -gt "$previous_code"
             echo "PRIOR_TEST_CERT=$previous_cert" >> "$GITHUB_ENV"
@@ -145,7 +136,7 @@ jobs:
           test_cert="$(sha256sum "$RUNNER_TEMP/public-test-certificate.der" | cut -d ' ' -f 1)"
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signature.txt | tr '[:upper:]' '[:lower:]')"
           expected="$test_cert"
-          test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from signed RC4"; exit 1; }
+          test "$actual" = "$PRIOR_TEST_CERT" || { echo "::error::Test APK signer differs from signed RC6"; exit 1; }
           package="az.demo.trafficpolice.test"
           [[ "$actual" =~ ^[0-9a-f]{64}$ ]]
           test "$actual" = "$expected" || { echo "::error::APK signer mismatch"; exit 1; }
@@ -181,13 +172,13 @@ jobs:
           grep -E '^lib/arm64-v8a/libgodot.*\.so$' entries.txt
           grep -E '^lib/armeabi-v7a/libgodot.*\.so$' entries.txt
           grep -Fx 'assets/assets.sparsepck' entries.txt
-          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/dispatch_mission.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/foot_objective_hud.gdc scripts/field_equipment_tray.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc scripts/public_services.gdc scripts/profession_select.gdc scripts/profession_art.gdc scripts/city_employment.gdc scripts/personal_garage.gdc scripts/private_car_market.gdc scripts/social_city.gdc scripts/social_hangouts.gdc scripts/lantern_park.gdc scripts/social_dispatch.gdc scripts/city_space.gdc scripts/city_parking.gdc scripts/service_radio.gdc scripts/service_reserve_scene.gdc scripts/zone_events.gdc scripts/service_interiors.gdc scripts/service_door_transition.gdc scripts/fuel_stops.gdc scripts/roadside_fuel.gdc scripts/impulse_marker.gdc scripts/profile_store.gdc; do
+          for resource in project.binary main.tscn.remap scripts/patrol.gdc scripts/city_npc_conflict.gdc scripts/dispatch_mission.gdc scripts/custody_session.gdc scripts/navigation_assist.gdc scripts/drive_console.gdc scripts/foot_objective_hud.gdc scripts/field_equipment_tray.gdc scripts/frame_budget.gdc scripts/evening_taxi.gdc scripts/public_services.gdc scripts/profession_select.gdc scripts/profession_art.gdc scripts/city_employment.gdc scripts/personal_garage.gdc scripts/private_car_market.gdc scripts/social_city.gdc scripts/social_hangouts.gdc scripts/lantern_park.gdc scripts/social_dispatch.gdc scripts/city_space.gdc scripts/city_parking.gdc scripts/service_radio.gdc scripts/service_reserve_scene.gdc scripts/zone_events.gdc scripts/service_interiors.gdc scripts/service_door_transition.gdc scripts/fuel_stops.gdc scripts/roadside_fuel.gdc scripts/impulse_marker.gdc scripts/profile_store.gdc; do
             grep -Fx "assets/$resource" entries.txt
           done
-          for resource in features/weapon_step1/PlayerLoadout.gdc features/weapon_step1/Weapon.gdc features/weapon_step1/Weapon.tscn.remap features/weapon_step1/AlcoholTest.tscn.remap features/weapon_step1/ui/Shop.tscn.remap features/weapon_step1/ui/Armory.tscn.remap features/weapon_step1/state/Inventory.gdc features/weapon_step1/state/GameState.gdc; do
+          for resource in features/weapon_step1/PlayerLoadout.gdc features/weapon_step1/WeaponStorefront.gdc features/weapon_step1/Weapon.gdc features/weapon_step1/Weapon.tscn.remap features/weapon_step1/AlcoholTest.tscn.remap features/weapon_step1/ui/Shop.tscn.remap features/weapon_step1/ui/Armory.tscn.remap features/weapon_step1/state/Inventory.gdc features/weapon_step1/state/GameState.gdc; do
             grep -Fx "assets/$resource" entries.txt
           done
-          for item in baton knife pistol rifle smg; do grep -Fx "assets/features/weapon_step1/items/$item.tres.remap" entries.txt; done
+          for item in baton knife pistol rifle smg pistol_ember pistol_slate rifle_gale rifle_guard; do grep -Fx "assets/features/weapon_step1/items/$item.tres.remap" entries.txt; done
           ZIP_NAME="${APK_NAME%.apk}.zip"
           zip -q -X "$ZIP_NAME" "$APK_NAME"
           unzip -tq "$ZIP_NAME"
@@ -612,7 +603,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified APK to intended branch
-        if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.6' && env.BUILD_CHANNEL == 'test'
+        if: github.ref == 'refs/heads/traffic-police-v1.7.0-rc.8' && env.BUILD_CHANNEL == 'test'
         shell: bash
         run: |
           set -euo pipefail
@@ -631,7 +622,7 @@ jobs:
           if [ -s dist/zipalign-16k.txt ]; then cp dist/zipalign-16k.txt "$TARGET/"; fi
           if [ -s dist/siren-av/siren-av.log ]; then cp dist/siren-av/siren-av.log "$TARGET/"; fi
           (cd "$TARGET" && sha256sum -c SHA256SUMS.txt)
-          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.7.0-rc.6" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/traffic-police-v1.7.0-rc.8" ]; then
             printf 'Godot 4.8 Android Test CI\nSource commit: %s\nWorkflow run: %s\nSignature, APK CRC, manifest, compiled payload and byte-identical ZIP verified.\nPhysical device acceptance pending.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$TARGET/CI_BUILD.txt"
             printf '\n## Android CI build\nGodot 4.8 test gates, signed APK and byte-identical ZIP passed in Actions run %s from %s. Artifacts: builds/v%s. Physical Android acceptance remains open.\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$VERSION_NAME" >> "$GAME/STATUS.md"
             git add "$GAME/STATUS.md"
@@ -642,8 +633,8 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Publish verified Traffic Police Simulator v$VERSION_NAME Android $BUILD_CHANNEL build"
           branch="${GITHUB_REF#refs/heads/}"
-          if [ "$branch" != "traffic-police-v1.7.0-rc.6" ] || [ "$BUILD_CHANNEL" != "test" ]; then
-            echo "::error::Refusing to publish outside the RC6 Android Test branch"
+          if [ "$branch" != "traffic-police-v1.7.0-rc.8" ] || [ "$BUILD_CHANNEL" != "test" ]; then
+            echo "::error::Refusing to publish outside the RC8 Android Test branch"
             exit 1
           fi
           test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"

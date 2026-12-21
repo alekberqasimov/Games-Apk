@@ -17,6 +17,8 @@ var lantern_pos:=Vector2.INF
 var foot_patrol_positions: Array[Vector2]=[]
 var street_crime_visible:=false
 var street_crime_pos:=Vector2.ZERO
+var city_conflict_pos:=Vector2.INF
+var city_conflict_active:=false
 var foot_goal_visible:=false
 var foot_goal_pos:=Vector2.ZERO
 var foot_world_visible:=false
@@ -35,6 +37,7 @@ var taxi_depot_mapped:=false
 var hospital_pos:=Vector2.ZERO
 var fire_base_pos:=Vector2.ZERO
 var city_shop_pos:=Vector2.ZERO
+var weapon_store_pos:=Vector2.INF
 var personal_car_pos:=Vector2.ZERO
 var personal_car_mapped:=false
 var social_scene_visible:=false
@@ -176,6 +179,11 @@ func _draw() -> void:
 		draw_rect(Rect2(unit-Vector2(2,2),Vector2(4,4)),Color("#ffdb83"))
 	for pos in pedestrian_positions:
 		draw_circle(map_point(pos),1.25,Color("#8fdca7"))
+	if weapon_store_pos.is_finite() and not driving:
+		var shop:=map_point(weapon_store_pos)
+		draw_circle(shop,5.1,Color("#102a38"))
+		draw_rect(Rect2(shop-Vector2(4,2),Vector2(8,5)),Color("#ffda91"),false,1.4)
+		draw_line(shop+Vector2(-4,-3),shop+Vector2(4,-3),Color("#ffda91"),1.6,true)
 	if response_visible:
 		draw_circle(map_point(response_pos),4.6,Color("#64baff"),false,2.0,true)
 	if incident_visible:
@@ -184,6 +192,14 @@ func _draw() -> void:
 		draw_circle(p,3.8,Color("#ffcf79"))
 	if street_crime_visible:
 		draw_circle(map_point(street_crime_pos),6.5,Color("#ff665e"),false,2.0,true)
+	if not driving and city_conflict_pos.is_finite():
+		var conflict:=map_point(city_conflict_pos)
+		var shade:=Color("#ffc089") if city_conflict_active else Color("#c58668")
+		draw_colored_polygon(PackedVector2Array([conflict+Vector2(0,-6),conflict+Vector2(6,4),conflict+Vector2(-6,4)]),Color("#493137"))
+		draw_polyline(PackedVector2Array([conflict+Vector2(0,-6),conflict+Vector2(6,4),conflict+Vector2(-6,4),conflict+Vector2(0,-6)]),shade,1.3,true)
+		draw_line(conflict+Vector2(0,-2),conflict+Vector2(0,1),shade,1.35,true)
+		if city_conflict_active and player_pos.distance_squared_to(city_conflict_pos)<55.0*55.0:
+			draw_string(ThemeDB.fallback_font,Vector2(map_rect.position.x,map_rect.end.y+17.0),"Перестрелка",HORIZONTAL_ALIGNMENT_LEFT,-1,15,shade)
 	if target_visible:
 		draw_circle(map_point(target_pos),6.0 if pursuit_active else 4.5,Color("#ff665e") if pursuit_active else Color("#f5c66d"))
 	draw_rect(Rect2(map_point(patrol_pos)-Vector2(3.0,3.0),Vector2(6.0,6.0)),Color("#4992e1"))

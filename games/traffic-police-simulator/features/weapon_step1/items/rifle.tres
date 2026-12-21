@@ -8,7 +8,7 @@
 [resource]
 script = ExtResource("1")
 weapon_id = &"rifle"
-display_name = "Винтовка · игровой реквизит"
+display_name = "Автомат «Пульс»"
 weapon_type = 3
 damage = 16
 fire_rate = 2.0

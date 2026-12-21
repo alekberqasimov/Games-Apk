@@ -7,7 +7,7 @@ func run() -> void:
 	if not await open_desk(g.STATION_POINT,"police"): finish(); return
 	if not visible_tap(kit.rows.alcohol.action) or not visible_tap(kit.back): finish(); return
 	var api=root.get_node("Inventory")
-	for id in Catalog.DATA:
+	for id in ["baton","knife","pistol","rifle","smg"]:
 		check(api.add_weapon(Catalog.DATA[id]),"награда профильного теста: "+id)
 	check(api.add_ammo(&"9mm",8)==8,"фикстура поддерживает доступную кнопку пополнения")
 	if not to_kit("pistol"): check(false,"нет выбранного игрового предмета"); finish(); return
@@ -47,4 +47,44 @@ func run() -> void:
 				counts.append(all_icons)
 	check(counts.size()==16,"восемь раскладок × два состояния надписи")
 	print("EQUIPMENT_ACTIVE_LAYOUT poses=",counts.size()," all_icons=6 min_gap=",min_gap," physical_android=false")
+	for model in ["pistol_ember","pistol_slate","rifle_gale","rifle_guard"]:
+		check(api.add_weapon(Catalog.DATA[model]),"фикстура расширенного комплекта "+model)
+	g.update_hud()
+	if not await paged_geometry(): finish(); return
 	finish()
+
+func paged_geometry() -> bool:
+	var layouts:=0
+	for pixels in [Vector2(800,480),Vector2(1280,720),Vector2(2340,1080),Vector2(2048,1536)]:
+		for inset in [Vector2.ZERO,Vector2(48,12)]:
+			var area:=Rect2(inset,pixels-inset*2)
+			g.fit_interface(area)
+			g.update_hud()
+			var visited: Dictionary={}
+			if kit.kit_page!=0 and not visible_tap(kit.kit_next): return false
+			for page in 2:
+				var chosen: String="pistol" if page==0 else "pistol_ember"
+				check(kit.kit_page==page and kit.kit_next.visible,"другая страница комплекта доступна")
+				if not visible_tap(kit.item_tiles[chosen]): return false
+				await wait_frames(2)
+				var controls: Array[Button]=[kit.open_kit,kit.kit_next,kit.aim_button,kit.reload_button,kit.use_button]
+				var on_page:=0
+				for id in kit.item_tiles:
+					if not kit.item_tiles[id].is_visible_in_tree(): continue
+					check(not visited.has(id),"у каждой модели ровно одно место "+id)
+					visited[id]=true
+					on_page+=1
+					controls.append(kit.item_tiles[id])
+				check(on_page==5 and kit.selected==chosen,"пять видимых моделей и касание выбрало нужный ID")
+				for x in controls:
+					var field:=x.get_global_rect()
+					check(area.encloses(g.ui.transform*field) and g.hit_button(field.get_center())==x,"кнопка с листанием не обрезана "+x.name)
+					for y in controls:
+						if y!=x: check(not field.intersects(y.get_global_rect()),"кнопки разных моделей и листания не накладываются")
+				layouts+=1
+				if not visible_tap(kit.kit_next): return false
+				check(kit.selected.is_empty(),"листали без автоматического выбора или применения")
+			check(visited.size()==10,"десять доступных предметов на двух страницах")
+	check(layouts==16,"восемь размеров × две страницы")
+	print("EQUIPMENT_PAGED_LAYOUT poses=",layouts," distinct=10 physical_android=false")
+	return errors.is_empty()

@@ -28,4 +28,9 @@ run_case api api equipment_public_api_blackbox '^EQUIPMENT_PUBLIC_API_OK .*authe
 run_case autosave autosave equipment_autosave_blackbox '^EQUIPMENT_INTEGRATED_BLACKBOX_OK .*native_godot=true'
 run_case areas areas equipment_active_layout_blackbox '^EQUIPMENT_ACTIVE_LAYOUT poses=16 all_icons=6 min_gap='
 run_case empty_street empty_street equipment_empty_street_blackbox '^EQUIPMENT_INTEGRATED_BLACKBOX_OK .*native_godot=true'
+run_case storefront storefront weapon_storefront_native '^EQUIPMENT_INTEGRATED_BLACKBOX_OK .*native_godot=true'
+run_case storefront_restart storefront weapon_storefront_native '^EQUIPMENT_INTEGRATED_BLACKBOX_OK .*native_godot=true' restart
+run_case city_conflict city_conflict city_conflict_native '^CITY_CONFLICT_QA_OK checks=14 '
+run_case city_conflict_leave city_conflict_leave city_conflict_native '^CITY_CONFLICT_QA_OK checks=9 ' leave
+run_case city_conflict_fx city_conflict_fx city_conflict_fx_native '^CITY_CONFLICT_QA_OK checks=18 '
 echo EQUIPMENT_ALL_GATES_OK

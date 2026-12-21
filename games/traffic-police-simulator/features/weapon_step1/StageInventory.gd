@@ -1,9 +1,9 @@
 extends RefCounted
-## Профиль игрового реквизита: личные и выданные на смену предметы никогда не сливаются.
+## Профиль игрового реквизита: личные и выданные на службе предметы никогда не сливаются.
 const Catalog = preload("res://features/weapon_step1/LoadoutCatalog.gd")
 const Data = preload("res://features/weapon_step1/WeaponData.gd")
 const MAX_RESERVE := 99
-const SCHEMA := 1
+const SCHEMA := 2
 const MAP_FIELDS := ["owned","stock","mag","loaned","service_stock","service_mag","given"]
 signal inventory_changed
 
@@ -16,7 +16,6 @@ var service_mag: Dictionary = {}
 var given_once: Dictionary = {}
 var loan_role: int = Catalog.Job.NONE
 var loan_shift: int = 0
-var quota_shift: int = 0
 var exchange_revision: int = 0
 var _exchanging := false
 var _was_blocked := false
@@ -55,7 +54,7 @@ static func canonical_token(caliber: StringName) -> StringName:
 func _token_allowed(token: StringName, service: bool) -> bool:
 	if token not in Catalog.TOKENS: return false
 	if not service: return true
-	return loan_shift > 0 and token in _role_tokens(loan_role)
+	return loan_role != Catalog.Job.NONE
 
 func get_ammo(caliber: StringName, service: bool = false) -> int:
 	var token := canonical_token(caliber)
@@ -66,6 +65,7 @@ func get_ammo(caliber: StringName, service: bool = false) -> int:
 func add_ammo(caliber: StringName, amount: int, service: bool = false) -> int:
 	var token := canonical_token(caliber)
 	if not _token_allowed(token,service) or amount <= 0: return 0
+	if service and token not in _role_tokens(loan_role): return 0
 	var prev := get_ammo(token,service)
 	if amount > MAX_RESERVE-prev: return 0
 	var stock := service_stock if service else personal_stock
@@ -88,7 +88,7 @@ func consume_ammo(caliber: StringName, amount: int, service: bool = false) -> bo
 func available(id: String) -> bool:
 	return owned.has(id) or loaned.has(id)
 
-## Если обе копии есть, служебный комплект доступен на смене; личный с тем же ID остаётся нетронутым.
+## Если обе копии есть, служебный комплект доступен между сменами; личный с тем же ID остаётся нетронутым.
 func is_loan(id: String) -> bool:
 	return loaned.has(id)
 
@@ -106,26 +106,27 @@ func set_magazine(id: String, service: bool, count: int) -> bool:
 	inventory_changed.emit()
 	return true
 
-## Лимит выдачи переживает временный выход из службы; только другой номер смены его сбрасывает.
+## Смена и специализация не прекращают работу в полиции. Отзыв только при увольнении.
 func reconcile(role: int, shift: int) -> bool:
-	if role not in [Catalog.Job.NONE,Catalog.Job.DPS,Catalog.Job.POLICE] or shift < 0: return false
+	if not _valid_context(role,shift): return false
 	if loan_role == role and loan_shift == shift: return false
+	loan_role = role
+	loan_shift = shift
+	if role != Catalog.Job.NONE: return false
 	var had := not loaned.is_empty() or not service_stock.is_empty() or not service_mag.is_empty()
 	loaned.clear()
 	service_stock.clear()
 	service_mag.clear()
-	if shift > 0 and quota_shift != shift:
-		given_once.clear()
-		quota_shift = shift
-	loan_role = role
-	loan_shift = shift
+	given_once.clear()
 	if had: inventory_changed.emit()
 	return had
 
+func already_issued(id: String) -> bool:
+	return given_once.has(id) or loaned.has(id)
+
 func issue(id: String) -> bool:
 	if loan_role == Catalog.Job.NONE or loan_shift <= 0 or id not in Catalog.issued(loan_role): return false
-	var key := "%d_%s" % [loan_role,id]
-	if given_once.has(key) or loaned.has(id): return false
+	if already_issued(id): return false
 	if id in ["blue","orange"]:
 		var row: Dictionary = Catalog.STOCK[id]
 		var token: StringName = row.token
@@ -135,14 +136,14 @@ func issue(id: String) -> bool:
 		service_stock[token] = count+pack
 	else:
 		loaned[id] = true
-	given_once[key] = true
+	given_once[id] = true
 	inventory_changed.emit()
 	return true
 
 func snapshot() -> Dictionary:
 	return {"schema":SCHEMA,"owned":owned.duplicate(),"stock":personal_stock.duplicate(),"mag":personal_mag.duplicate(),
 		"loaned":loaned.duplicate(),"service_stock":service_stock.duplicate(),"service_mag":service_mag.duplicate(),
-		"given":given_once.duplicate(),"role":loan_role,"shift":loan_shift,"quota_shift":quota_shift,"revision":exchange_revision}
+		"given":given_once.duplicate(),"role":loan_role,"shift":loan_shift,"revision":exchange_revision}
 
 ## Старая игра без этой секции получает пустой инвентарь. Повреждённое состояние не изобретает имущество.
 func restore(row: Variant, role: int, shift: int) -> bool:
@@ -158,14 +159,19 @@ func restore(row: Variant, role: int, shift: int) -> bool:
 	owned = row.owned.duplicate()
 	personal_stock = row.stock.duplicate()
 	personal_mag = row.mag.duplicate()
-	quota_shift = int(row.get("quota_shift",row.shift))
-	var same_shift: bool = shift == 0 or quota_shift == shift
-	given_once = row.given.duplicate() if same_shift else {}
-	if not same_shift: quota_shift = shift
-	var same_service: bool = shift > 0 and row.shift == shift and row.role == role and role != Catalog.Job.NONE
-	loaned = row.loaned.duplicate() if same_service else {}
-	service_stock = row.service_stock.duplicate() if same_service else {}
-	service_mag = row.service_mag.duplicate() if same_service else {}
+	var employed := role != Catalog.Job.NONE
+	given_once = {}
+	var current_schema: bool = int(row.get("schema",0)) == SCHEMA
+	# RC6 по окончании смены физически стирал комплект. Не восстанавливаем несуществующее
+	# имущество и не блокируем новую выдачу из-за его архивных отметок.
+	if employed and (current_schema or (row.role != Catalog.Job.NONE and row.shift > 0)):
+		# Старые отметки были отдельными для каждой специальности; теперь право едино.
+		for key in row.given:
+			var id := String(key) if current_schema else String(key).get_slice("_",1)
+			given_once[id] = true
+	loaned = row.loaned.duplicate() if employed else {}
+	service_stock = row.service_stock.duplicate() if employed else {}
+	service_mag = row.service_mag.duplicate() if employed else {}
 	loan_role = role
 	loan_shift = shift
 	exchange_revision = int(row.get("revision",0))
@@ -182,7 +188,6 @@ func _empty(role: int, shift: int) -> void:
 	given_once = {}
 	loan_role = role
 	loan_shift = shift
-	quota_shift = shift
 	exchange_revision = 0
 	inventory_changed.emit()
 
@@ -211,26 +216,38 @@ static func _valid_profile(raw: Variant) -> bool:
 	if not raw is Dictionary: return false
 	var row: Dictionary = raw
 	var version: Variant = row.get("schema",0)
-	if typeof(version) != TYPE_INT or version not in [0,SCHEMA]: return false
+	if typeof(version) != TYPE_INT or version not in [0,1,SCHEMA]: return false
 	for key in MAP_FIELDS:
 		if not row.get(key) is Dictionary: return false
 	if typeof(row.get("role")) != TYPE_INT or typeof(row.get("shift")) != TYPE_INT: return false
 	if not _valid_context(row.role,row.shift): return false
-	var qs: Variant = row.get("quota_shift",row.shift)
+	var legacy: bool = version != SCHEMA
 	var rev: Variant = row.get("revision",0)
-	if version == SCHEMA and (not row.has("quota_shift") or not row.has("revision")): return false
-	if typeof(qs) != TYPE_INT or qs < 0 or typeof(rev) != TYPE_INT or rev < 0: return false
-	if row.shift > 0 and qs != row.shift: return false
+	if version > 0 and not row.has("revision"): return false
+	if typeof(rev) != TYPE_INT or rev < 0: return false
+	var qs: Variant = row.get("quota_shift",row.shift)
+	if legacy:
+		if version == 1 and not row.has("quota_shift"): return false
+		if typeof(qs) != TYPE_INT or qs < 0 or (row.shift > 0 and qs != row.shift): return false
 	if not _flags(row.owned,Catalog.DATA.keys()) or not _counts(row.stock,Catalog.TOKENS,false) or not _counts(row.mag,row.owned.keys(),true): return false
+	var ids: Array = Catalog.issued(row.role) if legacy else Catalog.issued(Catalog.Job.POLICE).duplicate()
+	if not legacy:
+		for id in Catalog.issued(Catalog.Job.DPS):
+			if id not in ids: ids.append(id)
 	var allowed_items: Array = []
-	for id in Catalog.issued(row.role):
-		if id != "blue" and id != "orange": allowed_items.append(id)
-	if not _flags(row.loaned,allowed_items) or not _counts(row.service_stock,_role_tokens(row.role),false) or not _counts(row.service_mag,row.loaned.keys(),true): return false
-	if (row.role == Catalog.Job.NONE or row.shift == 0) and (not row.loaned.is_empty() or not row.service_stock.is_empty() or not row.service_mag.is_empty()): return false
-	var all_quotas: Array = []
-	for r in [Catalog.Job.DPS,Catalog.Job.POLICE]:
-		for id in Catalog.issued(r): all_quotas.append("%d_%s" % [r,id])
-	if not _flags(row.given,all_quotas) or (qs == 0 and not row.given.is_empty()): return false
+	for id in ids:
+		if id not in ["blue","orange"]: allowed_items.append(id)
+	var tokens: Array = _role_tokens(row.role) if legacy else Catalog.TOKENS
+	if not _flags(row.loaned,allowed_items) or not _counts(row.service_stock,tokens,false) or not _counts(row.service_mag,row.loaned.keys(),true): return false
+	if row.role == Catalog.Job.NONE or (legacy and row.shift == 0):
+		if not row.loaned.is_empty() or not row.service_stock.is_empty() or not row.service_mag.is_empty(): return false
+	var all_quotas: Array = ids if not legacy else []
+	if legacy:
+		for r in [Catalog.Job.DPS,Catalog.Job.POLICE]:
+			for id in Catalog.issued(r): all_quotas.append("%d_%s" % [r,id])
+	if not _flags(row.given,all_quotas): return false
+	if not row.given.is_empty() and ((legacy and qs == 0) or (not legacy and row.role == Catalog.Job.NONE)): return false
 	for id in row.loaned:
-		if not row.given.has("%d_%s" % [row.role,id]): return false
+		var required := "%d_%s" % [row.role,id] if legacy else String(id)
+		if not row.given.has(required): return false
 	return true

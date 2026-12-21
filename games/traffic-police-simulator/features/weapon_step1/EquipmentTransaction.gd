@@ -28,8 +28,8 @@ static func check(mode: String,id: String,career,inventory: InventoryModel,activ
 		if shift <= 0: return _reply(false,"off_shift","Выдача только во время вашей смены.")
 		if inventory.loan_role != wants or inventory.loan_shift != shift: return _reply(false,"stale_role","Смена или допуск уже изменились.")
 		if id not in Catalog.issued(wants): return _reply(false,"invalid","Нет в комплекте этой службы.")
-		if inventory.given_once.has("%d_%s" % [wants,id]) or inventory.loaned.has(id):
-			return _reply(false,"already_issued","Уже выдано в эту смену.")
+		if inventory.already_issued(id):
+			return _reply(false,"already_issued","Уже выдано за время работы в полиции.")
 		if id in ["blue","orange"]:
 			var pack: Dictionary = Catalog.STOCK[id]
 			if int(pack.pack) > InventoryModel.MAX_RESERVE-inventory.get_ammo(pack.token,true):
@@ -60,7 +60,7 @@ func apply(mode: String,id: String,career,inventory: InventoryModel,active_role:
 		else: result = _reply(false,"payment_failed","Покупка отменена. Игровые деньги не сняты.")
 	else:
 		updated = inventory.issue(id)
-		result = _reply(true,"issued","Выдано на смену. Личные покупки отдельно.")
+		result = _reply(true,"issued","Выдано бесплатно. Остаётся после смены; личные покупки отдельно.")
 	if updated:
 		inventory.exchange_revision += 1
 		# Синхронно записывается и проверяется исходный ConfigFile со всеми прежними разделами.

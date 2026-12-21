@@ -44,6 +44,8 @@ const LanternPark=preload("res://scripts/lantern_park.gd")
 var social:=SocialCity.new()
 const CitySpace=preload("res://scripts/city_space.gd")
 var city_space:=CitySpace.new()
+const CityConflict = preload("res://scripts/city_npc_conflict.gd")
+var city_conflict := CityConflict.new()
 const ImpulseMarker=preload("res://scripts/impulse_marker.gd")
 var impulse_marker:=ImpulseMarker.new()
 const ZoneEvents=preload("res://scripts/zone_events.gd")
@@ -501,6 +503,7 @@ func _ready() -> void:
 	social.build(self)
 	social_dispatch.setup(self,social)
 	street_crime.setup(self,art,city_venues)
+	city_conflict.setup(self,art,city_space)
 	foot_patrol.setup(self,art,city_venues)
 	population.varied_behavior=not test_mode
 	build_incident_scene()
@@ -1497,6 +1500,8 @@ func advance_traffic(dt: float) -> void:
 	update_custody(dt)
 	update_pursuit(dt)
 	update_dispatch(dt)
+	if not (test_mode or preview_mode or route_qa or application_suspended):
+		city_conflict.tick(dt,clock,officer.position,not indoors)
 	var elapsed_usec:=Time.get_ticks_usec()-started_usec
 	perf_samples+=1
 	perf_worst_usec=maxi(perf_worst_usec,elapsed_usec)
@@ -1923,6 +1928,7 @@ func guest_step(body: Node3D, candidate: Vector3) -> bool:
 func gather_city_contacts() -> void:
 	moving_contacts.clear()
 	zone_events.add_contacts(moving_contacts)
+	city_conflict.add_contacts(moving_contacts)
 	moving_contacts.append_array(roadside_fuel.extra_contacts())
 	for entry in social.people:
 		var body: Node3D=entry.node
@@ -3674,6 +3680,9 @@ func update_hud() -> void:
 	for unit in foot_patrol.units:
 		overlay.foot_patrol_positions.append(Vector2(unit.position.x,unit.position.z))
 	overlay.street_crime_visible=street_crime.active() and not indoors
+	var conflict_map:=city_conflict.map_position()
+	overlay.city_conflict_pos=Vector2(conflict_map.x,conflict_map.z) if not indoors and conflict_map.is_finite() else Vector2.INF
+	overlay.city_conflict_active=city_conflict.active()
 	if overlay.street_crime_visible:
 		var crime_pos:=street_crime.position()
 		overlay.street_crime_pos=Vector2(crime_pos.x,crime_pos.z)
