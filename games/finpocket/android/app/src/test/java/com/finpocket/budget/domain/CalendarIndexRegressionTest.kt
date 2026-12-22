@@ -32,7 +32,7 @@ class CalendarIndexRegressionTest {
         val base=CalendarSnapshot(FinanceSnapshot(book,PlanningBook()),listOf(p))
         assertEquals(OccurrenceState.DUE,base.review(window,now).single().occurrence.state)
         val manual=Entry("manual",EntryKind.EXPENSE,"cash",Money(100,"AZN"),day,"food")
-        val changed=base.applyPreview(JournalCommand.PutEntry(manual))
+        val changed=base.applyPreview(JournalCommand.PutEntry(manual, emptyMap()))
         val match=changed.review(window,now).single()
         assertEquals(OccurrenceState.CONFLICT,match.occurrence.state)
         assertEquals(listOf(manual),match.possibleMatches)
