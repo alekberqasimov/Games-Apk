@@ -150,3 +150,7 @@ FP-CORE-P6-QA-A / 0.3.15-rc1 code23. Prior exact v0.3.14 source28fc6529f5bb7818f
 
 ## D22 — full completion control
 Use docs/FULL_IMPLEMENTATION_EXECUTION_REGISTER.md (212 detail rows, 211 distinct planned test IDs) and docs/COMPLETION_RUNBOOK.md for the current execution sequence. Preserve all D21 scope and open decisions. First resolve DEV-02-A / v0.3.23 16KB partial test process failure; capture cause using bounded synthetic emulator diagnostics. Continue other independent design/documentation packages without declaring runtime acceptance. Codex requires prior explicit owner authorization. Exact new APKs only after verification; no false PASS or production release.
+
+
+## 2026-12-23 • Smart Receipt 0.4.0–0.5.0
+[Ordered implementation and acceptance register](docs/SMART_RECEIPT.md) • SR-00 OPEN, SR-01..06 WAIT. Owner requests sequential closure. FR-001/004/005/006/011/013/022/023/024, SEC-01/07/14/15/16/18/20. Earlier run 49626595084 failed 16 KB instrumentation. Revalidate 0.3.25-rc1 before feature work. Documentation only, no runtime or APK claim.

@@ -261,3 +261,7 @@ For each detail: inspect exact code and state/permission/storage boundaries; rec
 - [docs/FP-005_SRS.md](docs/FP-005_SRS.md)
 - [docs/FP-006_SRS.md](docs/FP-006_SRS.md)
 - [docs/FP-009_010_SRS.md](docs/FP-009_010_SRS.md)
+
+
+## 2026-12-23 • Smart Receipt 0.4.0–0.5.0
+[Ordered implementation and acceptance register](SMART_RECEIPT.md) • SR-00 OPEN, SR-01..06 WAIT. Owner requests sequential closure. FR-001/004/005/006/011/013/022/023/024, SEC-01/07/14/15/16/18/20. Earlier run 49626595084 failed 16 KB instrumentation. Revalidate 0.3.25-rc1 before feature work. Documentation only, no runtime or APK claim.

@@ -150,3 +150,7 @@ FP-CORE-P6-QA-A / 0.3.15-rc1 code23. Prior exact v0.3.14 source28fc6529f5bb7818f
 
 ## D22 — direct GitHub workflow; comprehensive completion register
 Owner instruction on 2026-12-15: continue directly in GitHub; no Codex without express authorization; document all remaining work in repository. Adopt the full implementation execution register (212 original detailed requirements, 211 distinct planned acceptance IDs checked against original SRS/RTM) and completion runbook as authoritative work scheduling layers, not a new product scope or acceptance claim. Each detail requires exact source inspection and evidence. Existing D21 packages, 38 open decisions and all security/release gates remain. No permission expansion, data activation or publication approval.
+
+
+## 2026-12-23 • Smart Receipt 0.4.0–0.5.0
+[Ordered implementation and acceptance register](docs/SMART_RECEIPT.md) • SR-00 OPEN, SR-01..06 WAIT. Owner requests sequential closure. FR-001/004/005/006/011/013/022/023/024, SEC-01/07/14/15/16/18/20. Earlier run 49626595084 failed 16 KB instrumentation. Revalidate 0.3.25-rc1 before feature work. Documentation only, no runtime or APK claim.
