@@ -26,3 +26,6 @@ Transient draft → editable review → explicit confirmation → existing encry
  
 ## Delivery
 FR-001/004/005/006/011/013/022/023/024, NFR-001/002/003/004/007/010/013/016/018, SEC-01/07/14/15/16/18/20 plus SR-00..06. Check JVM, lint, Compose, instrumentation and R8 on API 35 4096/16384, physical-device status separately. Verify manifest, signer continuity, APK integrity and ZIP byte equality, immutable published blobs and hashes. Final report includes links, tested behavior per stage, limitations, installation and phone UAT. No production release implied.
+
+## SR-00 evidence update • 2026-12-23
+Push event lookup supersedes initial empty result. Base runs 50237300296 and 50237300428 failed. Recheck 378c57c runs 51198183965 (4096 and 16384) and 51198183964 (APK) all failed compileDebugUnitTestKotlin at CalendarIndexRegressionTest.kt:35:63. After D22 authorization supply the required empty values map for the synthetic PutEntry with no custom fields and rerun unchanged assertions. Instrumentation not reached. Previous SIGSEGV evidence in android/ci/BASELINE_0325.md remains open. SR-01..06 WAIT. No verified APK.
