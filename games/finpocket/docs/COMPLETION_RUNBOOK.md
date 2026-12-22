@@ -55,3 +55,7 @@ Verify release manifest/permissions, API36/16KB, dependency provenance/license/S
 
 ## 2026-12-23 • Smart Receipt 0.4.0–0.5.0
 [Ordered implementation and acceptance register](SMART_RECEIPT.md) • SR-00 OPEN, SR-01..06 WAIT. Owner requests sequential closure. FR-001/004/005/006/011/013/022/023/024, SEC-01/07/14/15/16/18/20. Earlier run 49626595084 failed 16 KB instrumentation. Revalidate 0.3.25-rc1 before feature work. Documentation only, no runtime or APK claim.
+
+
+### SR-00 / DEV-05-A • 2026-12-23
+One-session owner authorization for FinPocket only. 9a54d63 fixed CalendarIndexRegressionTest. Run 51200616869 exposed same missing custom values in ScheduleStorageTest:211. Supply empty map for synthetic entry, retain encryption, audit and amount checks. Add emulator R8 launch TotalTime, analytics accessibility upper bound and swipe frame counters. No device performance claim. Pending full dual validation. FR-004/011, NFR-004/007/013/016/018, SEC-01/06/13/16/18/20. SR-01..06 waiting.

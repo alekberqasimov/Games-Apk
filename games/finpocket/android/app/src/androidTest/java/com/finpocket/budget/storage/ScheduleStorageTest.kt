@@ -208,7 +208,7 @@ class ScheduleStorageTest {
         lateinit var saved:CalendarSnapshot
         EncryptedLedgerStore.open(context).use{store->
             val initial=store.loadCalendar()
-            saved=store.executeCalendar(initial,JournalCommand.PutEntry(entry))
+            saved=store.executeCalendar(initial,JournalCommand.PutEntry(entry, emptyMap()))
             assertEquals(-1234L,saved.finance.journal.ledger.balance("cash").minor)
             assertEquals(1,saved.finance.journal.audit.size)
         }

@@ -46,7 +46,13 @@ def tap(tag=None, text=None, scroll=False):
     _, (x1,y1,x2,y2) = wait(tag, text, scroll)
     shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
 def launch():
-    shell("am", "start", "-W", "-n", PKG + "/com.finpocket.budget.MainActivity")
+    output = shell("am", "start", "-W", "-n", PKG + "/com.finpocket.budget.MainActivity")
+    total = re.search(r"TotalTime:\s*(\d+)", output)
+    state = re.search(r"LaunchState:\s*(\w+)", output)
+    if total and state:
+        print("SR00 launch", state.group(1), "TotalTime_ms", total.group(1), flush=True)
+    else:
+        print("SR00 launch metrics unavailable", flush=True)
 def check_home():
     wait(tag="journal-ready")
     root = tree()
@@ -93,3 +99,19 @@ tap(tag="home-budget", scroll=True)
 node, _ = wait(tag="budget-usage", scroll=True)
 assert "123.00 AZN" in node.get("text", ""), node.attrib
 print("PASS: four layouts share budget and selected layout survives process restart")
+
+# Disposable R8 UAT only. These are emulator samples, not device targets.
+tap(tag="nav-3")
+_, (left, top, right, bottom) = wait(tag="cal-analytics-tab")
+start = time.monotonic()
+shell("input", "tap", str((left+right)//2), str((top+bottom)//2))
+wait(tag="cal-period")
+print("SR00 analytics accessibility upper_bound_ms", round((time.monotonic()-start)*1000), flush=True)
+shell("dumpsys", "gfxinfo", PKG, "reset")
+swipe()
+wait(tag="cal-actual-income", scroll=True)
+time.sleep(1)
+frames = shell("dumpsys", "gfxinfo", PKG)
+for label in ("Total frames rendered", "Janky frames", "90th percentile", "95th percentile"):
+    metric = re.search(r"^\s*" + re.escape(label) + r":\s*([0-9.]+(?:ms)?)", frames, re.M)
+    print("SR00 analytics swipe", label, metric.group(1) if metric else "unavailable", flush=True)
