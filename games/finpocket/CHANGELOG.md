@@ -343,3 +343,7 @@ SR-00 baseline 867cd8d passed run 51201678072, 43 instrumentation tests each. Fi
 
 ### FinPocket SR-01: correct tilted scans and discard active scans on screen lock
 2d9b516 quick 51208428124 passed. Artifact 17611018355 matching SHA256, CRC, APK inside ZIP identical, v2 debug signer. Add edge projection skew correction within ±10°, bounded thumbnail, flat page fallback and tilted synthetic instrumented test. Screen off cancels recognition and purges preview. FR-004 SEC-01/14/16/20. Pending dual runtime, physical camera acceptance open.
+
+
+### FinPocket SR-01: record dual Android results and device acceptance boundary
+8c478c6ec7c5e4ae8dce0d691773987a9a1cefe3 | CI PASS 51209511944 API 35: 45 tests each 4096 (158180999116) and 16384 (158180998507), R8 smoke passed. Synthetic TOTAL 15.00 AZN, invalid file, tilted lines, flat page. Quick 51209512132 artifact 17611004702: v0.4.0-rc1-devtest code 34, debug v2, APK SHA256 39675b7ae79d6c90edf821687dd26273d8826ce089c1da1e281a57103ffa454e, ZIP 7bfe1c25af13bc59dfbf1e9d0aa376f430945987243b9d09483a1fd469b729a3, CRC and embedded APK match. FR-004 SEC-01/14/16/20. SR-01 OPEN for device camera/picker return, cancellation, locked session, real low-light AZ recognition. No raw receipts in GitHub. SR-02..06 WAIT per sequential owner rule. No production authorization.
