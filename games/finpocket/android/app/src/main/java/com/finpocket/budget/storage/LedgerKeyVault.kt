@@ -13,7 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Private synthetic-storage spike. No UI call site. Android Keystore protects a
+ * Private local ledger storage. Android Keystore protects a
  * random database passphrase; it is never saved as plaintext or printed.
  * Single process only. No automatic recovery or deletion.
  */

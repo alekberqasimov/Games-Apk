@@ -11,13 +11,14 @@ import java.util.concurrent.Callable
 import java.util.UUID
 
 /**
- * Synthetic-only storage integration. Debug-only UI uses the command boundary below.
+ * Encrypted local storage. Debug and closed end-user UAT share the same command boundary.
  * Call off the main thread. All mutations are validated and audited in one
  * transaction. No destructive migration or plaintext fallback is configured.
  */
 internal class EncryptedLedgerStore private constructor(
     private val db:StorageDatabase,
-    private val secret:ByteArray
+    private val secret:ByteArray,
+    private val syntheticCaptureTest:Boolean
 ): AutoCloseable {
     private var closed=false
     @Synchronized private fun <T> tx(block:()->T):T {
@@ -61,7 +62,8 @@ internal class EncryptedLedgerStore private constructor(
     fun renameCategory(id:String,label:String) = tx { check(db.dao().renameCategory(id,cleanLabel(label))==1) }
     private fun readFields():List<DemoField> {
         val dao=db.dao()
-        return dao.fields().map{row->row.domain(dao.options(row.id).map{it.value})}
+        val options=dao.allOptions().groupBy{it.fieldId}
+        return dao.fields().map{row->row.domain(options[row.id].orEmpty().map{it.value})}
     }
     fun fields():List<DemoField> = tx { readFields() }
     fun values(entryId:String):Map<String,String> = tx {
@@ -70,8 +72,8 @@ internal class EncryptedLedgerStore private constructor(
     fun addField(categoryId:String,label:String,required:Boolean,type:FieldType=FieldType.TEXT,optionInput:String=""):String=tx {
         val dao=db.dao()
         require(dao.fields().size<80 && dao.categories().any{it.id==categoryId && !it.archived})
-        val options=if(type==FieldType.SELECT) FieldValidation.options(optionInput) else emptyList()
-        require(type==FieldType.SELECT || optionInput.isBlank())
+        val options=if(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)) FieldValidation.options(optionInput) else emptyList()
+        require(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT) || optionInput.isBlank())
         val id=UUID.randomUUID().toString()
         dao.insertField(StoredField(id,categoryId,cleanLabel(label),type.name,required,false))
         if(options.isNotEmpty()) dao.insertOptions(options.mapIndexed{index,value->StoredOption(id,index,value)})
@@ -91,7 +93,12 @@ internal class EncryptedLedgerStore private constructor(
     }
     fun put(entry:Entry,input:Map<String,String> = emptyMap()) = putInternal(entry,input,false)
 
-    private fun putInternal(entry:Entry,input:Map<String,String>,linked:Boolean) = tx {
+    private fun putInternal(entry:Entry,input:Map<String,String>,linked:Boolean,scheduled:Boolean=false) = tx {
+        if(scheduled) {
+            require(!linked && entry.id.startsWith("scheduled:") && db.dao().entries().none{it.id==entry.id} && db.dao().audit().none{it.entryId==entry.id})
+        } else {
+            require(!entry.id.startsWith("scheduled:") && db.scheduleDao().resolutions().none{it.entryId==entry.id})
+        }
         val reserves=db.goalLinkDao().wallets().map{it.accountId}.toSet()
         if(!linked) {
             require(entry.accountId !in reserves && entry.destinationId !in reserves)
@@ -104,16 +111,24 @@ internal class EncryptedLedgerStore private constructor(
         val dao=db.dao()
         val existing=dao.entries()
         val prior=existing.firstOrNull{it.id==entry.id}
+        require(prior?.kind!=EntryKind.REFUND.name && existing.none{it.refundOf==entry.id})
+        if(entry.kind==EntryKind.REFUND){
+            require(!linked&&!scheduled&&prior==null&&dao.audit().none{it.entryId==entry.id})
+            require(entry.date<=LocalDate.now())
+            val original=requireNotNull(entry.refundOf)
+            require(!original.startsWith("scheduled:") && db.scheduleDao().resolutions().none{it.entryId==original})
+            require(db.goalLinkDao().transfers().none{it.entryId==original})
+        }
         require(existing.size<500 || prior!=null)
         val categories=dao.categories().map{it.domain()}
         val category=categories.firstOrNull{it.id==entry.categoryId}
-        if(category?.archived==true) require(prior?.categoryId==entry.categoryId)
+        if(category?.archived==true && entry.kind!=EntryKind.REFUND) require(prior?.categoryId==entry.categoryId)
         val accounts=dao.accounts().map{it.domain()}
         val next=Ledger(accounts,categories,existing.filterNot{it.id==entry.id}.map{it.domain()}+entry)
         accounts.forEach { next.balance(it.id) }
         accounts.map{it.currency}.distinct().forEach { next.totals(it,LocalDate.of(1900,1,1),LocalDate.of(2101,1,1)) }
         val fields=readFields()
-        val active=fields.filter{it.categoryId==entry.categoryId && !it.archived}
+        val active=fields.filter{entry.kind!=EntryKind.REFUND && it.categoryId==entry.categoryId && !it.archived}
         val activeIds=active.map{it.id}.toSet()
         require(input.keys.all{it in activeIds})
         val normalized=input.mapValues{(id,value)->FieldValidation.normalize(active.first{it.id==id},value)}
@@ -135,7 +150,9 @@ internal class EncryptedLedgerStore private constructor(
     fun delete(id:String) = tx {
         val dao=db.dao()
         require(db.goalLinkDao().transfers().none{it.entryId==id})
+        require(db.scheduleDao().resolutions().none{it.entryId==id})
         val prior=requireNotNull(dao.entries().firstOrNull{it.id==id})
+        require(prior.kind!=EntryKind.REFUND.name && dao.entries().none{it.refundOf==id})
         require(dao.auditCount()<2000)
         val beforeFields=fieldSnapshot(dao.values(id).associate{it.fieldId to it.value},readFields())
         // Field values cascade with the entry; historical snapshots remain.
@@ -150,6 +167,7 @@ internal class EncryptedLedgerStore private constructor(
             check(dao.categories().isEmpty() && dao.entries().isEmpty() && dao.fields().isEmpty() && dao.auditCount()==0)
             check(db.plannerDao().budgets().isEmpty() && db.plannerDao().goals().isEmpty() && db.plannerDao().movements().isEmpty())
             check(db.goalLinkDao().wallets().isEmpty() && db.goalLinkDao().transfers().isEmpty())
+            check(db.scheduleDao().payments().isEmpty() && db.scheduleDao().resolutions().isEmpty())
             val defaults=DemoBook()
             defaults.accounts.forEach{dao.insertAccount(StoredAccount(it.id,it.currency,it.openingMinor))}
             defaults.categories.forEach{dao.insertCategory(StoredCategory(it.id,it.kind.name,it.parentId,it.archived))}
@@ -162,6 +180,7 @@ internal class EncryptedLedgerStore private constructor(
         val accounts=dao.accounts()
         val categories=dao.categories()
         val entries=dao.entries().map{it.domain()}
+        val groupedValues=dao.allValues().groupBy{it.entryId}
         val book=DemoBook(
             accounts=accounts.map{it.domain()},
             categories=categories.map{it.domain()},
@@ -169,7 +188,7 @@ internal class EncryptedLedgerStore private constructor(
             accountNames=accounts.mapNotNull{a->a.label?.let{a.id to it}}.toMap(),
             categoryNames=categories.mapNotNull{c->c.label?.let{c.id to it}}.toMap(),
             fields=readFields(),
-            values=entries.associate{entry->entry.id to dao.values(entry.id).associate{it.fieldId to it.value}},
+            values=entries.associate{entry->entry.id to groupedValues[entry.id].orEmpty().associate{it.fieldId to it.value}},
             audit=dao.audit().map{it.toDemoAudit()}
         )
         check(book.accounts.isNotEmpty())
@@ -205,6 +224,14 @@ internal class EncryptedLedgerStore private constructor(
             }
             is JournalCommand.RenameCategory -> check(dao.renameCategory(command.id,next.categoryNames.getValue(command.id))==1)
             is JournalCommand.ArchiveCategory -> check(dao.archiveCategory(command.id)==1)
+            is JournalCommand.RestoreCategory -> check(dao.restoreCategory(command.id)==1)
+            is JournalCommand.ReassignEntries -> {
+                command.entryIds.sorted().forEach{id->
+                    val entry=next.entries.single{it.id==id}
+                    val active=next.fields.filter{it.categoryId==entry.categoryId&&!it.archived}.map{it.id}.toSet()
+                    put(entry,next.values[id].orEmpty().filterKeys{it in active})
+                }
+            }
             is JournalCommand.DeleteCategory -> check(dao.deleteCategory(command.id)==1)
             is JournalCommand.AddField -> {
                 val row=next.fields.last()
@@ -215,7 +242,12 @@ internal class EncryptedLedgerStore private constructor(
             is JournalCommand.ArchiveField -> check(dao.archiveField(command.id)==1)
             is JournalCommand.DeleteField -> check(dao.deleteField(command.id)==1)
             is JournalCommand.PutEntry -> put(command.entry,command.values)
+            is JournalCommand.AddRefund -> put(current.refundEntry(command),emptyMap())
             is JournalCommand.DeleteEntry -> delete(command.id)
+            is JournalCommand.CorrectFromAudit -> {
+                val (entry,fields)=current.correctionInput(command.index,command.id)
+                put(entry,fields)
+            }
             is JournalCommand.LoadSample -> next.entries.forEach{put(it,emptyMap())}
         }
         val actual=readJournal()
@@ -337,6 +369,249 @@ internal class EncryptedLedgerStore private constructor(
         actual.planner
     }
 
+    private fun readCalendar():CalendarSnapshot {
+        val dao=db.scheduleDao()
+        return CalendarSnapshot(readFinance(),dao.payments().map{it.domain()},dao.resolutions().map{it.domain()})
+    }
+
+    fun loadCalendar():CalendarSnapshot=tx {
+        loadJournal()
+        readCalendar()
+    }
+
+    /** All UI mutations share the same optimistic calendar/finance snapshot and transaction. */
+    fun executeCalendar(expected:CalendarSnapshot,command:JournalCommand):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        current.checkJournalCommand(command)
+        executeFinance(current.finance,command)
+        readCalendar().also{check(it.payments==current.payments && it.resolutions==current.resolutions)}
+    }
+
+    fun executeCalendar(expected:CalendarSnapshot,command:PlanningCommand):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        executeFinance(current.finance,command)
+        readCalendar().also{check(it.payments==current.payments && it.resolutions==current.resolutions)}
+    }
+
+    fun executeCalendar(expected:CalendarSnapshot,command:GoalWalletCommand):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        executeFinance(current.finance,command)
+        readCalendar().also{check(it.payments==current.payments && it.resolutions==current.resolutions)}
+    }
+
+    /** Manual confirmation only. Entry, custom fields, audit and occurrence decision share one transaction. */
+    fun executeCalendar(expected:CalendarSnapshot,command:CalendarCommand,now:Instant=Instant.now()):CalendarSnapshot=tx {
+        val current=readCalendar()
+        require(current==expected) { "Stale calendar snapshot; reload required" }
+        val preview=current.applyPreview(command,now) // Validate before writing.
+        val dao=db.scheduleDao()
+        fun record(id:String,date:LocalDate,decision:ScheduleDecision,entryId:String?) {
+            dao.insertResolution(StoredResolution.from(ScheduleResolution(id,date,decision,entryId,now.toEpochMilli())))
+        }
+        when(command) {
+            is CalendarCommand.Add -> {
+                current.validateNew(command.payment)
+                dao.insertPayment(StoredPayment.from(command.payment))
+            }
+            is CalendarCommand.Enable -> check(dao.enable(command.id,command.enabled)==1)
+            is CalendarCommand.ReviseSubscription -> {
+                val (old,next)=current.subscriptionRevision(command,now)
+                check(dao.endAt(old.id,requireNotNull(old.endInclusive).toEpochDay())==1)
+                dao.insertPayment(StoredPayment.from(next))
+            }
+            is CalendarCommand.Post -> {
+                val review=current.target(command.id,command.date,now)
+                val occurrence=review.occurrence
+                require(occurrence.due<=now)
+                require(occurrence.state==OccurrenceState.DUE ||
+                    (occurrence.state==OccurrenceState.CONFLICT && review.possibleMatches.isNotEmpty() && command.confirmSeparate))
+                require(current.finance.journal.entries.none{it.id==occurrence.entry.id})
+                putInternal(occurrence.entry,command.values,false,scheduled=true)
+                record(command.id,command.date,ScheduleDecision.POSTED,occurrence.entry.id)
+            }
+            is CalendarCommand.Match -> {
+                val review=current.target(command.id,command.date,now)
+                require(review.occurrence.due<=now && review.occurrence.state==OccurrenceState.CONFLICT)
+                require(review.possibleMatches.any{it.id==command.entryId})
+                record(command.id,command.date,ScheduleDecision.MATCHED,command.entryId)
+            }
+            is CalendarCommand.Skip -> {
+                val review=current.target(command.id,command.date,now)
+                require(current.finance.journal.entries.none{it.id==review.occurrence.entry.id})
+                record(command.id,command.date,ScheduleDecision.SKIPPED,null)
+            }
+        }
+        val actual=readCalendar()
+        if(command !is CalendarCommand.Post) check(actual.finance==current.finance)
+        if(command is CalendarCommand.ReviseSubscription) check(actual==preview)
+        if(command is CalendarCommand.Post) {
+            check(actual.finance.journal.entries.size==current.finance.journal.entries.size+1)
+            check(actual.finance.journal.audit.size==current.finance.journal.audit.size+1)
+            check(actual.finance.planner==current.finance.planner && actual.finance.walletLinks==current.finance.walletLinks &&
+                actual.finance.transferLinks==current.finance.transferLinks)
+        }
+        actual
+    }
+
+    /** Staged storage contract: synthetic instrumentation only until an actual consent,
+     * permission and lock authority is integrated. Caller booleans are NOT authorization.
+     */
+    private fun checkCaptureFixture(){check(syntheticCaptureTest){"Capture activation not available"}}
+    private fun readCapture():CaptureInboxReview.State{
+        val dao=db.captureDao()
+        return CaptureInboxReview.State(dao.pending().map{it.domain()},dao.tombstones().associate{it.token to it.expiresAt})
+    }
+    private fun saveCapture(before:CaptureInboxReview.State,after:CaptureInboxReview.State){
+        val dao=db.captureDao()
+        val old=before.pending.associateBy{it.token}
+        val next=after.pending.associateBy{it.token}
+        (old.keys-next.keys).forEach{check(dao.deletePending(it)==1)}
+        (next.keys-old.keys).forEach{dao.insertPending(StoredCapturePending.from(next.getValue(it)))}
+        require((old.keys intersect next.keys).all{old[it]==next[it]})
+        (before.tombstones.keys-after.tombstones.keys).forEach{check(dao.deleteTombstone(it)==1)}
+        (after.tombstones.keys-before.tombstones.keys).forEach{dao.insertTombstone(StoredCaptureTombstone(it,after.tombstones.getValue(it)))}
+        require((before.tombstones.keys intersect after.tombstones.keys).all{before.tombstones[it]==after.tombstones[it]})
+        val saved=readCapture()
+        check(saved.pending.toSet()==after.pending.toSet()&&saved.tombstones==after.tombstones)
+    }
+    /** Domain-separated keyed delivery token. Only opaque synthetic event IDs allowed in this stage. */
+    private fun captureToken(profile:String,eventId:String):String{
+        require(profile=="synthetic-v1"&&eventId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
+        val mac=javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(secret,"HmacSHA256"))
+        val derived=mac.doFinal("finpocket/capture-token-key/v1".toByteArray(Charsets.UTF_8))
+        return try{
+            val tokenMac=javax.crypto.Mac.getInstance("HmacSHA256")
+            tokenMac.init(javax.crypto.spec.SecretKeySpec(derived,"HmacSHA256"))
+            tokenMac.doFinal((profile+":"+eventId).toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+        }finally{derived.fill(0)}
+    }
+    fun captureFixtureState():CaptureInboxReview.State=tx{checkCaptureFixture();readCapture()}
+    fun captureFixtureIngest(gate:CaptureInboxReview.Gate,ticket:Long,eventId:String,candidate:CaptureRuleReview.Candidate,observedAt:Long,now:Long):CaptureInboxReview.Outcome=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        val token=captureToken(candidate.sourceProfile,eventId)
+        val result=CaptureInboxReview.ingest(before,gate,ticket,CaptureInboxReview.Pending(token,observedAt,candidate),now)
+        saveCapture(before,result.state)
+        result.outcome
+    }
+    fun captureFixtureReject(token:String,now:Long)=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        saveCapture(before,CaptureInboxReview.reject(before,token,now))
+    }
+    fun captureFixtureClear(now:Long)=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        saveCapture(before,CaptureInboxReview.clearPending(before,now))
+    }
+    fun captureFixtureRules():List<CaptureRuleReview.Rule> = tx{checkCaptureFixture();db.captureDao().rules().map{it.domain()}}
+    fun captureFixturePutRule(rule:CaptureRuleReview.Rule,expectedVersion:Int?)=tx{
+        checkCaptureFixture()
+        require(rule.sourceProfile=="synthetic-v1")
+        val current=db.captureDao().rules()
+        val prior=current.singleOrNull{it.id==rule.id}
+        require(prior?.version==expectedVersion)
+        require(if(prior==null) current.size<100&&rule.version==1 else rule.version==Math.addExact(prior.version,1))
+        val finance=readCalendar().finance
+        if(rule.enabled){
+            require(finance.journal.accounts.any{it.id==rule.accountId&&it.currency==rule.currency}&&rule.accountId !in finance.reserveIds)
+            require(finance.journal.categories.any{it.id==rule.categoryId&&it.kind==rule.kind&&!it.archived})
+        }
+        db.captureDao().putRule(StoredCaptureRule.from(rule))
+    }
+    /** Explicit synthetic confirmation, never a live posting API. Entry + audit + tombstone atomic. */
+    fun captureFixtureConfirm(expected:CalendarSnapshot,gate:CaptureInboxReview.Gate,ticket:Long,token:String,
+        accountId:String,categoryId:String,values:Map<String,String>,confirmSeparate:Boolean,now:Long):CalendarSnapshot=tx{
+        checkCaptureFixture()
+        val before=readCapture()
+        val clean=CaptureInboxReview.prune(before,now)
+        val item=requireNotNull(clean.pending.singleOrNull{it.token==token})
+        val c=item.candidate
+        require(gate.admits(ticket,c.sourceProfile)&&now>=item.observedAt)
+        val current=readCalendar()
+        require(current==expected)
+        val id="capture:"+token
+        val book=current.finance.journal
+        require(book.entries.none{it.id==id}&&book.audit.none{it.entryId==id})
+        require(accountId !in current.finance.reserveIds)
+        require(book.categories.any{it.id==categoryId&&it.kind==c.kind&&!it.archived})
+        val entry=Entry(id,c.kind,accountId,c.amount,c.date,categoryId)
+        require(confirmSeparate||EntryReview.duplicates(book,entry).isEmpty())
+        val saved=executeCalendar(current,JournalCommand.PutEntry(entry,values))
+        saveCapture(before,CaptureInboxReview.reject(clean,token,now))
+        check(saved.finance.journal.entries.size==book.entries.size+1&&saved.finance.journal.audit.size==book.audit.size+1)
+        saved
+    }
+
+    /** One consistent validated logical snapshot; schema-specific allowlist. */
+    fun portablePayload(expected:CalendarSnapshot):ByteArray=tx {
+        require(readCalendar()==expected) { "Stale backup snapshot" }
+        val sql=db.openHelper.writableDatabase
+        val rows=LogicalBackup.tables.associate{table->
+            val values=mutableListOf<List<Any?>>()
+            val columns=table.columns.joinToString(","){it.name}
+            val keys=table.keys.joinToString(",")
+            sql.query("SELECT $columns FROM ${table.name} ORDER BY $keys").use{cursor->
+                while(cursor.moveToNext()){
+                    require(values.size<table.maxRows)
+                    values+=table.columns.mapIndexed{index,column->
+                        when{
+                            cursor.isNull(index)->null
+                            column.integer->cursor.getLong(index)
+                            else->cursor.getString(index)
+                        }
+                    }
+                }
+            }
+            table.name to values
+        }
+        LogicalBackup.encode(rows)
+    }
+    /** One encrypted SQLite transaction. Only default empty destination is allowed.
+     * Any failed FK/domain/readback check rolls back all inserted rows and default deletion. */
+    fun restorePortable(expected:CalendarSnapshot,payload:ByteArray):CalendarSnapshot=tx{
+        val current=readCalendar()
+        require(current==expected&&current.isEmptyRestoreDestination())
+        // Capture state is deliberately excluded from portable backups. Never silently
+        // activate or remap local pending/rules against replacement financial records.
+        require(db.captureDao().pending().isEmpty()&&db.captureDao().rules().isEmpty())
+        val decoded=LogicalBackup.decode(payload)
+        val sql=db.openHelper.writableDatabase
+        LogicalBackup.tables.asReversed().forEach{table->sql.execSQL("DELETE FROM ${table.name}")}
+        LogicalBackup.tables.forEach{table->
+            val columns=table.columns.joinToString(","){it.name}
+            val placeholders=table.columns.joinToString(","){"?"}
+            decoded.insertionRows(table).forEach{row->
+                sql.execSQL("INSERT INTO ${table.name} ($columns) VALUES ($placeholders)",row.toTypedArray())
+            }
+        }
+        sql.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
+        val restored=readCalendar()
+        validateRestored(restored)
+        // Roundtrip every table, including audit, not just the account/entry counts.
+        val roundtrip=portablePayload(restored)
+        try{
+            val actual=LogicalBackup.decode(roundtrip)
+            require(LogicalBackup.tables.all{table->
+                actual.rows.getValue(table.name).toSet()==decoded.rows.getValue(table.name).toSet()
+            })
+        }finally{roundtrip.fill(0)}
+        restored
+    }
+    fun csvExport(expected:CalendarSnapshot):ByteArray=tx{
+        val current=readCalendar();require(current==expected);JournalCsv.export(current.finance.journal)
+    }
+    fun importCsv(expected:CalendarSnapshot,bytes:ByteArray):CalendarSnapshot=tx{
+        var current=readCalendar();require(current==expected)
+        val plan=JournalCsv.preview(current,bytes)
+        require(plan.additions.isNotEmpty())
+        plan.additions.forEach{entry->current=executeCalendar(current,JournalCommand.PutEntry(entry,emptyMap()))}
+        current
+    }
     fun balance(accountId:String):Money=tx { ledger().balance(accountId) }
     fun entries():List<Entry> = tx { db.dao().entries().map{it.domain()} }
     fun audit():List<StoredAudit> = tx { db.dao().audit() }
@@ -352,6 +627,14 @@ internal class EncryptedLedgerStore private constructor(
 
     companion object {
         private var active=false
+
+        /** Read-only test assertion. Never releases or forcibly closes a connection. */
+        @Synchronized internal fun assertClosedForInstrumentation(context:Context) {
+            check(com.finpocket.budget.BuildConfig.DEBUG && !com.finpocket.budget.BuildConfig.END_USER_UI)
+            check(context.packageName=="com.finpocket.budget.test")
+            check(!active) { "Refuse fixture cleanup while encrypted storage is open" }
+        }
+
         @Synchronized fun open(context:Context):EncryptedLedgerStore {
             check(!active) { "Storage already open" }
             System.loadLibrary("sqlcipher")
@@ -360,7 +643,7 @@ internal class EncryptedLedgerStore private constructor(
             try {
                 val database=Room.databaseBuilder(context.applicationContext,StorageDatabase::class.java,LedgerKeyVault.DB_NAME)
                     .openHelperFactory(PreservingCipherFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7)
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .build()
                 opened=database
@@ -368,7 +651,7 @@ internal class EncryptedLedgerStore private constructor(
                     check(cursor.moveToFirst() && !cursor.getString(0).isNullOrBlank()) { "Encrypted engine unavailable" }
                 }
                 active=true
-                return EncryptedLedgerStore(database,passphrase)
+                return EncryptedLedgerStore(database,passphrase,com.finpocket.budget.BuildConfig.DEBUG && context.packageName in setOf("com.finpocket.budget.test","com.finpocket.budget.devtest"))
             } catch(e:Exception) {
                 try { opened?.close() } finally { passphrase.fill(0) }
                 throw e
@@ -379,7 +662,7 @@ internal class EncryptedLedgerStore private constructor(
 private fun StoredEntry.snapshot():String = JSONObject()
     .put("id",id).put("kind",kind).put("accountId",accountId).put("minor",minor)
     .put("currency",currency).put("epochDay",epochDay)
-    .put("categoryId",categoryId ?: JSONObject.NULL).put("destinationId",destinationId ?: JSONObject.NULL)
+    .put("categoryId",categoryId ?: JSONObject.NULL).put("destinationId",destinationId ?: JSONObject.NULL).put("refundOf",refundOf ?: JSONObject.NULL)
     .toString()
 
 private fun String?.entrySnapshot():Entry? {
@@ -388,7 +671,7 @@ private fun String?.entrySnapshot():Entry? {
     fun optional(key:String):String?=if(j.isNull(key)) null else j.getString(key)
     return Entry(j.getString("id"),EntryKind.valueOf(j.getString("kind")),j.getString("accountId"),
         Money(j.getLong("minor"),j.getString("currency")),LocalDate.ofEpochDay(j.getLong("epochDay")),
-        optional("categoryId"),optional("destinationId"))
+        optional("categoryId"),optional("destinationId"),optional("refundOf"))
 }
 
 private fun String?.fieldValues():Map<String,String> {

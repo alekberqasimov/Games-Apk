@@ -26,7 +26,7 @@ class JournalLifecycleTest {
     private val database get()=context.getDatabasePath(LedgerKeyVault.DB_NAME)
 
     private fun forget() {
-        instrumentation.runOnMainSync { SyntheticJournalSession.forgetSnapshotForInstrumentation(context) }
+        awaitIdleAndForget(instrumentation)
     }
 
     private fun clear() {
@@ -68,6 +68,9 @@ class JournalLifecycleTest {
             waitTag("journal-ready")
             click("nav-1")
             waitAmount("2500.00 AZN")
+            waitTag("journal-row-sample-1")
+            compose.onNodeWithTag("journal-row-sample-1").performScrollTo().performClick()
+            waitTag("edit-sample-1")
             compose.onNodeWithTag("edit-sample-1").performScrollTo().performClick()
             compose.onNodeWithTag("entry-amount").performScrollTo().performTextReplacement("2600")
             compose.onNodeWithTag("entry-save").performScrollTo().performClick()

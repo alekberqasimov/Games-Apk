@@ -1,0 +1,107 @@
+name: FinPocket quick signed device test
+on:
+  workflow_dispatch:
+  push:
+    branches: ['finpocket/quick-device-test-0.3.0','finpocket/qa-e-session-staged','finpocket/qa-i-isolation-staged','finpocket/qa-l-smoke-staged','finpocket/full-dev-01-staged','finpocket/full-dev-01-c-staged','finpocket/full-dev-01-e-staged','finpocket/full-dev-wallet-config-staged','finpocket/full-dev-02-a-staged']
+    paths:
+      - 'games/finpocket/android/**'
+      - '.github/workflows/finpocket-quick-device-test.yml'
+permissions:
+  contents: read
+concurrency:
+  group: finpocket-quick-device-test-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verified build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: finpocket-quick-device-test-8.13-${{ runner.os }}-${{ hashFiles('games/finpocket/android/**/*.gradle.kts', 'games/finpocket/android/gradle.properties') }}
+          restore-keys: |
+            finpocket-gradle-8.13-v3-utp-${{ runner.os }}-
+            finpocket-gradle-8.13-v2-${{ runner.os }}-
+            finpocket-gradle-8.13-${{ runner.os }}-
+      - name: Compile and check the development APK
+        working-directory: games/finpocket/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/finpocket-quick-gradle.log"
+          # Room KSP variants share the exported schema directory. Serialize writes.
+          python3 -c 'import json,pathlib; [json.loads(p.read_text()) for p in pathlib.Path("app/schemas").rglob("*.json")]'
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --max-workers=1 --no-parallel --console=plain :app:testDebugUnitTest :app:lintQuickTest :app:assembleQuickTest 2>&1 | tee "$LOG"; then
+              python3 -c 'import json,pathlib; files=list(pathlib.Path("app/schemas").rglob("*.json")); assert files; [json.loads(p.read_text()) for p in files]; assert any(p.name=="7.json" and json.loads(p.read_text())["database"]["version"]==7 for p in files)'
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'status code (429|502|503|504)|Too Many Requests' "$LOG"; then exit 1; fi
+            sleep "$((attempt * 30))"
+          done
+          exit 1
+      - name: Verify and package exact signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          mapfile -t candidates < <(find games/finpocket/android/app/build/outputs/apk/quickTest -name '*.apk' -type f)
+          test "${#candidates[@]}" -eq 1
+          mkdir -p dist
+          APK=FinPocket_v0.4.3-rc1_devtest.apk
+          ZIP=FinPocket_v0.4.3-rc1_devtest.zip
+          cp "${candidates[0]}" "dist/$APK"
+          cd dist
+          "$TOOLS/aapt" dump badging "$APK" > manifest.txt
+          "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > probe-manifest.txt
+          if grep -E 'NotificationConnectionProbe|BIND_NOTIFICATION_LISTENER_SERVICE|android.service.notification.NotificationListenerService' probe-manifest.txt; then exit 1; fi
+          grep -F "package: name='com.finpocket.budget.devtest' versionCode='37' versionName='0.4.3-rc1-devtest'" manifest.txt
+          grep -F "targetSdkVersion:'36'" manifest.txt
+          grep -F 'application-debuggable' manifest.txt
+          if grep -E "uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" manifest.txt; then exit 1; fi
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee signature.txt
+          grep -Fx 'Number of signers: 1' signature.txt
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' signature.txt
+          "$TOOLS/zipalign" -c -P 16 -v 4 "$APK" > alignment.txt
+          unzip -t "$APK" > crc.txt
+          unzip -Z1 "$APK" > entries.txt
+          grep -Fx AndroidManifest.xml entries.txt
+          grep -Fx classes.dex entries.txt
+          zip -q "$ZIP" "$APK"
+          unzip -t "$ZIP"
+          unzip -p "$ZIP" "$APK" | cmp - "$APK"
+          sha256sum "$APK" "$ZIP" > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
+          printf 'Owner-approved debug-signed development APK. Fictional records only. No emulator/physical-device acceptance or Play approval. Fresh runner signing key may not allow future upgrades. Separate .devtest application ID.\n' > STATUS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FinPocket-v0.4.3-rc1-devtest
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: FinPocket-quick-test-diagnostics
+          path: |
+            ${{ runner.temp }}/finpocket-quick-gradle.log
+            games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml
+            games/finpocket/android/app/build/reports/lint-results-quickTest.xml
+            games/finpocket/android/app/schemas/com.finpocket.budget.storage.StorageDatabase/*.json
+          if-no-files-found: ignore
+          retention-days: 7

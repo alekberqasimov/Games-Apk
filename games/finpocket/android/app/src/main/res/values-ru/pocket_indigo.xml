@@ -1,0 +1,10 @@
+<resources>
+    <string name="pocket_scan">Сканировать чек</string>
+    <string name="pocket_source">Камера или фото из галереи</string>
+    <string name="pocket_receipt">Чек</string>
+    <string name="pocket_add">Добавить расход</string>
+    <string name="pocket_visibility">Видимость баланса</string>
+    <string name="pocket_indigo">Индиго</string>
+    <string name="pocket_overview">Обзор</string>
+    <string name="pocket_profile">Профиль</string>
+</resources>

@@ -5,8 +5,8 @@ internal data class FinanceSnapshot(
     val journal:DemoBook,val planner:PlanningBook,
     val walletLinks:List<GoalWalletLink> = emptyList(),val transferLinks:List<GoalTransferLink> = emptyList()
 ) {
-    val reserveIds:Set<String> get()=walletLinks.map{it.accountId}.toSet()
-    val linkedEntryIds:Set<String> get()=transferLinks.map{it.entryId}.toSet()
+    val reserveIds:Set<String> by lazy { walletLinks.map{it.accountId}.toSet() }
+    val linkedEntryIds:Set<String> by lazy { transferLinks.map{it.entryId}.toSet() }
 
     fun checkJournalCommand(command:JournalCommand) {
         when(command) {
@@ -17,6 +17,16 @@ internal data class FinanceSnapshot(
             }
             is JournalCommand.RenameAccount -> require(command.id !in reserveIds)
             is JournalCommand.DeleteEntry -> require(command.id !in linkedEntryIds)
+            is JournalCommand.ReassignEntries -> require(command.entryIds.none{it in linkedEntryIds})
+            is JournalCommand.AddRefund -> {
+                val original=requireNotNull(journal.entries.singleOrNull{it.id==command.originalId})
+                require(original.id !in linkedEntryIds && original.accountId !in reserveIds)
+            }
+            is JournalCommand.CorrectFromAudit -> {
+                require(command.id !in linkedEntryIds)
+                val (entry,_)=journal.correctionInput(command.index,command.id)
+                require(entry.accountId !in reserveIds && entry.destinationId !in reserveIds)
+            }
             is JournalCommand.PutEntry -> {
                 require(command.entry.id !in linkedEntryIds)
                 require(command.entry.accountId !in reserveIds && command.entry.destinationId !in reserveIds)

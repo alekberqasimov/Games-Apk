@@ -38,7 +38,7 @@ import java.util.UUID
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth().testTag(tag))
 }
 @Composable private fun PlannerProgress(value:Long,maximum:Long,color:Color) {
-    val ratio=(value.toDouble()/maximum.toDouble()).coerceIn(0.0,1.0).toFloat()
+    val ratio=animatedFraction(if(maximum>0L)(value.toDouble()/maximum.toDouble()).toFloat()else 0f)
     Box(Modifier.fillMaxWidth().height(9.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(8.dp))) {
         Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color,RoundedCornerShape(8.dp)))
     }
@@ -57,7 +57,7 @@ private fun initialMoney(raw:String,currency:String):Money {
 private inline fun attempt(action:()->Unit,onError:()->Unit) {
     try{action()}catch(_:IllegalArgumentException){onError()}catch(_:ArithmeticException){onError()}catch(_:java.time.DateTimeException){onError()}
 }
-@Composable internal fun BudgetPlanner(book:DemoBook,planning:PlanningBook,persistent:Boolean,update:(PlanningCommand)->Unit) {
+@Composable internal fun BudgetPlanner(book:DemoBook,planning:PlanningBook,persistent:Boolean,update:(PlanningCommand,(JournalWriteOutcome)->Unit)->Unit) {
     val today=LocalDate.now()
     var cycle by remember{mutableStateOf(BudgetCycle.MONTH)}
     var currency by remember{mutableStateOf("AZN")}
@@ -65,11 +65,13 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
     var category by remember{mutableStateOf("")}
     var amount by remember{mutableStateOf("")}
     var editing by remember{mutableStateOf<BudgetLimit?>(null)}
+    val actionState=remember{ConfirmedFinanceAction()}
     var error by remember{mutableStateOf(false)}
     fun change(action:()->PlanningCommand,after:()->Unit={}) {
-        attempt({update(action());error=false;after()},{error=true})
+        error=false
+        actionState.run(action,update,after)
     }
-    Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(!BuildConfig.END_USER_UI) Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.budget_policy),style=MaterialTheme.typography.bodySmall)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -98,18 +100,22 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
                         PlanningCommand.AddBudget(BudgetLimit(BudgetPeriod(cycle,start),ceiling,scope))
                     }
                 }){editing=null;amount=""}
-            },modifier=Modifier.fillMaxWidth().testTag("budget-save")){Text(stringResource(R.string.demo_save))}
+            },enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.fillMaxWidth().testTag("budget-save")){Text(stringResource(R.string.demo_save))}
             if(editing!=null)TextButton(onClick={editing=null;amount=""}){Text(stringResource(R.string.demo_cancel))}
         }
     }
     if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+    actionState.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
     if(planning.budgets.isEmpty())Text(stringResource(R.string.budget_no_limits))
     planning.budgets.sortedBy{it.period.start}.forEach{limit->
         val usage=runCatching{BudgetMath.evaluate(limit,book.accounts,book.categories,book.entries)}.getOrNull()
         ElevatedCard(Modifier.fillMaxWidth().testTag("budget-card")) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 val label=limit.categoryId?.let{id->if(book.categories.any{it.id==id})book.categoryLabel(id)else stringResource(R.string.budget_unavailable)}?:stringResource(R.string.budget_all_categories)
-                Text(label,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    CategoryBadge(limit.categoryId,36.dp)
+                    Text(label,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                }
                 Text((if(limit.period.cycle==BudgetCycle.MONTH)YearMonth.from(limit.period.start).toString()else limit.period.start.year.toString())+" · "+limit.ceiling.currency,style=MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Metric(stringResource(R.string.budget_limit),money(limit.ceiling),Modifier.weight(1f))
@@ -146,7 +152,7 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
     GoalPriority.NORMAL->R.string.plan_normal
     GoalPriority.HIGH->R.string.plan_high
 })
-@Composable internal fun GoalPlanner(finance:FinanceSnapshot,persistent:Boolean,update:(PlanningCommand)->Unit,linkedUpdate:(GoalWalletCommand)->Unit) {
+@Composable internal fun GoalPlanner(finance:FinanceSnapshot,persistent:Boolean,update:(PlanningCommand,(JournalWriteOutcome)->Unit)->Unit,linkedUpdate:(GoalWalletCommand,(JournalWriteOutcome)->Unit)->Unit) {
     val planning=finance.planner
     val journal=finance.journal
     val today=LocalDate.now()
@@ -159,11 +165,13 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
     var frequency by remember{mutableStateOf(SavingFrequency.MONTHLY)}
     var custom by remember{mutableStateOf("14")}
     var priority by remember{mutableStateOf(GoalPriority.NORMAL)}
+    val actionState=remember{ConfirmedFinanceAction()}
     var error by remember{mutableStateOf(false)}
     fun change(action:()->PlanningCommand,after:()->Unit={}) {
-        attempt({update(action());error=false;after()},{error=true})
+        error=false
+        actionState.run(action,update,after)
     }
-    Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(!BuildConfig.END_USER_UI) Text(stringResource(if(persistent)R.string.planner_persistent_notice else R.string.planner_notice),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.goal_link_notice),style=MaterialTheme.typography.bodySmall)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -189,13 +197,16 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
                     val schedule=SavingSchedule(frequency,if(frequency==SavingFrequency.CUSTOM_DAYS)custom.toInt()else 1)
                     val goal=SavingGoal(UUID.randomUUID().toString(),name.trim(),DemoBook.parseAmount(target,currency),
                         if(linked)Money(0,currency)else initialMoney(initial,currency),today,LocalDate.parse(deadline),schedule,priority)
-                    if(linked)linkedUpdate(GoalWalletCommand.Create(goal))else update(PlanningCommand.AddGoal(goal))
-                    error=false;name="";target="";initial=""
+                    val done={name="";target="";initial="";Unit}
+                    error=false
+                    if(linked)actionState.run({GoalWalletCommand.Create(goal)},linkedUpdate,done)
+                    else actionState.run({PlanningCommand.AddGoal(goal)},update,done)
                 },{error=true})
-            },modifier=Modifier.fillMaxWidth().testTag("goal-save")){Text(stringResource(R.string.demo_save))}
+            },enabled=!actionState.pending&&!actionState.reviewRequired,modifier=Modifier.fillMaxWidth().testTag("goal-save")){Text(stringResource(R.string.demo_save))}
         }
     }
     if(error)Text(stringResource(R.string.demo_invalid),color=MaterialTheme.colorScheme.error)
+    actionState.message?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.error)}
     if(planning.goals.isEmpty())Text(stringResource(R.string.goal_no_goals))
     planning.goals.sortedWith(compareBy<SavingGoal>{it.mode==GoalMode.ARCHIVED}.thenByDescending{it.priority.ordinal}.thenBy{it.due}).forEach{goal->
         key(goal.id) {
@@ -209,14 +220,18 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
             fun move(kind:SavingMovement) {
                 attempt({
                     val amount=DemoBook.parseAmount(movementAmount,goal.target.currency)
-                    if(binding!=null)linkedUpdate(GoalWalletCommand.Move(goal.id,walletId,kind,amount,today))
-                    else update(PlanningCommand.RecordMovement(goal.id,kind,amount,today))
-                    movementAmount="";error=false
+                    val done={movementAmount="";Unit}
+                    error=false
+                    if(binding!=null)actionState.run({GoalWalletCommand.Move(goal.id,walletId,kind,amount,today)},linkedUpdate,done)
+                    else actionState.run({PlanningCommand.RecordMovement(goal.id,kind,amount,today)},update,done)
                 },{error=true})
             }
             ElevatedCard(Modifier.fillMaxWidth().testTag("goal-card")) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text(goal.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        CategoryKeyBadge("savings",48.dp)
+                        Text(goal.name,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    }
                     Text(stringResource(if(binding!=null)R.string.goal_linked else R.string.goal_standalone),style=MaterialTheme.typography.labelMedium)
                     val status=stringResource(when(progress.state){GoalState.ACTIVE->R.string.goal_active;GoalState.PAUSED->R.string.goal_paused;GoalState.COMPLETED->R.string.goal_completed;GoalState.OVERDUE->R.string.goal_overdue;GoalState.ARCHIVED->R.string.demo_archived})
                     Text(status+" · "+priorityLabel(goal.priority)+" · "+frequencyLabel(goal.schedule.frequency),color=if(progress.state==GoalState.OVERDUE)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
@@ -237,8 +252,8 @@ private inline fun attempt(action:()->Unit,onError:()->Unit) {
                         }
                         PlannerAmount(movementAmount,{movementAmount=it},stringResource(R.string.demo_amount)+" ("+goal.target.currency+")","goal-movement")
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(onClick={move(SavingMovement.DEPOSIT)},enabled=binding==null||walletId.isNotEmpty(),modifier=Modifier.weight(1f).testTag("goal-deposit")){Text(stringResource(R.string.goal_deposit))}
-                            OutlinedButton(onClick={move(SavingMovement.WITHDRAWAL)},enabled=binding==null||walletId.isNotEmpty(),modifier=Modifier.weight(1f).testTag("goal-withdraw")){Text(stringResource(R.string.goal_withdraw))}
+                            Button(onClick={move(SavingMovement.DEPOSIT)},enabled=!actionState.pending&&!actionState.reviewRequired&&(binding==null||walletId.isNotEmpty()),modifier=Modifier.weight(1f).testTag("goal-deposit")){Text(stringResource(R.string.goal_deposit))}
+                            OutlinedButton(onClick={move(SavingMovement.WITHDRAWAL)},enabled=!actionState.pending&&!actionState.reviewRequired&&(binding==null||walletId.isNotEmpty()),modifier=Modifier.weight(1f).testTag("goal-withdraw")){Text(stringResource(R.string.goal_withdraw))}
                         }
                     }
                     if(movements.isNotEmpty()){

@@ -1,0 +1,6 @@
+<resources>
+    <string name="receipt_camera">Снять чек</string>
+    <string name="receipt_picker">Выбрать фото</string>
+    <string name="receipt_failure">Чек не распознан. Выберите другое фото или введите данные вручную.</string>
+    <string name="receipt_review">Проверьте текст чека</string>
+</resources>

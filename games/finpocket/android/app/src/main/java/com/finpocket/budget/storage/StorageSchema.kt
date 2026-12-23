@@ -16,11 +16,11 @@ internal data class StoredCategory(@PrimaryKey val id:String,val kind:String,val
     ForeignKey(entity=StoredAccount::class,parentColumns=["id"],childColumns=["accountId"],onDelete=ForeignKey.RESTRICT),
     ForeignKey(entity=StoredAccount::class,parentColumns=["id"],childColumns=["destinationId"],onDelete=ForeignKey.RESTRICT),
     ForeignKey(entity=StoredCategory::class,parentColumns=["id"],childColumns=["categoryId"],onDelete=ForeignKey.RESTRICT)
-],indices=[Index("accountId"),Index("destinationId"),Index("categoryId"),Index(value=["currency","epochDay"])])
-internal data class StoredEntry(@PrimaryKey val id:String,val kind:String,val accountId:String,val minor:Long,val currency:String,val epochDay:Long,val categoryId:String?,val destinationId:String?) {
-    fun domain()=Entry(id,EntryKind.valueOf(kind),accountId,Money(minor,currency),LocalDate.ofEpochDay(epochDay),categoryId,destinationId)
+],indices=[Index("accountId"),Index("destinationId"),Index("categoryId"),Index(value=["currency","epochDay"]),Index("refundOf")])
+internal data class StoredEntry(@PrimaryKey val id:String,val kind:String,val accountId:String,val minor:Long,val currency:String,val epochDay:Long,val categoryId:String?,val destinationId:String?,val refundOf:String?=null) {
+    fun domain()=Entry(id,EntryKind.valueOf(kind),accountId,Money(minor,currency),LocalDate.ofEpochDay(epochDay),categoryId,destinationId,refundOf)
     companion object {
-        fun from(e:Entry)=StoredEntry(e.id,e.kind.name,e.accountId,e.amount.minor,e.amount.currency,e.date.toEpochDay(),e.categoryId,e.destinationId)
+        fun from(e:Entry)=StoredEntry(e.id,e.kind.name,e.accountId,e.amount.minor,e.amount.currency,e.date.toEpochDay(),e.categoryId,e.destinationId,e.refundOf)
     }
 }
 @Entity(tableName="entry_audit",indices=[Index("entryId")])
@@ -55,6 +55,8 @@ internal interface StorageDao {
     @Query("SELECT * FROM field_definitions ORDER BY id") fun fields():List<StoredField>
     @Query("SELECT * FROM field_options WHERE fieldId=:id ORDER BY position") fun options(id:String):List<StoredOption>
     @Query("SELECT * FROM field_values WHERE entryId=:id ORDER BY fieldId") fun values(id:String):List<StoredValue>
+    @Query("SELECT * FROM field_values ORDER BY entryId,fieldId") fun allValues():List<StoredValue>
+    @Query("SELECT * FROM field_options ORDER BY fieldId,position") fun allOptions():List<StoredOption>
     @Insert fun insertField(row:StoredField)
     @Insert fun insertOptions(rows:List<StoredOption>)
     @Insert fun insertValues(rows:List<StoredValue>)
@@ -63,13 +65,16 @@ internal interface StorageDao {
     @Query("DELETE FROM field_values WHERE entryId=:id") fun clearValues(id:String)
     @Query("DELETE FROM accounts WHERE id=:id") fun deleteAccount(id:String):Int
     @Query("UPDATE categories SET archived=1 WHERE id=:id") fun archiveCategory(id:String):Int
+    @Query("UPDATE categories SET archived=0 WHERE id=:id") fun restoreCategory(id:String):Int
     @Query("DELETE FROM categories WHERE id=:id") fun deleteCategory(id:String):Int
     @Query("DELETE FROM field_definitions WHERE id=:id") fun deleteField(id:String):Int
 }
 
-@Database(entities=[StoredAccount::class,StoredCategory::class,StoredEntry::class,StoredAudit::class,StoredField::class,StoredOption::class,StoredValue::class,StoredBudget::class,StoredGoal::class,StoredGoalMovement::class,StoredGoalWallet::class,StoredGoalTransfer::class],version=4,exportSchema=true)
+@Database(entities=[StoredAccount::class,StoredCategory::class,StoredEntry::class,StoredAudit::class,StoredField::class,StoredOption::class,StoredValue::class,StoredBudget::class,StoredGoal::class,StoredGoalMovement::class,StoredGoalWallet::class,StoredGoalTransfer::class,StoredPayment::class,StoredResolution::class,StoredCapturePending::class,StoredCaptureTombstone::class,StoredCaptureRule::class],version=7,exportSchema=true)
 internal abstract class StorageDatabase:RoomDatabase() {
     abstract fun dao():StorageDao
     abstract fun plannerDao():PlannerDao
     abstract fun goalLinkDao():GoalLinkDao
+    abstract fun scheduleDao():ScheduleDao
+    abstract fun captureDao():CaptureDao
 }

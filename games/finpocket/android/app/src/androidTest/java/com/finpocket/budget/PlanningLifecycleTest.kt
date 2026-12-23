@@ -26,7 +26,7 @@ class PlanningLifecycleTest {
     private val context get()=instrumentation.targetContext
 
     private fun forget() {
-        instrumentation.runOnMainSync{SyntheticJournalSession.forgetSnapshotForInstrumentation(context)}
+        awaitIdleAndForget(instrumentation)
     }
     private fun clear() {
         check(context.packageName=="com.finpocket.budget.test" && BuildConfig.PERSISTENT_PREVIEW)
@@ -129,18 +129,9 @@ class PlanningLifecycleTest {
             waitText("goal-progress","30.00 AZN / 3000.00 AZN")
             scenario.recreate()
             waitText("goal-progress","30.00 AZN / 3000.00 AZN")
-            click("nav-1")
-            compose.waitUntil(timeoutMillis=30_000){
-                compose.onAllNodesWithText("Managed from savings goals").fetchSemanticsNodes().size==2
-            }
         }
         forget()
-        ActivityScenario.launch(MainActivity::class.java).use{
-            waitTag("journal-ready")
-            click("nav-2")
-            waitText("goal-progress","30.00 AZN / 3000.00 AZN")
-        }
-        EncryptedLedgerStore.open(context).use{store->
+        val linkedIds=EncryptedLedgerStore.open(context).use{store->
             val actual=store.loadFinance()
             val reserve=actual.walletLinks.single().accountId
             val today=LocalDate.now()
@@ -150,6 +141,20 @@ class PlanningLifecycleTest {
             assertEquals(2,actual.transferLinks.size)
             assertEquals(6,actual.journal.entries.size)
             assertEquals(6,actual.journal.audit.size)
+            actual.linkedEntryIds.sorted().also{assertEquals(2,it.size)}
+        }
+        ActivityScenario.launch(MainActivity::class.java).use{
+            waitTag("journal-ready")
+            click("nav-2")
+            waitText("goal-progress","30.00 AZN / 3000.00 AZN")
+            click("nav-1")
+            linkedIds.forEach{entryId->
+                click("journal-row-$entryId",true)
+                waitText("journal-managed-$entryId","Managed from savings goals")
+                compose.onNodeWithTag("journal-managed-$entryId").assertTextEquals("Managed from savings goals")
+                compose.onNodeWithTag("edit-$entryId").assertDoesNotExist()
+                compose.onNodeWithTag("delete-$entryId").assertDoesNotExist()
+            }
         }
     }
 

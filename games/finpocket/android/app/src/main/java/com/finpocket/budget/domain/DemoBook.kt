@@ -17,17 +17,20 @@ data class DemoBook(
     val values: Map<String, Map<String, String>> = emptyMap(),
     val audit: List<DemoAudit> = emptyList()
 ) {
-    val ledger: Ledger get() = Ledger(accounts, categories, entries)
+    val ledger: Ledger by lazy { Ledger(accounts, categories, entries) }
 
-    fun addAccount(name: String, currency: String): DemoBook {
-        require(accounts.size < 30 && currency in setOf("AZN","USD","EUR"))
-        val id = UUID.randomUUID().toString()
-        return copy(accounts = accounts + Account(id,currency), accountNames = accountNames + (id to cleanName(name)))
+    fun addAccount(name:String,currency:String,openingMinor:Long=0L,id:String=UUID.randomUUID().toString()):DemoBook {
+        require(accounts.size<30 && currency in setOf("AZN","USD","EUR"))
+        require(openingMinor in -100_000_000_000L..100_000_000_000L)
+        require(accounts.none{it.id==id})
+        val next=copy(accounts=accounts+Account(id,currency,openingMinor),accountNames=accountNames+(id to cleanName(name)))
+        next.ledger.balance(id)
+        return next
     }
-    fun addCategory(name: String, kind: EntryKind, parentId: String? = null): DemoBook {
-        require(categories.size < 80 && kind != EntryKind.TRANSFER)
+    fun addCategory(name: String, kind: EntryKind, parentId: String? = null, id:String=UUID.randomUUID().toString()): DemoBook {
+        require(categories.size < 80 && kind in setOf(EntryKind.INCOME,EntryKind.EXPENSE))
         if (parentId != null) require(categories.any { it.id == parentId && it.kind == kind && !it.archived })
-        val id = UUID.randomUUID().toString()
+        require(id.isNotBlank() && id.length<=100 && categories.none{it.id==id})
         return copy(categories = categories + Category(id,kind,parentId), categoryNames = categoryNames + (id to cleanName(name)))
     }
     fun renameCategory(id: String, name: String): DemoBook {
@@ -39,6 +42,12 @@ data class DemoBook(
         require(categories.none { it.parentId == id && !it.archived })
         return copy(categories = categories.map { if (it.id == id) it.copy(archived = true) else it })
     }
+    fun restoreCategory(id:String):DemoBook {
+        val category=requireNotNull(categories.singleOrNull{it.id==id})
+        require(category.archived)
+        require(category.parentId==null||categories.any{it.id==category.parentId&&!it.archived})
+        return copy(categories=categories.map{if(it.id==id)it.copy(archived=false)else it})
+    }
     fun deleteCategory(id: String): DemoBook {
         require(categories.any { it.id == id })
         require(entries.none { it.categoryId == id } && categories.none { it.parentId == id } && fields.none { it.categoryId == id })
@@ -47,7 +56,8 @@ data class DemoBook(
     }
     fun addField(categoryId: String, name: String, required: Boolean, type: FieldType = FieldType.TEXT, optionInput: String = ""): DemoBook {
         require(fields.size < 80 && categories.any { it.id == categoryId && !it.archived })
-        val options = if (type == FieldType.SELECT) FieldValidation.options(optionInput) else emptyList()
+        val options = if (type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)) FieldValidation.options(optionInput) else emptyList()
+        require(type in setOf(FieldType.SELECT,FieldType.MULTI_SELECT)||optionInput.isBlank())
         return copy(fields = fields + DemoField(UUID.randomUUID().toString(), categoryId, cleanName(name), required, type=type, options=options))
     }
     fun renameField(id: String, name: String): DemoBook {
@@ -77,9 +87,11 @@ data class DemoBook(
         require(entries.size < 500 || entries.any { it.id == entry.id })
         require(entry.date.year in 1900..2100)
         val previous = entries.firstOrNull { it.id == entry.id }
+        require(previous?.kind!=EntryKind.REFUND && entries.none{it.refundOf==entry.id})
+        if(entry.kind==EntryKind.REFUND)require(previous==null && audit.none{it.entryId==entry.id})
         val category = categories.firstOrNull { it.id == entry.categoryId }
-        if (category?.archived == true) require(previous?.categoryId == entry.categoryId)
-        val active = fields.filter { it.categoryId == entry.categoryId && !it.archived }
+        if (category?.archived == true && entry.kind!=EntryKind.REFUND) require(previous?.categoryId == entry.categoryId)
+        val active = fields.filter { entry.kind!=EntryKind.REFUND && it.categoryId == entry.categoryId && !it.archived }
         require(input.keys.all { id -> active.any { it.id == id } })
         val normalized = input.mapValues { (id,v) -> FieldValidation.normalize(active.first { it.id == id },v) }.filterValues { it.isNotEmpty() }
         require(active.filter { it.required }.all { it.id in normalized })
@@ -95,12 +107,23 @@ data class DemoBook(
     }
     fun deleteEntry(id: String): DemoBook {
         val prior = requireNotNull(entries.firstOrNull { it.id == id })
+        require(prior.kind!=EntryKind.REFUND && entries.none{it.refundOf==id})
         require(audit.size < 2000)
         val event = DemoAudit(AuditAction.DELETE,id,java.time.Instant.now(),prior,null,values[id].orEmpty().toMap(),emptyMap())
         return copy(entries = entries.filterNot { it.id == id }, values = values - id, audit = audit + event)
     }
     companion object {
         private fun cleanName(input: String): String = input.trim().also { require(it.isNotEmpty() && it.length <= 48 && it.none(Char::isISOControl)) }
+        /** Initial wallet stock is not ordinary period income or expense. */
+        fun parseOpening(text:String,currency:String):Long {
+            require(currency in setOf("AZN","USD","EUR"))
+            val raw=text.trim()
+            if(raw.isEmpty())return 0L
+            require(raw.length<=18 && raw.matches(Regex("-?[0-9]+([.,][0-9]+)?")))
+            val minor=BigDecimal(raw.replace(',','.')).movePointRight(Currency.getInstance(currency).defaultFractionDigits).longValueExact()
+            require(minor in -100_000_000_000L..100_000_000_000L)
+            return minor
+        }
         fun parseAmount(text: String, currency: String): Money {
             val raw = text.trim()
             require(raw.length <= 18 && raw.matches(Regex("[0-9]+([.,][0-9]+)?")))
