@@ -31,13 +31,13 @@ internal enum class VisualSkin { EMERALD, COBALT, OBSIDIAN;
     companion object { fun restore(key:String?)=entries.firstOrNull{it.name==key}?:EMERALD }
 }
 internal fun designColors(skin:VisualSkin,dark:Boolean):ColorScheme{
-    val p=when(skin){VisualSkin.EMERALD->Color(0xFF12644F);VisualSkin.COBALT->Color(0xFF4059AE);VisualSkin.OBSIDIAN->Color(0xFF126A67)}
+    val p=when(skin){VisualSkin.EMERALD->Color(0xFF12644F);VisualSkin.COBALT->Color(0xFF414CD6);VisualSkin.OBSIDIAN->Color(0xFF126A67)}
     val l=when(skin){VisualSkin.EMERALD->Color(0xFFD8F3E8);VisualSkin.COBALT->Color(0xFFE3E8FF);VisualSkin.OBSIDIAN->Color(0xFFD1F0EE)}
-    val bg=when(skin){VisualSkin.EMERALD->Color(0xFFF4F8F6);VisualSkin.COBALT->Color(0xFFF4F5FC);VisualSkin.OBSIDIAN->Color(0xFFF3F6F7)}
+    val bg=when(skin){VisualSkin.EMERALD->Color(0xFFF4F8F6);VisualSkin.COBALT->Color(0xFFF6F7FA);VisualSkin.OBSIDIAN->Color(0xFFF3F6F7)}
     val d=when(skin){VisualSkin.EMERALD->Color(0xFF10241E);VisualSkin.COBALT->Color(0xFF172138);VisualSkin.OBSIDIAN->Color(0xFF111C22)}
     val raised=when(skin){VisualSkin.EMERALD->Color(0xFF203A30);VisualSkin.COBALT->Color(0xFF263552);VisualSkin.OBSIDIAN->Color(0xFF24353C)}
     return if(dark) darkColorScheme(primary=l,onPrimary=d,primaryContainer=raised,onPrimaryContainer=l,background=d,surface=raised,surfaceVariant=raised,secondaryContainer=raised,onBackground=Color(0xFFF3F7FA),onSurface=Color(0xFFF3F7FA),onSurfaceVariant=Color(0xFFDAE4EA))
-    else lightColorScheme(primary=p,onPrimary=Color.White,primaryContainer=l,onPrimaryContainer=Color(0xFF182D35),background=bg,surface=Color.White,surfaceVariant=l,secondaryContainer=l,onBackground=Color(0xFF182D35),onSurface=Color(0xFF182D35),onSurfaceVariant=Color(0xFF45565E))
+    else lightColorScheme(primary=p,onPrimary=Color.White,primaryContainer=l,onPrimaryContainer=Color(0xFF182D35),background=bg,surface=Color.White,surfaceVariant=l,secondaryContainer=l,onBackground=Color(0xFF151D39),onSurface=Color(0xFF151D39),onSurfaceVariant=Color(0xFF45565E))
 }
 internal class CategoryIconPreferences(private val prefs:SharedPreferences){
     private val selections=mutableStateMapOf<String,String>()
@@ -131,7 +131,7 @@ private val iconSpecs=listOf(
     Text(stringResource(R.string.fp_skin_notice),style=MaterialTheme.typography.bodySmall)
     VisualSkin.entries.forEach{option->
         val c=designColors(option,false)
-        val title=stringResource(when(option){VisualSkin.EMERALD->R.string.fp_skin_emerald;VisualSkin.COBALT->R.string.fp_skin_cobalt;VisualSkin.OBSIDIAN->R.string.fp_skin_obsidian})
+        val title=stringResource(when(option){VisualSkin.EMERALD->R.string.fp_skin_emerald;VisualSkin.COBALT->R.string.pocket_indigo;VisualSkin.OBSIDIAN->R.string.fp_skin_obsidian})
         OutlinedCard(Modifier.fillMaxWidth()){
             Row(Modifier.fillMaxWidth().selectable(selected=skin==option,role=Role.RadioButton,onClick={onSelect(option)}).testTag("skin-${option.name}").padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Box(Modifier.size(48.dp,36.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(c.primary,c.primaryContainer))))

@@ -1,0 +1,10 @@
+<resources>
+    <string name="pocket_scan">Scan receipt</string>
+    <string name="pocket_source">Camera or gallery</string>
+    <string name="pocket_receipt">Receipt</string>
+    <string name="pocket_add">Add expense</string>
+    <string name="pocket_visibility">Balance visibility</string>
+    <string name="pocket_indigo">Indigo</string>
+    <string name="pocket_overview">Overview</string>
+    <string name="pocket_profile">Profile</string>
+</resources>

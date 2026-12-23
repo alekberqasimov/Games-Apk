@@ -293,3 +293,6 @@ Owner reported Play Protect installation block. Same listener declaration in 0.4
 
 ### 0.4.2-rc1 evidence · FR-004/008/024 · SEC-01/14/16/20
 8c5633a2e96404ae1a5c378fb9ba03f6572d8095 quick 51348216989 artifact 17669577824: 130 unit tests passed, no listener in device APK, v2 temporary signer changed, CRC and inner APK match SHA256 9421937aefe09930ae04fa8408e2eafa7fca5c968ed847731e1dafac846395fa. Validation 51348217057 passed 4/16 KiB API 35. Private synthetic only. Physical installation, Play Protect outcome and owner signing pending.
+
+### 0.4.3-rc1 · 37 · FR-001/004/024 · SEC-01/14/16/20
+Owner-selected indigo and mint home. Keep persisted layout and skin choices. New home and center entry to ReceiptImport, goals in header, category chart. OCR remains text review only. No schema or notification changes. CI and device acceptance pending.

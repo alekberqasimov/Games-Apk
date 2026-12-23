@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
             val accessAllowed=lockState.canAccess
             var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
             var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
-            var skin by remember { mutableStateOf(VisualSkin.restore(prefs.getString("visual_skin",null))) }
+            var skin by remember { mutableStateOf(VisualSkin.restore(prefs.getString("visual_skin",VisualSkin.COBALT.name))) }
             var motion by remember { mutableStateOf(prefs.getBoolean("motion",true)) }
             val categoryIcons=remember { CategoryIconPreferences(getSharedPreferences("category_icon_appearance",Context.MODE_PRIVATE)) }
             var layout by remember { mutableStateOf(InterfaceMode.restore(prefs.getString("interface_mode", null))) }
@@ -203,14 +203,22 @@ class MainActivity : ComponentActivity() {
                     val categoryIds=book.categories.map{it.id}.toSet()
                     LaunchedEffect(categoryIds){categoryIcons.retain(categoryIds)}
                     val planning=currentFinance.planner
-                    val tabs = listOf(R.string.home, R.string.journal, R.string.goals, R.string.analytics, R.string.settings)
+                    val tabs = listOf(R.string.home, R.string.journal, R.string.goals, R.string.pocket_overview, R.string.pocket_profile, R.string.pocket_scan)
                     val symbols = listOf(R.drawable.nav_home, R.drawable.nav_journal, R.drawable.nav_goals, R.drawable.nav_analytics, R.drawable.nav_settings)
+                    var scanOrigin by rememberSaveable { mutableIntStateOf(0) }
+                    val scan:()->Unit={if(tab!=5){scanOrigin=tab;tab=5}}
+                    BackHandler(enabled=tab==5){tab=scanOrigin}
                     val openSection:(Int)->Unit={ index -> budgetOpen=false; journalStart=null; journalSection=0; tab=index; if(index==3) calendarMode=if(layout==InterfaceMode.INTELLIGENCE)1 else 0 }
                     Scaffold(
                         modifier=acceptanceSemantics,
                         bottomBar = {
                             NavigationBar(containerColor=MaterialTheme.colorScheme.surface, tonalElevation=0.dp) {
-                                layout.navigationOrder.forEach { index ->
+                                (if(layout==InterfaceMode.EMERALD)listOf(0,1,5,3,4) else layout.navigationOrder).forEach { index ->
+                                    if(index==5) {
+                                        NavigationBarItem(selected=tab==5,onClick=scan,modifier=Modifier.testTag("nav-scan"),
+                                            icon={ Surface(shape=RoundedCornerShape(24.dp),color=Color(0xFF414CD6)){PocketScanGlyph(Modifier.padding(10.dp).size(24.dp),Color.White)} },
+                                            label={Text(stringResource(R.string.pocket_receipt),style=MaterialTheme.typography.labelSmall)})
+                                    }else
                                     NavigationBarItem(modifier=Modifier.testTag("nav-$index"),selected = tab == index, onClick = { openSection(index) }, icon = { Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(24.dp)) }, label = { Text(stringResource(tabs[index]), maxLines = 2, style = MaterialTheme.typography.labelSmall) })
                                 }
                             }
@@ -223,6 +231,9 @@ class MainActivity : ComponentActivity() {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
                                     Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), modifier=if(tab==0&&!budgetOpen)Modifier.testTag("layout-home-${layout.key}") else Modifier, style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
                                 }
+                                if(layout==InterfaceMode.EMERALD) IconButton(onClick={openSection(2)},modifier=Modifier.testTag("nav-2")){
+                                    Icon(painterResource(R.drawable.nav_goals),stringResource(R.string.goals))
+                                }
                                 if(tab!=4) FilledTonalIconButton(onClick={openEntry(EntryKind.EXPENSE)},modifier=Modifier.size(48.dp).testTag("global-add-entry")){
                                     Icon(painterResource(R.drawable.fp_action_add),contentDescription=stringResource(R.string.demo_add_entry))
                                 }
@@ -230,6 +241,16 @@ class MainActivity : ComponentActivity() {
                             }
                             if(!endUser) Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             when (tab) {
+                                5 -> {
+                                    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
+                                        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                                            PocketScanGlyph(Modifier.size(44.dp),MaterialTheme.colorScheme.primary)
+                                            Text(stringResource(R.string.pocket_source),style=MaterialTheme.typography.titleMedium)
+                                            ReceiptImport()
+                                        }
+                                    }
+                                    OutlinedButton(onClick={openEntry(EntryKind.EXPENSE)},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.pocket_add))}
+                                }
                                 0 -> if(budgetOpen) {
                                     TextButton(onClick={budgetOpen=false}){Text(stringResource(R.string.home))}
                                     BudgetPlanner(book,planning,persistent,::applyPlan)
@@ -239,6 +260,7 @@ class MainActivity : ComponentActivity() {
                                         onGoals={openSection(2)},onReports={calendarMode=1;tab=3},onCalendar={calendarMode=0;tab=3},
                                         onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null)
                                 }else{
+                                    PocketDashboard(book,onScan=scan,onJournal={openSection(1)},onQuick=::openEntry,onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null,onAccounts={journalStart=null;journalSection=1;tab=1})
                                     OutlinedCard(onClick={budgetOpen=true},modifier=Modifier.fillMaxWidth().testTag("home-budget")) {
                                         Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
@@ -248,7 +270,7 @@ class MainActivity : ComponentActivity() {
                                             Text("›",style=MaterialTheme.typography.headlineMedium)
                                         }
                                     }
-                                    PocketDashboard(book,onJournal={openSection(1)},onQuick=::openEntry,onSample=if(!endUser && book.isPristine()){{applyCommand(JournalCommand.LoadSample())}}else null,onAccounts={journalStart=null;journalSection=1;tab=1})
+
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                     OutlinedButton(onClick={calendarMode=0;tab=3},modifier=Modifier.fillMaxWidth().testTag("home-calendar")){Text(stringResource(R.string.fp_cal_calendar))}
                                 }
@@ -307,7 +329,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     InfoCard(R.string.privacy, if(endUser)R.string.rc_privacy else if(persistent) R.string.persistent_privacy else R.string.privacy_preview)
                                     if(endUser) InfoCard(R.string.rc_test_title,R.string.rc_onboarding_notice)
-                                    Text(stringResource(R.string.version), style = MaterialTheme.typography.bodySmall)
+                                    Text("FinPocket "+BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

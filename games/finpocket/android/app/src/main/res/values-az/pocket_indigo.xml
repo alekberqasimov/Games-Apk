@@ -1,0 +1,10 @@
+<resources>
+    <string name="pocket_scan">Çeki skan et</string>
+    <string name="pocket_source">Kamera və ya qalereya</string>
+    <string name="pocket_receipt">Çek</string>
+    <string name="pocket_add">Xərc əlavə et</string>
+    <string name="pocket_visibility">Balansın görünməsi</string>
+    <string name="pocket_indigo">İndiqo</string>
+    <string name="pocket_overview">İcmal</string>
+    <string name="pocket_profile">Profil</string>
+</resources>

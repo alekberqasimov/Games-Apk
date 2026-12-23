@@ -90,7 +90,7 @@ jobs:
           test -s "$AAB"
           test -s "$UAT"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$UAT" > validation/uat-manifest.txt
-          grep -F "package: name='com.finpocket.budget.uat' versionCode='36' versionName='0.4.2-rc1'" validation/uat-manifest.txt
+          grep -F "package: name='com.finpocket.budget.uat' versionCode='37' versionName='0.4.3-rc1'" validation/uat-manifest.txt
           grep -F "targetSdkVersion:'36'" validation/uat-manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" validation/uat-manifest.txt; then exit 1; fi
           unzip -t "$UAT" > validation/uat-crc.txt
@@ -102,7 +102,7 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$candidate" AndroidManifest.xml > "$RUNNER_TEMP/probe-manifest.txt"
             if grep -E "NotificationConnectionProbe|BIND_NOTIFICATION_LISTENER_SERVICE|android.service.notification.NotificationListenerService" "$RUNNER_TEMP/probe-manifest.txt"; then exit 1; fi
           done
-          grep -F "package: name='com.finpocket.budget' versionCode='36' versionName='0.4.2-rc1'" validation/manifest.txt
+          grep -F "package: name='com.finpocket.budget' versionCode='37' versionName='0.4.3-rc1'" validation/manifest.txt
           grep -F "targetSdkVersion:'36'" validation/manifest.txt
           if grep -E "application-debuggable|uses-permission.*(INTERNET|READ_SMS|READ_CONTACTS|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_FINE_LOCATION)" validation/manifest.txt; then exit 1; fi
           unzip -Z1 "$APK" > validation/entries.txt
@@ -115,7 +115,7 @@ jobs:
           printf 'Unsigned validation only. Do not distribute or install. Owner signing and Play verification pending.\n' > validation/STATUS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-0.4.2-rc1-validation-reports-${{ matrix.page_size }}
+          name: FinPocket-0.4.3-rc1-validation-reports-${{ matrix.page_size }}
           path: validation/
           if-no-files-found: error
           retention-days: 30
@@ -125,8 +125,8 @@ jobs:
         env:
           FINPOCKET_EXPECTED_PAGE_SIZE: '${{ matrix.page_size }}'
           FINPOCKET_RC_SMOKE: '1'
-          FINPOCKET_RC_VERSION_CODE: '36'
-          FINPOCKET_RC_VERSION_NAME: '0.4.2-rc1'
+          FINPOCKET_RC_VERSION_CODE: '37'
+          FINPOCKET_RC_VERSION_NAME: '0.4.3-rc1'
         run: bash ci/run_storage_instrumentation.sh
       - name: Save full dependency cache after successful device tests
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
@@ -138,7 +138,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: FinPocket-0.4.2-rc1-build-diagnostics-${{ matrix.page_size }}
+          name: FinPocket-0.4.3-rc1-build-diagnostics-${{ matrix.page_size }}
           path: |
             ${{ runner.temp }}/finpocket-gradle.log
             games/finpocket/android/app/build/test-results/testDebugUnitTest/*.xml

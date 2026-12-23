@@ -351,7 +351,28 @@ import kotlinx.coroutines.delay
         CashBar(stringResource(R.string.demo_expense),bucket.totals.expenses,maximum,MaterialTheme.colorScheme.tertiary)
     }
     Text(stringResource(R.string.fp_cal_categories),style=MaterialTheme.typography.titleLarge)
+    val slices=report.categories.filter{it.kind==EntryKind.EXPENSE && it.amount.minor>0}
+    val sum=slices.sumOf{it.amount.minor.toDouble()}
+    val palette=listOf(Color(0xFF414CD6),Color(0xFF34BD94),Color(0xFFFFAF6B),Color(0xFFB6BDEC),Color(0xFFAF6793))
+    if(sum>0){
+        Box(Modifier.fillMaxWidth().padding(vertical=14.dp),contentAlignment=Alignment.Center){
+            androidx.compose.foundation.Canvas(Modifier.size(206.dp)){
+                var start=-90f
+                slices.forEachIndexed{i,item->
+                    val sweep=(360.0*item.amount.minor/sum).toFloat()
+                    drawArc(palette[i%palette.size],start,sweep-minOf(1.5f,sweep*.05f),false,style=androidx.compose.ui.graphics.drawscope.Stroke(22.dp.toPx()))
+                    start+=sweep
+                }
+            }
+            Column(Modifier.widthIn(max=150.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Text(stringResource(R.string.demo_expense),style=MaterialTheme.typography.labelMedium)
+                Text(money(report.actual.expenses),style=MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
     report.categories.forEach{c->Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        val idx=slices.indexOf(c)
+        if(idx>=0)Box(Modifier.size(10.dp).background(palette[idx%palette.size],androidx.compose.foundation.shape.CircleShape))
         CategoryBadge(c.categoryId,34.dp);Text("${book.categoryLabel(c.categoryId)} · ${kindLabel(c.kind)} · ${money(c.amount)}",Modifier.weight(1f))
     }}
     if(report.categories.isEmpty())Text(stringResource(R.string.demo_no_entries))
