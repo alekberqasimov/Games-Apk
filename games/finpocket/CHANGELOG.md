@@ -362,3 +362,6 @@ Owner reported Play Protect installation block. Same listener declaration in 0.4
 
 ### 0.4.3-rc1 · 37 · FR-001/004/024 · SEC-01/14/16/20
 Owner-selected indigo and mint home. Keep persisted layout and skin choices. New home and center entry to ReceiptImport, goals in header, category chart. OCR remains text review only. No schema or notification changes. CI and device acceptance pending.
+
+### 0.4.3-rc1 verification · FR-001/004/024 · SEC-01/14/16/20
+bf88d9222bba28d48adb7d3dd0816e9ac47847ef quick 51388654567 artifact 17685449188: 130 JVM tests passed. v2 temporary signer changed. CRC, inner APK and SHA256 verified 589ceb35a908b989005b2964251b443d7f20082b2c27eeb75f94362190bd190a. Fixed localization heading and pinned goals. Validation 51388654577 API35 4096 passed, 16384 process crash AndroidAutofillManager.onSemanticsChanged in JIT during journal lifecycle, GMS also crashed. Unchanged retry passed. Track recurrence. Home and center receipt controls covered, no hardware camera, Play or production signing claims. SR-01 field check pending.
