@@ -356,3 +356,6 @@ Private synthetic devtest ec8a4fd2a117bbe40af260bf1eb14126025e5d34 run 513390218
 
 ### 0.4.2-rc1 · 36 · FR-004/008/024 · SEC-01/14/16/20
 Owner reported Play Protect installation block. Same listener declaration in 0.4.0 and 0.4.1, specific verdict unconfirmed. Remove listener registration and source UI from quickTest. CI must reject listener in packaged manifest. Debug lab retained for isolated tests. OCR and local reminder permissions unchanged. Synthetic only, no Play approval. CI pending.
+
+### 0.4.2-rc1 evidence · FR-004/008/024 · SEC-01/14/16/20
+8c5633a2e96404ae1a5c378fb9ba03f6572d8095 quick 51348216989 artifact 17669577824: 130 unit tests passed, no listener in device APK, v2 temporary signer changed, CRC and inner APK match SHA256 9421937aefe09930ae04fa8408e2eafa7fca5c968ed847731e1dafac846395fa. Validation 51348217057 passed 4/16 KiB API 35. Private synthetic only. Physical installation, Play Protect outcome and owner signing pending.
