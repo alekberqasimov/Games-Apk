@@ -229,7 +229,7 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                                    Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else tabs[tab]), modifier=if(tab==0&&!budgetOpen)Modifier.testTag("layout-home-${layout.key}") else Modifier, style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
+                                    Text(stringResource(if(tab==0&&budgetOpen)R.string.budget else if(tab==4)R.string.settings else tabs[tab]), modifier=if(tab==0&&!budgetOpen)Modifier.testTag("layout-home-${layout.key}") else Modifier, style = MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
                                 }
                                 if(layout==InterfaceMode.EMERALD) IconButton(onClick={openSection(2)},modifier=Modifier.testTag("nav-2")){
                                     Icon(painterResource(R.drawable.nav_goals),stringResource(R.string.goals))
