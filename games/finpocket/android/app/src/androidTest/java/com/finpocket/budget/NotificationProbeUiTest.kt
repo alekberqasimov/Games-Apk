@@ -39,7 +39,8 @@ class NotificationProbeUiTest{
             compose.onNodeWithTag("probe-consent").performScrollTo().performClick()
             compose.onNodeWithTag("probe-settings").assertIsEnabled()
             compose.onNodeWithTag("probe-grant").assertTextEquals("Android access: not granted")
-            compose.onNodeWithTag("probe-no-capture").assertTextEquals("Financial capture: OFF (no approved sources)")
+            compose.onNodeWithTag("probe-no-capture").assertTextEquals("Import off")
+            compose.onNodeWithText("Start import").assertIsNotEnabled()
             scenario.recreate()
             waitTag("probe-settings");compose.onNodeWithTag("probe-settings").assertIsNotEnabled()
         }
