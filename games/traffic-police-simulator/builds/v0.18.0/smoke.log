@@ -1,0 +1,39 @@
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+LIVING_NETWORK_OK pedestrians=193 red=38
+NETWORK_SMOKE_OK transitions=547 turns=355 moving=48
+IMMEDIATE_STOP_SMOKE_OK
+CONTROLS_SMOKE_OK checks=374
+VISUAL_SMOKE_OK batched=3544 batches=321 styles=3
+REVERSE_RECOVERY_SMOKE_OK existing_overlap=true rear_guard=true
+VEHICLE_SMOKE_OK checks=47
+LANE_RESET_SMOKE_OK boxed_in=true free_lane=true progress_preserved=true cooldown=true
+FINE_SMOKE_OK categories=20 cases=2 total=310
+LIVING_CITY_SMOKE_OK crossings=194 red=39 yields=1 warnings=1
+PURSUIT_SMOKE_OK resolved=1 detained=1 towed=1
+DISPATCH_SMOKE_OK completed=1 bonus=100 history=1
+TABLET_LAYOUT_SMOKE_OK explicit_filters=true side_summary=true cards_separated=true clear_selection=true
+FIELD_TABLET_SMOKE_OK discovered_filter=true selected_filter=true batch_selection=true
+TABLET_SMOKE_OK categories=20 pages=4 selected_total=140 prior_debt=80
+POLICE_OPERATIONS_SMOKE_OK cycle=true observed_only=true journal=true legacy_profile=true
+CAREER_SMOKE_OK ranks=15 payout=206 shift=2
+CAREER_ECONOMY_SMOKE_OK objectives=3 ledger=true legacy=true duplicate_payment=false
+NAVIGATION_SMOKE_OK route_pairs=9216 dispatch_arrived=arrived chase=surrender distance=172
+GARAGE_SMOKE_OK ranks=15 fleet=6 upgrades=4 wallet=206
+CAREER_EXPANSION_SMOKE_OK medals=6 specialties=4 vehicles=6 upgrades=4 once_only=true legacy=true
+STATION_SMOKE_OK zones=3 ranks=15 physical_backup=true fast_service=5s
+CITIZEN_CONTACT_SMOKE_OK consent=true database=true evidence_gate=true once_per_shift=true queue_specialty=true uniforms=4
+CLIMATE_SMOKE_OK night=true rain=true fog=true traction=true headlights=true persistence=true wet_stop_ratio=1.39382295810657
+REALISTIC_MOTION_SMOKE_OK wheels=4 steering=true wet_grip=true brake_reverse=true audio_loops=true bounded_beacon=true
+PRIORITY_PASS_DIAGNOSTIC arrived=arrived passes=1 progress=46.4335697373166 lateral=0.0
+PRIORITY_SMOKE_OK passed_yielding=1 red_priority=1 occupied_junction_blocked=true service_seconds=5.0
+EXPANDED_CITY_SMOKE_OK junctions=25 edges=96 extra_lanes=16 traffic=48 pedestrians=34 outer_route=arrived
+INTELLIGENT_TRAFFIC_SMOKE_OK changes=16 gap_checks=848 rear_blocked=true exact_stop=true rush_hour=true signal_updates=1799
+ROAD_CONTRAST_SMOKE_OK profiles=3 dark_asphalt=true independent_paint=true wet_mat=true paint_materials=6
+PERFORMANCE_SMOKE_OK mesh_before=2928 mesh_after=1008 spatial_candidates=130026 spatial_full=7508806 lane_candidates=168636 lane_full=13119645 ticks=6208 worst_tick_us=3266 ticks_over_16ms=0 sky_updates=11
+EMERGENCY_SERVICES_SMOKE_OK scenarios=5 priority=true ambulance=true fire=true timer=5s cleanup=true
+MULTI_INCIDENT_SMOKE_OK pair=true no_teleport=true cancel_cleanup=true roadworks=true timer=5s
+AMBIENT_PATROL_SMOKE_OK units=2 cap=48 driver_styles=3 detour=true ticks=800
+PEDESTRIAN_PRIORITY_SMOKE_OK profiles=3 weather=true defer=true crossing_preserved=true oncoming=true
+LIVING_CITY_STABILITY_SMOKE_OK ticks=800 vehicles=48 transitions=72
+PATROL_SMOKE_OK checks=828999

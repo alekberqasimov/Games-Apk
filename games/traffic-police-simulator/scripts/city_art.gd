@@ -1,11 +1,17 @@
 extends RefCounted
+const PatrolDoors=preload("res://scripts/patrol_doors.gd")
 # Original procedural geometry and tile textures, no third-party art.
 var palette: Dictionary = {}
 var mesh_cache: Dictionary = {}
 var tile_cache: Dictionary = {}
 var batch_original := 0
 var batch_renderers := 0
+var junction_instances:=0
+var junction_batches:=0
 var road_mat: StandardMaterial3D
+var paint_materials: Dictionary={}
+const ASPHALT_DRY := Color("#626a70")
+const ASPHALT_WET := Color("#454e56")
 var stone_mat: StandardMaterial3D
 var grass_mat: StandardMaterial3D
 var wall_mats: Array[StandardMaterial3D] = []
@@ -69,7 +75,9 @@ func tiled(kind: String, tint: Color, scale_value: float) -> StandardMaterial3D:
 	return m
 
 func prepare() -> void:
-	road_mat=tiled("asphalt",Color("#697279"),0.65)
+	road_mat=tiled("asphalt",ASPHALT_DRY,0.65)
+	road_mat.specular_mode=BaseMaterial3D.SPECULAR_DISABLED
+	road_mat.metallic_specular=0.0
 	stone_mat=tiled("paving",Color("#c7b9a4"),0.75)
 	grass_mat=tiled("grass",Color("#82936c"),0.55)
 	for color in [Color("#dcc8ac"),Color("#c5b29b"),Color("#c9cecb"),Color("#b9a69a"),Color("#d2d0bd")]:
@@ -94,6 +102,92 @@ func cube(parent: Node3D, pos: Vector3, size: Vector3, m: Material) -> MeshInsta
 		shape.size=size
 		mesh_cache[key]=shape
 	return mesh_node(parent,shape,pos,m)
+
+# Group only the fixed parts of one junction at a time. A changing signal
+# lens remains its own object, and offscreen intersections can still be culled.
+func fixed_group(parent: Node3D,mesh: Mesh,m: Material,poses: Array[Transform3D],shadows: bool=true) -> MultiMeshInstance3D:
+	var parts:=MultiMesh.new()
+	parts.transform_format=MultiMesh.TRANSFORM_3D
+	parts.mesh=mesh
+	parts.instance_count=poses.size()
+	for i in range(poses.size()):
+		parts.set_instance_transform(i,poses[i])
+	var group:=MultiMeshInstance3D.new()
+	group.multimesh=parts
+	group.material_override=m
+	group.set_meta("junction_parts",true)
+	if not shadows:
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(group)
+	junction_instances+=poses.size()
+	junction_batches+=1
+	return group
+
+func crosswalk(root: Node3D,x: float,z: float) -> void:
+	if not mesh_cache.has("crosswalk"):
+		var tile:=BoxMesh.new()
+		tile.size=Vector3(0.92,0.022,2.25)
+		mesh_cache["crosswalk"]=tile
+	var poses: Array[Transform3D]=[]
+	for i in range(8):
+		poses.append(Transform3D(Basis.IDENTITY,Vector3(x-6.3+float(i)*1.8,0.125,z)))
+	fixed_group(root,mesh_cache["crosswalk"],road_paint(Color("#e9e7dd")),poses,false)
+
+func signal_hardware(root: Node3D,mounts: Dictionary,pole_paint: Material,case_paint: Material) -> void:
+	var pole:=CylinderMesh.new()
+	pole.top_radius=0.09
+	pole.bottom_radius=0.09
+	pole.height=3.6
+	pole.radial_segments=12
+	var housing:=BoxMesh.new()
+	housing.size=Vector3(0.53,1.10,0.36)
+	var socket:=SphereMesh.new()
+	socket.radius=0.5
+	socket.height=1.0
+	socket.radial_segments=16
+	socket.rings=8
+	var dark:=material(Color("#232b2d"),0.35)
+	for positions in mounts.values():
+		var posts: Array[Transform3D]=[]
+		var boxes: Array[Transform3D]=[]
+		var sockets: Array[Transform3D]=[]
+		for mount: Transform3D in positions:
+			posts.append(mount.translated_local(Vector3(0,1.8,0)))
+			boxes.append(mount.translated_local(Vector3(0,3.72,0)))
+			for y in [3.38,3.73,4.08]:
+				sockets.append(mount*Transform3D(Basis.from_scale(Vector3(0.28,0.28,0.10)),Vector3(0,y,0.20)))
+		fixed_group(root,pole,pole_paint,posts)
+		fixed_group(root,housing,case_paint,boxes)
+		fixed_group(root,socket,dark,sockets)
+
+func road_paint(color: Color) -> StandardMaterial3D:
+	var key:=color.to_html()
+	if not paint_materials.has(key):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=color
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.roughness=1.0
+		m.specular_mode=BaseMaterial3D.SPECULAR_DISABLED
+		paint_materials[key]={"material":m,"base":color}
+	return paint_materials[key]["material"]
+
+func road_mark(root: Node3D,pos: Vector3,dims: Vector3,color: Color) -> MeshInstance3D:
+	# Raise paint above overlapping asphalt and avoid shadow/depth interference.
+	var corrected:=pos
+	corrected.y=maxf(0.118,pos.y)
+	var width:=dims
+	width.y=maxf(0.022,dims.y)
+	var node:=cube(root,corrected,width,road_paint(color))
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+func update_road_surface(daylight: float,wetness: float) -> void:
+	road_mat.albedo_color=ASPHALT_DRY.lerp(ASPHALT_WET,wetness)
+	road_mat.roughness=lerpf(0.96,0.78,wetness)
+	for record in paint_materials.values():
+		var base: Color=record["base"]
+		var m: StandardMaterial3D=record["material"]
+		m.albedo_color=base.lerp(Color("#aeb7bf") if base.r-base.b<0.1 else Color("#9c906f"),(1.0-daylight)*0.52)
 
 func oval(parent: Node3D, pos: Vector3, size: Vector3, m: Material) -> MeshInstance3D:
 	var key: String="sphere:%.3f:%.3f:%.3f"%[size.x,size.y,size.z]
@@ -171,8 +265,15 @@ func loft(key: String, sections: Array[Vector4], bevel: float) -> ArrayMesh:
 	mesh_cache[key]=shape
 	return shape
 
-func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String) -> void:
+func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: String,animated: bool=false,taxi_livery: bool=false) -> void:
 	style=clampi(style,0,2)
+	var body: Node3D=root
+	var rigs: Array[Node3D]=[]
+	if animated:
+		body=Node3D.new()
+		body.name="ChassisVisual"
+		root.add_child(body)
+		root.set_meta("chassis",body)
 	var paint:=material(color,0.32,0.14)
 	var glass:=material(Color("#344e62"),0.18,0.18)
 	var rubber:=material(Color("#20262a"),0.94)
@@ -181,6 +282,9 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 	var chrome:=material(Color("#c4ccd0"),0.25,0.55)
 	var tall:=0.23 if style==1 else 0.0
 	var rear:=1.73 if style==1 else (1.58 if style==2 else 0.87)
+	var hinged:=police and animated
+	if hinged and style==0:
+		rear=1.35
 	var body_profile: Array[Vector4]=[
 		Vector4(-2.16,0.76,0.43,0.78+tall*0.5),
 		Vector4(-1.94,0.89,0.35,0.90+tall*0.5),
@@ -188,55 +292,105 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 		Vector4(0.76,0.91,0.34,0.96+tall*0.5),
 		Vector4(1.93,0.86,0.37,0.93+tall*0.5),
 		Vector4(2.16,0.77,0.44,0.79+tall*0.5)]
-	mesh_node(root,loft("body%d"%style,body_profile,0.11),Vector3.ZERO,paint)
+	if hinged:
+		var hood: Array[Vector4]=[body_profile[0],body_profile[1],Vector4(-0.915,0.91,0.34,0.955+tall*0.5)]
+		var trunk: Array[Vector4]=[Vector4(0.988,0.91,0.34,0.955+tall*0.5),body_profile[4],body_profile[5]]
+		mesh_node(body,loft("hood%d"%style,hood,0.09),Vector3.ZERO,paint)
+		mesh_node(body,loft("trunk%d"%style,trunk,0.09),Vector3.ZERO,paint)
+		var doors:=PatrolDoors.new()
+		doors.build(self,body,paint,tall,style,taxi_livery)
+		root.set_meta("doors",doors)
+	else:
+		mesh_node(body,loft("body%d"%style,body_profile,0.11),Vector3.ZERO,paint)
 	var cabin_profile: Array[Vector4]=[
 		Vector4(-0.99,0.76,0.86+tall*0.5,1.03+tall),
 		Vector4(-0.40,0.69,0.87+tall*0.5,1.48+tall),
 		Vector4(rear-0.46,0.68,0.87+tall*0.5,1.48+tall),
 		Vector4(rear,0.76,0.86+tall*0.5,1.02+tall)]
-	mesh_node(root,loft("glass%d"%style,cabin_profile,0.07),Vector3.ZERO,glass)
+	if hinged:
+		var windshield: Array[Vector4]=[cabin_profile[0],cabin_profile[1]]
+		var tail_window: Array[Vector4]=[Vector4(0.96,0.68,0.87+tall*0.5,1.48+tall),cabin_profile[3]]
+		if rear>1.5:
+			tail_window.insert(1,cabin_profile[2])
+		mesh_node(body,loft("windshield%d"%style,windshield,0.055),Vector3.ZERO,glass)
+		mesh_node(body,loft("tailwindow%d"%style,tail_window,0.055),Vector3.ZERO,glass)
+	else:
+		mesh_node(body,loft("glass%d"%style,cabin_profile,0.07),Vector3.ZERO,glass)
 	var roof_profile: Array[Vector4]=[
 		Vector4(-0.46,0.61,1.43+tall,1.49+tall),
 		Vector4(-0.30,0.66,1.43+tall,1.53+tall),
 		Vector4(rear-0.55,0.65,1.43+tall,1.53+tall),
 		Vector4(rear-0.38,0.59,1.43+tall,1.49+tall)]
-	mesh_node(root,loft("roof%d"%style,roof_profile,0.025),Vector3.ZERO,paint)
-	cube(root,Vector3(0,0.48,-2.17),Vector3(1.50,0.14,0.13),trim)
-	cube(root,Vector3(0,0.68+tall*0.5,-2.175),Vector3(0.72,0.15,0.045),trim)
+	mesh_node(body,loft(("cabroof%d" if hinged else "roof%d")%style,roof_profile,0.025),Vector3.ZERO,paint)
+	cube(body,Vector3(0,0.48,-2.17),Vector3(1.50,0.14,0.13),trim)
+	cube(body,Vector3(0,0.68+tall*0.5,-2.175),Vector3(0.72,0.15,0.045),trim)
 	for row in range(3):
-		cube(root,Vector3(0,0.63+tall*0.5+row*0.043,-2.2),Vector3(0.64,0.014,0.015),chrome)
-	cube(root,Vector3(0,0.46,2.17),Vector3(1.52,0.13,0.12),trim)
+		cube(body,Vector3(0,0.63+tall*0.5+row*0.043,-2.2),Vector3(0.64,0.014,0.015),chrome)
+	cube(body,Vector3(0,0.46,2.17),Vector3(1.52,0.13,0.12),trim)
 	for side in [-1,1]:
 		for z in [-1.34,1.34]:
-			var tire:=taper(root,Vector3(side*0.89,0.35,z),0.34,0.34,0.235,rubber)
+			var wheel_parent: Node3D=body
+			var origin:=Vector3.ZERO
+			if animated:
+				var mount:=Node3D.new()
+				mount.name="WheelMount_%d"%rigs.size()
+				mount.position=Vector3(side*0.89,0.35,z)
+				root.add_child(mount)
+				var spin:=Node3D.new()
+				mount.add_child(spin)
+				mount.set_meta("spin",spin)
+				mount.set_meta("front",z<0.0)
+				rigs.append(mount)
+				wheel_parent=spin
+				origin=mount.position
+			var tire:=taper(wheel_parent,Vector3(side*0.89,0.35,z)-origin,0.34,0.34,0.235,rubber)
 			tire.rotation.z=PI*0.5
-			var rim:=taper(root,Vector3(side*1.018,0.35,z),0.232,0.232,0.035,alloy)
+			var rim:=taper(wheel_parent,Vector3(side*1.018,0.35,z)-origin,0.232,0.232,0.035,alloy)
 			rim.rotation.z=PI*0.5
-			var inset:=taper(root,Vector3(side*1.043,0.35,z),0.161,0.161,0.02,trim)
+			var inset:=taper(wheel_parent,Vector3(side*1.043,0.35,z)-origin,0.161,0.161,0.02,trim)
 			inset.rotation.z=PI*0.5
 			for spoke in range(5):
-				var blade:=cube(root,Vector3(side*1.057,0.35,z),Vector3(0.022,0.052,0.34),alloy)
+				var blade:=cube(wheel_parent,Vector3(side*1.057,0.35,z)-origin,Vector3(0.022,0.052,0.34),alloy)
 				blade.rotation.x=spoke*PI/5.0
-			var hub:=taper(root,Vector3(side*1.07,0.35,z),0.065,0.065,0.023,chrome)
+			var hub:=taper(wheel_parent,Vector3(side*1.07,0.35,z)-origin,0.065,0.065,0.023,chrome)
 			hub.rotation.z=PI*0.5
-		var head:=cube(root,Vector3(side*0.61,0.79+tall*0.5,-2.04),Vector3(0.35,0.095,0.14),material(Color("#f9e7bf"),0.22,0.05,0.5))
+		var head:=cube(body,Vector3(side*0.61,0.79+tall*0.5,-2.04),Vector3(0.35,0.095,0.14),material(Color("#f9e7bf"),0.22,0.05,0.5))
 		head.rotation.y=side*0.23
 		head.set_meta("weather_lamp","head")
-		var tail:=cube(root,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
+		var tail:=cube(body,Vector3(side*0.64,0.80+tall*0.5,2.07),Vector3(0.32,0.10,0.13),material(Color("#b82f38"),0.25,0.0,0.32))
 		tail.set_meta("weather_lamp","tail")
-		cube(root,Vector3(side*0.91,0.74+tall*0.5,0.18),Vector3(0.014,0.36,0.028),trim)
+		if hinged:
+			continue
+		cube(body,Vector3(side*0.91,0.74+tall*0.5,0.18),Vector3(0.014,0.36,0.028),trim)
 		for z in [-0.21,0.98]:
-			cube(root,Vector3(side*0.918,0.88+tall*0.5,z),Vector3(0.035,0.045,0.17),chrome)
-		cube(root,Vector3(side*0.71,1.19+tall*0.8,0.12),Vector3(0.055,0.37,0.095),trim)
-		oval(root,Vector3(side*1.01,1.05+tall*0.65,-0.66),Vector3(0.27,0.12,0.20),paint)
+			cube(body,Vector3(side*0.918,0.88+tall*0.5,z),Vector3(0.035,0.045,0.17),chrome)
+		cube(body,Vector3(side*0.71,1.19+tall*0.8,0.12),Vector3(0.055,0.37,0.095),trim)
+		oval(body,Vector3(side*1.01,1.05+tall*0.65,-0.66),Vector3(0.27,0.12,0.20),paint)
 		if police:
-			cube(root,Vector3(side*0.922,0.70,0.0),Vector3(0.014,0.19,1.85),material(Color("#205b97"),0.52))
+			cube(body,Vector3(side*0.922,0.70,0.0),Vector3(0.014,0.19,1.85),material(Color("#205b97"),0.52))
 	if police:
-		cube(root,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
-		cube(root,Vector3(-0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#215ab6"),0.21,0.0,0.7))
-		cube(root,Vector3(0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#c13d47"),0.21,0.0,0.6))
+		cube(body,Vector3(0,1.63+tall,0.12),Vector3(1.05,0.12,0.33),trim)
+		var blue_lens:=cube(body,Vector3(-0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#215ab6"),0.21,0.0,0.7))
+		var red_lens:=cube(body,Vector3(0.28,1.74+tall,0.12),Vector3(0.49,0.13,0.29),material(Color("#c13d47"),0.21,0.0,0.6))
+		if taxi_livery:
+			blue_lens.visible=false
+			red_lens.visible=false
+			var lamp:=cube(body,Vector3(0,1.77+tall,0.12),Vector3(0.88,0.25,0.38),material(Color("#ffc85b"),0.45,0,0.55))
+			for side in [-1,1]:
+				var text:=Label3D.new()
+				text.text="TAXI"
+				text.font_size=48
+				text.pixel_size=0.004
+				text.modulate=Color("#221c16")
+				text.outline_size=0
+				text.rotation.y=0.0 if side==1 else PI
+				text.position=Vector3(0,0.01,side*0.195)
+				lamp.add_child(text)
+		if animated:
+			root.set_meta("blue_lens",blue_lens)
+			root.set_meta("red_lens",red_lens)
 	for side in [-1,1]:
-		cube(root,Vector3(0,0.50,side*2.245),Vector3(0.52,0.115,0.022),material(Color("#eeeae0"),0.65))
+		cube(body,Vector3(0,0.50,side*2.245),Vector3(0.52,0.115,0.022),material(Color("#eeeae0"),0.65))
 		var label:=Label3D.new()
 		label.text=plate
 		label.font_size=48
@@ -246,8 +400,10 @@ func make_vehicle(root: Node3D, color: Color, style: int, police: bool, plate: S
 		label.position=Vector3(0,0.50,side*2.261)
 		label.rotation.y=0.0 if side==1 else PI
 		label.no_depth_test=false
-		root.add_child(label)
+		body.add_child(label)
 	root.set_meta("vehicle_style",style)
+	if animated:
+		root.set_meta("wheel_rigs",rigs)
 
 func decorate_building(root: Node3D, x: float, z: float, h: float, sx: int, sz: int, variant: int, near: bool) -> void:
 	var wall: StandardMaterial3D=wall_mats[variant%wall_mats.size()]
@@ -305,10 +461,10 @@ func street_details(root: Node3D) -> void:
 				if axis==1:
 					pos=Vector3(i,0.075,side*6.7)
 				var size:=Vector3(0.11,0.02,9.0) if axis==0 else Vector3(9.0,0.02,0.11)
-				cube(root,pos,size,white)
+				road_mark(root,pos,size,Color("#e4e6e0"))
 				pos.x=-pos.x
 				pos.z=-pos.z
-				cube(root,pos,size,white)
+				road_mark(root,pos,size,Color("#e4e6e0"))
 
 # Batch stationary direct-child boxes in local 40 m cells. Keep moving
 # traffic and signal nodes separate. Retain material IDs and transforms.
@@ -338,6 +494,7 @@ func batch_static(root: Node3D) -> void:
 		combined.multimesh=mm
 		var first: MeshInstance3D=group[0]
 		combined.material_override=first.material_override
+		combined.cast_shadow=first.cast_shadow
 		combined.name="StaticCityBatch"
 		root.add_child(combined)
 		for i in range(group.size()):
@@ -349,3 +506,64 @@ func batch_static(root: Node3D) -> void:
 			node.queue_free()
 		batch_original+=group.size()
 		batch_renderers+=1
+
+func optimize_civilian(root: Node3D) -> void:
+	# Batch repeating, immutable parts of each moving vehicle. Keep lamp meshes and
+	# labels separate so weather, registration and close inspection still work.
+	var groups: Dictionary={}
+	var geometry_count:=0
+	for child in root.get_children():
+		if child is Label3D:
+			child.visibility_range_end=24.0
+			child.visibility_range_end_margin=4.0
+		if not child is MeshInstance3D:
+			continue
+		var part:=child as MeshInstance3D
+		geometry_count+=1
+		if part.has_meta("weather_lamp") or part.mesh==null or part.material_override==null:
+			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		var extent:=part.mesh.get_aabb().size*part.scale.abs()
+		var detail:=maxf(extent.x,maxf(extent.y,extent.z))<=0.57
+		var shadow:=maxf(extent.x,maxf(extent.y,extent.z))>1.8
+		if detail:
+			part.set_meta("civilian_detail",true)
+			part.visibility_range_end=40.0
+			part.visibility_range_end_margin=5.0
+		if not shadow:
+			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var key:=str(part.mesh.get_instance_id())+":"+str(part.material_override.get_instance_id())+":"+str(int(detail))+":"+str(int(shadow))
+		if not groups.has(key):
+			groups[key]=[]
+		groups[key].append(part)
+	var count:=geometry_count
+	for group in groups.values():
+		if group.size()<2:
+			continue
+		var first: MeshInstance3D=group[0]
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=first.mesh
+		mm.instance_count=group.size()
+		var merged:=MultiMeshInstance3D.new()
+		merged.multimesh=mm
+		merged.material_override=first.material_override
+		merged.cast_shadow=first.cast_shadow
+		if first.has_meta("civilian_detail"):
+			merged.set_meta("civilian_detail",true)
+			merged.visibility_range_end=40.0
+			merged.visibility_range_end_margin=5.0
+		root.add_child(merged)
+		for i in range(group.size()):
+			var part: MeshInstance3D=group[i]
+			mm.set_instance_transform(i,part.transform)
+			root.remove_child(part)
+			part.queue_free()
+		count-=group.size()-1
+	root.set_meta("original_geometry_count",geometry_count)
+	root.set_meta("optimized_geometry_count",count)
+
+func set_civilian_range(root: Node3D,distance: float) -> void:
+	for child in root.get_children():
+		if child is GeometryInstance3D and child.has_meta("civilian_detail"):
+			child.visibility_range_end=distance

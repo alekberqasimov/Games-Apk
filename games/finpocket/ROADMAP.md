@@ -29,6 +29,10 @@ Package 1: P3 repository 39/39 JVM and 22/22 Android pass; P3-R1 actual linked U
 Package 1 core functional emulator gate: PASS (40 unit + 23 Android). Package 2 integration begins; all release/privacy/device gates remain separate.
 
 
+## Package 2 verified storage and integrated D3–D5 candidate
+Package 2 D2-R1 VERIFIED storage gate at exact source 8a4dfa3dd66dcc277abb202e9c5bcbdeafe9e546, run 49300148871/job 151695061862 SUCCESS. Downloaded diagnostics 16759464522 CRC and XML verified: 46/46 JVM, 28/28 Android, including 5/5 ScheduleStorageTest; zero errors/failures/skips. API35 x86_64, 4096-byte page size. Room v5 schema (14 entities) generated SHA256 b3812060e80dda483bd1c5cb02f56e692ce47e19763b0ce54c1d00859ba3d4d7; exact Git blob 3714b9cb993c28e169e9d29c7cf278abed20a43a archived in integrated branch and fetched back with matching SHA. D3-D5 large UI batch source 3280866d8b283a50cd13ebaea05648a415361b76 on finpocket/fp-003c-ui; CI run 49304491105 in progress at inspection. Calendar/month/day, schedule form and manual post/match/skip, due/conflict in-app signals, analytics day/week/month/year, exact currency/category filters, bars and known-schedule forecast, session and typed-field integration; 61 new localized keys each EN/AZ/RU checked present. Three new JVM plus two Compose UI cases NOT RUN at inspection. The integrated branch is not merged; main still Package 1 P3-R1 verified runtime. Next inspect integrated run, exact reports and schema, fix real failures, then promote tested code only. OS reminders, audited corrections, physical-device/16KB runtime, real process kill, privacy/security and owner-controlled signing remain separate gates. No new installable APK.
+
+
 Package 2 D2: Room v5 candidate and manual calendar command boundary implemented in isolated branch; test execution pending. D3: localization, calendar/analytics screens, migration validation and reminder permission gates. Package 1 main and other projects unchanged.
 
 D2-R1: candidate migration and CI reliability; no new acceptance until runtime results and generated schema reviewed.

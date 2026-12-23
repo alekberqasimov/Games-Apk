@@ -1,0 +1,27 @@
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+LIVING_NETWORK_OK pedestrians=193 red=38
+NETWORK_SMOKE_OK transitions=547 turns=355 moving=48
+IMMEDIATE_STOP_SMOKE_OK
+CONTROLS_SMOKE_OK checks=266
+VISUAL_SMOKE_OK batched=3544 batches=321 styles=3
+REVERSE_RECOVERY_SMOKE_OK existing_overlap=true rear_guard=true
+VEHICLE_SMOKE_OK checks=47
+FINE_SMOKE_OK categories=20 cases=2 total=310
+LIVING_CITY_SMOKE_OK crossings=194 red=39 yields=1 warnings=1
+PURSUIT_SMOKE_OK resolved=1 detained=1 towed=1
+DISPATCH_SMOKE_OK completed=1 bonus=100 history=1
+FIELD_TABLET_SMOKE_OK discovered_filter=true selected_filter=true batch_selection=true
+TABLET_SMOKE_OK categories=20 pages=2 selected_total=140 prior_debt=80
+CAREER_SMOKE_OK ranks=15 payout=206 shift=2
+NAVIGATION_SMOKE_OK route_pairs=9216 dispatch_arrived=arrived chase=surrender distance=172
+GARAGE_SMOKE_OK ranks=15 fleet=3 upgrades=2 wallet=206
+STATION_SMOKE_OK zones=3 ranks=15 physical_backup=true fast_service=5s
+CLIMATE_SMOKE_OK night=true rain=true fog=true traction=true headlights=true persistence=true wet_stop_ratio=1.39382295810657
+PRIORITY_PASS_DIAGNOSTIC arrived=arrived passes=1 progress=46.4335697373166 lateral=0.0
+PRIORITY_SMOKE_OK passed_yielding=1 red_priority=1 occupied_junction_blocked=true service_seconds=5.0
+EXPANDED_CITY_SMOKE_OK junctions=25 edges=96 extra_lanes=16 traffic=48 pedestrians=34 outer_route=arrived
+INTELLIGENT_TRAFFIC_SMOKE_OK changes=16 gap_checks=848 rear_blocked=true exact_stop=true rush_hour=true signal_updates=1799
+ROAD_CONTRAST_SMOKE_OK profiles=3 dark_asphalt=true independent_paint=true wet_mat=true paint_materials=6
+PERFORMANCE_SMOKE_OK mesh_before=2928 mesh_after=1008 spatial_candidates=130026 spatial_full=7508806 lane_candidates=168634 lane_full=13119404 ticks=6208 worst_tick_us=3600 ticks_over_16ms=0 sky_updates=11
+PATROL_SMOKE_OK checks=822095

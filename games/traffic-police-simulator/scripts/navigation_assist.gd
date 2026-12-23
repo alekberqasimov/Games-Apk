@@ -30,21 +30,29 @@ static func lane_route(roads: RoadNetwork,from_edge: int,goal_edge: int,cycle: b
 		return empty
 	if from_edge==goal_edge and not cycle:
 		return empty
-	var queue: Array=[[from_edge]]
-	var seen: Dictionary={from_edge:true}
-	while not queue.is_empty():
-		var path: Array=queue.pop_front()
-		for n in roads.choices(int(path.back())):
-			var candidate: Array=path.duplicate()
-			candidate.append(n)
+	# Same FIFO breadth-first order and cycle semantics, without cloning a path
+	# for every adjacent lane. Only reconstruct the successful path.
+	var parents:=PackedInt32Array()
+	parents.resize(roads.edges.size())
+	parents.fill(-2)
+	parents[from_edge]=-1
+	var queue: Array[int]=[from_edge]
+	var head:=0
+	while head<queue.size():
+		var current:int=queue[head]
+		head+=1
+		for n in roads.choices(current):
 			if n==goal_edge:
-				var result: Array[int]=[]
-				for i in range(1,candidate.size()):
-					result.append(int(candidate[i]))
+				var result: Array[int]=[n]
+				var cursor:=current
+				while cursor!=from_edge:
+					result.append(cursor)
+					cursor=parents[cursor]
+				result.reverse()
 				return result
-			if not seen.has(n):
-				seen[n]=true
-				queue.append(candidate)
+			if parents[n]==-2:
+				parents[n]=current
+				queue.append(n)
 	return empty
 
 func start(roads: RoadNetwork,vehicle: PatrolVehicle) -> bool:
@@ -132,7 +140,7 @@ func place(vehicle: PatrolVehicle,pose: Dictionary,cars: Array[Dictionary],popul
 func first_on_edge(roads: RoadNetwork,id: int,cars: Array[Dictionary]) -> float:
 	var first:=float(roads.edges[id]["length"])+8.0
 	for c in cars:
-		if c["state"]!="impounded" and not c["turning"] and int(c["edge"])==id:
+		if RoadNetwork.occupies(c,id):
 			first=minf(first,float(c["s"]))
 	return first
 
@@ -142,7 +150,7 @@ func shifted_pose(roads: RoadNetwork,progress: float,offset: float) -> Dictionar
 	return pose
 
 func yielded(c: Dictionary) -> bool:
-	return c["state"]=="drive" and not c.get("fleeing",false) and not c.has("service_role") and float(c.get("yield_offset",0.0))>=1.45
+	return c["state"]=="drive" and not c.get("fleeing",false) and not c.has("service_role") and int(c.get("change_to",-1))<0 and float(c.get("yield_offset",0.0))>=1.45
 
 func move_pass_offset(dt: float,roads: RoadNetwork,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation,target: Dictionary) -> void:
 	var lane_end: float=roads.edges[edge]["length"]
@@ -194,7 +202,9 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 		return ""
 	var dt:=clampf(delta,0.001,0.05)
 	var body:=target["node"] as Node3D
-	if not chasing and vehicle.position.distance_to(body.position)<=7.6:
+	var waypoint:=target.has("stop_position")
+	var reached:=not turning and edge==int(target["edge"]) and vehicle.position.distance_to(target["stop_position"])<=1.6 if waypoint else vehicle.position.distance_to(body.position)<=7.6
+	if not chasing and reached:
 		stop(roads,vehicle,true)
 		return "arrived"
 	if aligning:
@@ -232,9 +242,9 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 			planned_cycle=cycle
 		next_edge=-1 if route.is_empty() else route[0]
 		if same_ahead:
-			stop_s=minf(stop_s,maxf(s,float(target["s"])-FOLLOW_GAP))
+			stop_s=minf(stop_s,maxf(s,float(target["s"])-(0.0 if waypoint else FOLLOW_GAP)))
 		for c in cars:
-			if c["state"]=="impounded" or c["turning"] or int(c["edge"])!=edge:
+			if not RoadNetwork.occupies(c,edge):
 				continue
 			if float(c["s"])>s:
 				var separated: bool=vehicle.siren_on and c["node"]!=target["node"] and yielded(c) and float(c.get("yield_offset",0.0))-lateral_offset>=PASS_CLEARANCE
@@ -276,6 +286,27 @@ func tick(delta: float,clock: float,roads: RoadNetwork,vehicle: PatrolVehicle,ca
 			state="wait"
 			vehicle.speed=0.0
 	return ""
+
+func wait_message(roads: RoadNetwork,clock: float,vehicle: PatrolVehicle,cars: Array[Dictionary],population: PedestrianPopulation) -> String:
+	if edge<0 or turning or aligning:
+		return "Жду свободный проезд"
+	var lane: Dictionary=roads.edges[edge]
+	var junction:=int(lane["to"])
+	if s<float(lane["length"])-0.05:
+		for car in cars:
+			if RoadNetwork.occupies(car,edge) and float(car["s"])>s and float(car["s"])-s<FOLLOW_GAP+0.5:
+				return "Впереди машина"
+		return "Жду свободный проезд"
+	if population.junction_blocked(junction):
+		return "Пропускаю пешеходов"
+	if not roads.junction_available(junction):
+		return "Перекрёсток занят"
+	var dir:=int(lane["dir"])
+	if not vehicle.siren_on and not roads.green(junction,dir,clock):
+		return "До зелёного %d с"%ceili(roads.seconds_to_green(junction,dir,clock))
+	if next_edge>=0 and first_on_edge(roads,next_edge,cars)<FOLLOW_GAP+1.0:
+		return "Затор за перекрёстком"
+	return "Жду свободный проезд"
 
 func route_points(roads: RoadNetwork,vehicle: PatrolVehicle) -> Array[Vector2]:
 	var result: Array[Vector2]=[]

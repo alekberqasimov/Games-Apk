@@ -1,6 +1,123 @@
+# 1.3.0-rc.1 • Choose Police, Taxi, EMS or Fire (Android Test)
+
+- Added a native profession selector on fresh launch and a safe in-world switch. Each starts independently at its base, with its own outfit, vehicle and dispatch types.
+- Freeze the police career while playing another profession. Preserve saved progression, earnings and valid roles/jobs from earlier saves. Switching does not discard a live trip or open case.
+- Updated model silhouettes and gear for all roles, with individual headwear and chest/back markings, added vehicle coachwork/bumper/lamp geometry and rescue-vehicle paneling. Retained existing physics and city budget.
+- Verify all four fresh launch options, switch, restart, touch, real routes, rendered character/vehicle views and signed Android Test v55.
+
+# 1.2.0-rc.1 • Unlimited taxi, ambulance and fire service (Android Test)
+
+- Removed the three-ride limit; the initial five taxi routes continue into a deterministic rotation of 20 directed pairs. New offers, price receipts and active stage survive saves without duplicate payouts. Abandoning a carried passenger requires confirmation and does not pay.
+- Removed the police-shift pause shortcut. UI, handlers, loaded state and payout paths all enforce off-duty work and a single checked-out vehicle.
+- Opened the city hospital and Fire Depot No. 2. Added physician transport and fire-crew game loops (patient pickup and handoff; a timed smoke response), distinct playable vehicles, map markers and batched night frontages.
+- Android Test versionCode 54. No public stable tag. Continues original and real-route CI tests, with additional photos from the actual game and a same-key APK verification.
+
+# 1.1.0-rc.1 • Evening taxi and Amber Passage (Android Test)
+
+- Separate branch off RC2: one optional after-hours civilian job, a working taxi depot and a different night streetscape; police scenarios and the regulator/radio fixes retained.
+- Five routes, safe roadside handover, passengers, fixed visible fares, wallet receipts, saved earnings and role. Stops reject movement or a distant curb. No income for waiting or for pausing a police shift.
+- Static/batched city facades, original yellow taxi, map symbol, functional clock and game-captured night preview. No added traffic load or dynamic lights.
+- New touchscreen/navigation/save regressions and preview/compiled-resource checks. Version code 53; public test identity only.
+
+# 1.0.0-rc.2 — Correct regulator clearance, 2026-12-18
+
+- Apply protected left turns only at the manually controlled junction; restore the original curves after any vehicle already crossing clears its reservation. Unattended routes, lane IDs, priorities, career and save data are unchanged.
+- Added an exact swept-rectangle check for every road connector, plus a live queued intersection, phase switching, car throughput and return-to-automatic smoke test. Test package code 52.
+
+# 1.0.0-rc.1 — Android Test release candidate, 2026-12-18
+
+- Fixed touch scrolling in the radio and prevented clipped rows, cancellations or swipe releases from sending hidden commands.
+- Added a viewport-input regression verifying real selection, scrolling, single dispatch, crew motion and close.
+- Fixed stale Android version/filename and target branch configuration. Preflight rejects duplicate version codes and manual official release of an RC. No changes to saved progress, package or signer.
+- Preserved existing traffic, career, pursuit and device QA gates. This is not a stable device release.
+
+## v0.28.0 — combined v0.27 and v0.28 source update
+- v0.27: three resistance profiles for traffic pursuits based on civilian profile flags; preserve existing five-second backup and immediate safe capture at close proximity.
+- v0.28: autonomous evidence-based road enforcement with at most one live case, a 55-second scan budget and existing police vehicles. Police radio shows ongoing autonomous stops and total results, plus a lieutenant-ranked toggle.
+- Preserved existing manual backup, custody, route network, collision and test fixtures. Native regression covers pursuit compliance and candidate guards. Real-phone QA and advanced roadblock/foot arrest animations remain future work.
+
+## v0.26.0 - combined v0.25/v0.26 crew and intelligent-driver batch
+- Radio menu lifecycle and live squad status: fixed close-radio behavior when requesting an incident or congestion job; selected patrol preferred but fallback to any free one, and dispatch counters for completion/failed/recall.
+- Job cancellation no longer changes the timestamp and waits for update; it restores assignments immediately and releases frozen incident targets.
+- Existing oncoming traffic stop, controlled offset yielding on siren, junction ownership and manual regulation were preserved rather than widening risk-prone driver AI physics.
+- Native `CREW_DRIVER_026_SMOKE_OK` verifies fallback, arrival, recall and no red-light running by police; full Godot and Android release gates required.
+- Limitations: complex prisoner delivery, high-speed pursuits and physical smartphone interactions remain open for device validation.
+
+## 0.24.3 source candidate · traffic hot paths
+Test code 46. Single-pass directional queue snapshot, per-tick junction signal masks, reused traffic scratch arrays and queue/signal equivalence smoke. Physics, game rules, prior package IDs and saves unchanged. Pedestrian crossing clearance now reuses the current spatial grid and a tighter point-query radius; exact checks and full-scan fallback retained. Added native equivalence smoke. Android Test build authorized; no measured FPS claim.
+
+## 0.22.0 candidate · 22-A driving stability
+Code 40. Owner feedback: stutter/freeze during driving. Android starts with session-only Low/30 target; prior preferred quality retained, manual quality selection resets cap. Optional rear view (Android default off), reduced mirror workload, same routing with cached lane choices and parent traversal, new route-equivalence and manual-drive soak checks. City expansion deferred pending physical acceptance. No NPC increase.
+
+## 0.21.0 candidate · Android stability
+Code 39. Reuse the traffic grid for exact pedestrian footprint queries. In Android, lower effective visual quality only after sustained overload; retain preferred quality in the profile. Reduce redundant visual work in lower profiles, rear view, rain, hidden tablet and daytime lights. Pause/resume releases touches and prevents background simulation; existing manual, assisted driving, and custody behavior retain the same physics. Android workflow version metadata and artifact gates now match 0.21.0. Device acceptance remains open.
+
+## 0.20.0
+Animated pedals, drive console, transmission, signals, rear view, adjustable controls and safe-area layout. Added touch regression suite. Android Test code 38.
+
 # Changelog
 
-## 0.12.0 candidate
+## 0.19.0 · City traffic and performance
+Code 36. Two pedestrian tracks share a crossing window. The final walker releases the junction. Autopilot explains delays and displays a signal countdown. Fixed signal parts and road markings now use 100 local groups for 600 pieces. The traffic loop reuses checked transforms, updates changed spatial memberships and checks nearby walkers. New tests exercise both 20 and 60 simulation steps per second.
+
+## 0.18.6 · Patrol doors and crew transport
+Code 35. All three fleet bodies and both city patrols have animated doors. After a field handoff, a crew boards the passenger and drives to the station under normal traffic rules. A queue, yellow markers and live journal entries track overlapping cases. Active transfers resume after a reload. Completed and older handoffs stay closed. The Android workflow checks the three-case queue, all twelve player door hinges and the compiled vehicle and crew scripts.
+
+## 0.18.5 · Traffic and station delivery
+Code 34. The vehicle behind the patrol now leaves space for turning. A lead car can clear the patrol lane through an available junction while the siren is running. Four traffic scenarios check the station route, manual takeover, collisions, end speed, junction release and intake. The intake countdown only appears on the action button. The entry action is hidden until boarding.
+
+## 0.18.4 — Arrest & Transport
+Optional personal custody with restraint/resistance, boarding, station intake, persisted pending case and detention journal. Existing five-second backup remains available. +5 reputation for correct station delivery; no duplicate completion. Code 33. Added an optional route to the station, walking animation and actual delivery points in the journal. Fixed the tablet button bounds, duplicate occupants on reload and stale hidden pedestrian collisions. The Android workflow checks both the APK and a single-file ZIP.
+
+## 0.18.3 candidate — Fast Patrol & Reputation
+Five-second support and service waits, fast dispatch availability, close-range pursuit capture without siren on foot or by car, classification-specific reputation 2/4/7/12 with +15 for detention and +3 for debt recovery. Per-shift persisted deduplication, reputation changes in journal, code 32. Dispatch now has one context-specific action after inspection; ДТП is one family with actual scene participant count, no duplicate classification quiz. Physical transport remains open; CI pending.
+
+## 0.18.2 candidate — Arrears & Backup
+Persistent shared arrears and separate collection receipts, collection journal, 10-second scripted field handoff for citizens and stopped drivers, 20-second pursuit support with traffic-dependent responding vehicle. New fines add debt, debt alone never authorizes detention, no personal income from receipts. Code 31; CI pending.
+
+## 0.18.1 candidate — Stability & Scenario Depth
+Owner-reported steering, night illumination and tree placement fixes; turn-aware gas, pooled citywide street lights, validated vegetation, distinct seven-call procedures and mandatory response choices with specialty-weighted rotation. Retained existing map, collision checks, five-second service and save format. Code 30; native/Android CI pending.
+
+## 0.18.0 candidate — Citizen Interaction & Career
+Voluntary sidewalk citizen contact, local identity documents and wanted lookup, evidence-gated outcomes, per-shift history and role exchange, next-shift specialty selection, four uniforms and differentiated shoulder insignia. Code 29; CI pending. Map expansion and personal economy deferred to next packages.
+
+## 0.17.0 candidate
+Bounded manual steering/acceleration, animated patrol wheels, visual body lean, brake and reverse lamps, procedural motion/traffic/contact audio, bounded night beacon, dynamic FOV and speed-sensitive rain. Code 28, native/Android CI pending.
+
+## 0.16.3 combined candidate (0.16.1–0.16.3)
+Six permanent awards and one-time premiums, service statistics, four specializations with gated next-shift allowances and tasks, six fleet variants and four upgrades, finance/awards/specialization screens, legacy compatibility. Code 27. CI pending.
+
+## 0.16.0 candidate
+Rotating shift assignments and quality bonuses, wallet transaction journal and finance tablet view, legacy save continuity and guarded upgrade spending. Code 26; CI pending.
+
+## 0.15.3 candidate
+Pedestrian profiles, weather pace, emergency crossing deferral, opposing emergency response and integrated city regression. Code 25; combines planned 0.15.4 stability batch. CI pending.
+
+## 0.15.2 candidate
+Autonomous police patrols (two of 48 traffic slots), three bounded driver styles, active-incident junction detours, blue map markers. Code 24. CI pending.
+
+## 0.15.1 candidate
+Two-car dispatch scenes and temporary roadwork obstruction. Seven report options; coordinated cleanup, participant journal, no traffic teleport. Code 23; CI pending.
+
+## 0.15.0 candidate
+Five calls, priority levels, ambulance and fire unit, early response and emergency yielding, new scene markers and report layout. Existing five-second report completion retained. Code 22, fixed test signer. CI pending.
+
+## 0.14.0 candidate
+Nearby target cycling, observed traffic radar and selectable detailed protocol journal; backward-compatible snapshots. Code 21, stable test signer. CI and phone acceptance pending.
+
+## 0.13.3 candidate
+Explicit local lane recovery for boxed-in patrols. New two-column evidence workspace, direct filters and case summary. Android CI and owner acceptance pending.
+
+## 0.13.2 candidate
+Reverse contact recovery, beacon priority expansion and redesigned field tablet with evidence filtering and selectable confirmed charges. Owner confirmed v0.13.1 stable. Native CI and phone acceptance pending.
+
+## 0.13.1 candidate
+Performance/stability: live lane/cell broad phase, exact collision fallback, pedestrian prefilter, route caching, immutable vehicle-part batching, distant detail LOD, lighter shadows/sky and Android rendering scale. Preserve road contrast, 48 cars, and full prior gameplay. Measured native work-count gates and diagnostics.
+
+## 0.13.0 verified artifact
+Fixed white asphalt overwrite, glare and road paint depth/contrast. Three quality-profile comparison captures and wet High. Guarded mid-block NPC lane change, dual-lane occupancy, dynamic spacing, rush-hour speed, signal material caching. Existing enforcement preserved.
+
+## 0.12.0 verified artifact
 Expanded 5x5 connected city, 96 directed lanes including 16 additional lanes on two four-lane avenues, four distinct districts, 48 civilian vehicles, 34 pedestrians, shared bounds/minimap/connector geometry, native geometry and long-route tests, publication rebase retry.
 
 ## 0.11.0 verified artifact delivered
@@ -38,3 +155,7 @@ Failed import, superseded.
 
 ## 0.1–0.4.0
 Verified prior builds; v0.4.0 owner-tested.
+
+
+### v0.13.3 publication control
+Owner-approved stable public test signer, independent test package and direct APK publication. Separate protected official release channel, certificate continuity and version-code checks; first test install creates a separate save profile.

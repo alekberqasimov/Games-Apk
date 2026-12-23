@@ -8,7 +8,13 @@ var map_rect:=Rect2(1100,82,144,144)
 var player_pos:=Vector2.ZERO
 var player_yaw:=0.0
 var car_positions: Array[Vector2]=[]
+var ambient_patrol_positions: Array[Vector2]=[]
+var transport_positions: Array[Vector2]=[]
 var pedestrian_positions: Array[Vector2]=[]
+var venue_positions: Array[Vector2]=[]
+var foot_patrol_positions: Array[Vector2]=[]
+var street_crime_visible:=false
+var street_crime_pos:=Vector2.ZERO
 var target_visible:=false
 var pursuit_active:=false
 var incident_visible:=false
@@ -18,22 +24,34 @@ var driving:=false
 var drive_mode:=0
 var route_points: Array[Vector2]=[]
 var patrol_pos:=Vector2.ZERO
+var taxi_depot_pos:=Vector2.ZERO
+var taxi_depot_mapped:=false
+var hospital_pos:=Vector2.ZERO
+var fire_base_pos:=Vector2.ZERO
 var station_pos:=Vector2(8.6,-21.0)
 var indoors:=false
 var interior_pos:=Vector2.ZERO
 var response_visible:=false
 var response_pos:=Vector2.ZERO
 var rain_strength := 0.0
+var rain_speed := 0.0
 var rain_phase := 0.0
 var rain_count := 48
+var rain_redraw_rate:=30.0
+var rain_redraw_acc:=0.0
 
 func map_point(world: Vector2) -> Vector2:
-	return map_rect.get_center()+world/380.0*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
+	return map_rect.get_center()+world/Vector2(RoadNetwork.MAP_BOUND*2.0+20.0,RoadNetwork.Z_BOUND*2.0+20.0)*Vector2(map_rect.size.x-12.0,map_rect.size.y-12.0)
 
 func _process(dt: float) -> void:
 	if rain_strength>0.0 and not indoors:
 		rain_phase=fposmod(rain_phase+dt*680.0,20000.0)
-		queue_redraw()
+		rain_redraw_acc+=dt
+		if rain_redraw_acc>=1.0/rain_redraw_rate:
+			rain_redraw_acc=fmod(rain_redraw_acc,1.0/rain_redraw_rate)
+			queue_redraw()
+	else:
+		rain_redraw_acc=0.0
 
 func _draw() -> void:
 	if rain_strength>0.0 and not indoors:
@@ -41,29 +59,17 @@ func _draw() -> void:
 		for i in range(rain_count):
 			var x:=fposmod(float(i*137)-rain_phase*0.16,maxf(1.0,size.x))
 			var y:=fposmod(float(i*263)+rain_phase,maxf(1.0,size.y))
-			draw_line(Vector2(x,y),Vector2(x-6.0,y+24.0+float(i%4)*5.0),tint,1.25,true)
-	if not driving or drive_mode==0:
+			draw_line(Vector2(x,y),Vector2(x-6.0-rain_speed*9.0,y+24.0+float(i%4)*5.0+rain_speed*18.0),tint,1.25,true)
+	if not driving:
 		draw_circle(joy_center,joy_radius+7.0,Color("#0d22364d"))
 		draw_circle(joy_center,joy_radius,Color("#d9e9f249"),false,2.0,true)
 		draw_circle(joy_center,joy_radius*0.72,Color("#dae4e024"),false,1.0,true)
 		for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 			draw_line(joy_center+axis*(joy_radius-13.0),joy_center+axis*(joy_radius-4.0),Color("#e0ebf0a6"),3.0,true)
 		var knob:=joy_center+joy_vector*joy_radius*0.72
-		if driving:
-			draw_arc(joy_center,joy_radius-12.0,PI*0.15,PI*0.85,24,Color("#dce8f0bc"),3.0,true)
 		draw_circle(knob,27.0,Color("#18354ed9"))
 		draw_circle(knob,24.0,Color("#c6d8dfaf"))
 		draw_circle(knob,24.0,Color("#f0f4f2be"),false,2.0,true)
-	elif drive_mode==2:
-		draw_circle(joy_center,joy_radius+8.0,Color("#14232dd9"))
-		draw_circle(joy_center,joy_radius-4.0,Color("#c3d4dc"),false,12.0,true)
-		draw_circle(joy_center,joy_radius-12.0,Color("#5c7483"),false,2.0,true)
-		var angle:=joy_vector.x*1.5
-		for a in [0.0,TAU/3.0,2.0*TAU/3.0]:
-			var axis:=Vector2(0,-1).rotated(float(a)+angle)
-			draw_line(joy_center+axis*18.0,joy_center+axis*(joy_radius-13.0),Color("#93a7b2"),10.0,true)
-		draw_circle(joy_center,26.0,Color("#334b5a"))
-		draw_circle(joy_center,24.0,Color("#c9dce5"),false,2.0,true)
 	draw_rect(map_rect,Color("#172c35d9"))
 	draw_rect(map_rect,Color("#91a4acb0"),false,1.5)
 	if indoors:
@@ -80,8 +86,9 @@ func _draw() -> void:
 		var a:=map_point(Vector2(axis,-168.0))
 		var b:=map_point(Vector2(axis,168.0))
 		draw_line(a,b,Color("#86969c"),3.8,true)
-		a=map_point(Vector2(-168.0,axis))
-		b=map_point(Vector2(168.0,axis))
+	for axis in RoadNetwork.Z_AXES:
+		var a:=map_point(Vector2(-252.0,axis))
+		var b:=map_point(Vector2(252.0,axis))
 		draw_line(a,b,Color("#b0c7ce") if RoadNetwork.wide_axis(float(axis)) else Color("#86969c"),5.5 if RoadNetwork.wide_axis(float(axis)) else 3.8,true)
 	if route_points.size()>1:
 		for i in range(1,route_points.size()):
@@ -90,8 +97,34 @@ func _draw() -> void:
 	draw_rect(Rect2(base-Vector2(5,5),Vector2(10,10)),Color("#1b7eb7"))
 	draw_line(base-Vector2(3,0),base+Vector2(3,0),Color.WHITE,1.8,true)
 	draw_line(base-Vector2(0,3),base+Vector2(0,3),Color.WHITE,1.8,true)
+	if taxi_depot_mapped:
+		var depot:=map_point(taxi_depot_pos)
+		draw_rect(Rect2(depot-Vector2(4.0,4.0),Vector2(8,8)),Color("#ffca66"))
+		draw_rect(Rect2(depot-Vector2(3.8,3.8),Vector2(3.8,3.8)),Color("#332c25"))
+		draw_rect(Rect2(depot,Vector2(3.8,3.8)),Color("#332c25"))
+		var med:=map_point(hospital_pos)
+		draw_circle(med,4.2,Color("#166775"))
+		draw_line(med-Vector2(2.5,0),med+Vector2(2.5,0),Color.WHITE,1.35,true)
+		draw_line(med-Vector2(0,2.5),med+Vector2(0,2.5),Color.WHITE,1.35,true)
+		var fire:=map_point(fire_base_pos)
+		draw_rect(Rect2(fire-Vector2(3.7,3.7),Vector2(7.4,7.4)),Color("#bb523e"))
+		draw_line(fire+Vector2(-2.0,1.6),fire+Vector2(0,-2.0),Color.WHITE,1.28,true)
+		draw_line(fire+Vector2(0,-2.0),fire+Vector2(2.0,1.6),Color.WHITE,1.28,true)
+	for pos in venue_positions:
+		var poi:=map_point(pos)
+		draw_rect(Rect2(poi-Vector2(3,3),Vector2(6,6)),Color("#b9a3df"),false,1.5)
+	for pos in foot_patrol_positions:
+		draw_circle(map_point(pos),2.8,Color("#72aeff"))
 	for pos in car_positions:
 		draw_circle(map_point(pos),2.1,Color("#b8c6c8"))
+	for pos in ambient_patrol_positions:
+		draw_rect(Rect2(map_point(pos)-Vector2(2.6,2.6),Vector2(5.2,5.2)),Color("#72aeff"))
+		draw_rect(Rect2(map_point(pos)-Vector2(3.6,3.6),Vector2(7.2,7.2)),Color("#d5ebff"),false,1.0)
+	for pos in transport_positions:
+		var unit:=map_point(pos)
+		draw_circle(unit,5.5,Color("#12283a"))
+		draw_circle(unit,4.7,Color("#ffdb83"),false,1.7,true)
+		draw_rect(Rect2(unit-Vector2(2,2),Vector2(4,4)),Color("#ffdb83"))
 	for pos in pedestrian_positions:
 		draw_circle(map_point(pos),1.25,Color("#8fdca7"))
 	if response_visible:
@@ -100,6 +133,8 @@ func _draw() -> void:
 		var p:=map_point(incident_pos)
 		draw_circle(p,7.5,Color("#ffaf48"),false,2.0,true)
 		draw_circle(p,3.8,Color("#ffcf79"))
+	if street_crime_visible:
+		draw_circle(map_point(street_crime_pos),6.5,Color("#ff665e"),false,2.0,true)
 	if target_visible:
 		draw_circle(map_point(target_pos),6.0 if pursuit_active else 4.5,Color("#ff665e") if pursuit_active else Color("#f5c66d"))
 	draw_rect(Rect2(map_point(patrol_pos)-Vector2(3.0,3.0),Vector2(6.0,6.0)),Color("#4992e1"))

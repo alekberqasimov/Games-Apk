@@ -1,5 +1,112 @@
+## Android Test 1.3.0-rc.1: четыре самостоятельные профессии
+
+На первом запуске выберите **Полиция**, **Такси**, **Скорая помощь** или **Пожарная служба**. Играть за полицейского прежде не нужно. После выбора вы появитесь у базы с формой профессии и доступом к её машине. В полиции работают патруль и вызовы, в такси — поездки без лимита, у скорой — перевозка пациента, у пожарных — выезд на задымление.
+
+Чтобы сменить профессию, завершите текущий выезд и сдайте машину. В полиции завершите вызов и выйдите из авто. Нажмите **«Профессии»**. Полицейский таймер и прогресс сохраняются, но не идут, пока вы работаете в другой роли. Ранг, гараж, доход и сохранённый заказ не сбрасываются при обновлении.
+
+Обновлены форма и силуэты персонажей, элементы кузовов и ночные акценты на машинах. [Проверки и инструкция Android](docs/PROFESSIONS_QA.md).
+
+## Android Test 1.0.0-rc.2
+
+The radio supports finger scrolling and rejects taps on clipped controls. At a congestion call stand inside the blue ring and direct traffic as before: corrected left turns keep the full vehicle footprint out of the ring. Test candidate, not a production release; [verify in-place update and a 20–30 minute real shift](docs/RC1_ACCEPTANCE.md).
+
+## Android Test 1.0.0-rc.1
+
+Release candidate, not device-certified. On a short landscape screen swipe the radio list to reach lower commands, tap the crew selector to cycle units, then “Экипаж к моей позиции”. Swiping or releasing outside a row does not dispatch a command. See [RC1 acceptance](docs/RC1_ACCEPTANCE.md) for update checks. Production and public test builds are separate applications.
+
+# Traffic Police Simulator 0.24.3 source candidate
+Targeted traffic CPU/allocation optimizations; native validation and Android APK generation are pending. The previous verified build is v0.24.2. See STATUS.md for checkpoint and acceptance gates.
+
+# Traffic Police Simulator 0.22.0 candidate · 22-A
+The owner reported stutters/freezes while driving v0.21.0. This candidate uses an Android conservative session start (Low / 30 FPS target), opt-in rear-view rendering in driving settings, and an allocation-light route search; existing graphics preference, city, 48 vehicles, 34 pedestrians, all controls and police functions are retained. Manual quality selection remains available. Android Test code 40; same package and public test signing identity. Physical device acceptance is required before the city expands. See [driving stability QA](docs/DRIVING_STABILITY_022_QA.md) and STATUS.md.
+
+## Previous candidate
+# Traffic Police Simulator 0.21.0 candidate
+This Android stability update preserves the v0.20.0 driving console, all steering modes, traffic, pursuits, careers and custody. Android Test code 39, same package and test signing fixture. Settings show «Авто» before the effective graphics profile when sustained load reduces visual quality; selecting another graphics profile resets that session limit. Traffic and score never change with the fallback. See [stability QA](docs/STABILITY_021_QA.md) and STATUS.md for build and physical device acceptance.
+
+## Earlier builds
 # Traffic Police Simulator — Godot 4.4.1
 
-v0.12.0 Expanded City candidate. Previous v0.11.0 verified artifact: https://github.com/alekberqasimov/Games-Apk/actions/runs/49281133352 . All prior patrol, garage, 15 career stages, climate, steering and siren autopilot priority retained; dispatch completion remains five seconds.
+## v0.19.0 · Traffic Police Test
+
+Autopilot now explains a stop and shows a countdown while waiting for the next green light. Two walkers can cross together on separate parts of the zebra. Traffic must wait until both reach the sidewalk. The signal poles, housings, sockets and crosswalk markings share static geometry per intersection. See [traffic tests](docs/CITY_FLOW_QA.md).
+
+After checking a wanted citizen or completing the driver checks, choose «Задержать лично» or «Подкрепление · 5 с». For a personal delivery, escort the person to your stopped car and use «Посадить в авто». Drive manually or align with the lane at 9 km/h or slower and tap «Авто до участка». Get out near the blue marker and choose «Передать в участок». A correct delivery adds up to five reputation points. See [acceptance checks](docs/CUSTODY_QA.md).
+
+Confirm the backup handoff after five seconds and continue the shift. Look for a yellow ring on the map and open «Журнал» → «Задержания» to follow the assigned unit. Two patrols can work at once. A third case waits for the next free car. Doors animate on entry, exit, boarding and intake.
+
+Android Test uses package `az.demo.trafficpolice.test` and version code 36. Use the same test channel to retain the existing profile.
+
+## Previous versions
+
+v0.13.1 Performance candidate. Previous v0.11.0 verified artifact: https://github.com/alekberqasimov/Games-Apk/actions/runs/49281133352 . All prior patrol, garage, 15 career stages, climate, steering and siren autopilot priority retained; dispatch completion remains five seconds.
 
 Explore 25 connected intersections, 96 directed lanes and four outer districts. The two perimeter avenues have two physical lanes in each direction. The original city center and station remain in place. The map and district name reflect the wider world. Outer architecture uses lighter details; traffic is capped at 48 civilian vehicles and 34 pedestrians. Ordinary AI selects lanes at junctions, no unrestricted mid-block lane changes yet. Android device acceptance and CI pending.
+
+
+Owner-requested road visibility fix preserves dark matte asphalt and independent, wider road paint in Low/Medium/High. Civilian lane changes on paired avenues use conservative clearance, gradual motion, exact-stop support and shared occupancy. Rush-hour flow and adaptive gaps vary with game time; same vehicle population. CI and phone acceptance pending.
+
+
+Owner-requested stability pass: exact traffic indexing, repeated mesh batching, distant detail limits, shorter shadow ranges, Android 3D resolution scaling, reduced sky regeneration, cached responder routing and less frequent HUD refresh. Same world population and enforcement. FPS limits 30/45/60, actual device performance pending.
+
+
+## v0.13.2 candidate — Field operations
+Owner confirmed v0.13.1 stability. Reverse-only overlap recovery, manual and automatic beacon priority, cross-traffic yielding and field tablet with detected/all/selected filters and evidence-only batch selection. Phone acceptance pending; no automatic citation without officer action.
+
+
+## v0.13.3 candidate — local lane recovery and case workspace
+Manual “На полосу” action at near-zero speed searches the nearby directed road lanes for a collision-free pose with clearance. No traffic relocation or progress reset. The tablet now has six larger charge cards per page, explicit evidence filters, and a persistent case summary with selection controls. CI and owner acceptance pending.
+
+
+### Android installation and updates
+Default builds are **test-only** with a fixed public test signing fixture and isolated package `az.demo.trafficpolice.test`. Install once alongside the old app; future test updates preserve that test app's data if certificate and version checks pass. Download the verified APK and ZIP from the intended versioned build directory when both are published. Older versions may only have an APK. Official releases require secure owner-managed signing and a different package. See [Android signing](docs/ANDROID_SIGNING.md). Never install third-party APKs signed with the public fixture.
+
+
+## v0.14.0 candidate — Police operations
+The nearby target button cycles eligible cars in distance order. A dedicated radar button cycles nearby cars with an already observed speeding or red-light event; hidden inspection/database data are not revealed and no fines are issued automatically. Protocol journal provides selectable recent records, pagination, confirmed charge details, decision quality, and captured shift, district and radar evidence. Older stored protocol records remain readable. CI and phone upgrade acceptance pending.
+
+
+## v0.15.0 candidate — Living City, emergency services
+Five dispatcher scenarios, randomized offers, three priority levels, emergency arrival time limit and physical ambulance/fire units (bounded to one active responder). Medical kit and stylized engine smoke distinguish scenes. Emergency vehicles request same-direction yielding and intersection priority without disabling normal collision, pedestrian or signal safeguards. Reports still resolve in five seconds; visible service units depart afterward. Five report options fit a two-column layout. Additional multi-vehicle accidents, ambient patrols, roadworks and pedestrian variation remain next batches. CI and physical acceptance pending.
+
+
+## v0.15.1 candidate — multi-car calls and roadwork scenes
+Two additional dispatch cases: a two-car incident using existing same-lane traffic positions and a temporary roadwork obstruction represented by a stopped vehicle and visible signage. The multi-car scene is offered only when two eligible vehicles are already spaced 9–17m apart. Both participants block their lane, stay in place until resolution, and are cleared or released together. Seven report options, five-second completion, independent reward accounting and participant journal fields. This is a simulated dispatch incident, not a physical crash simulation. CI pending.
+
+
+## v0.15.2 candidate — autonomous city patrols
+Two of the existing 48 traffic slots are dedicated police units with their own cyclic routes, ordinary signal rules, unique plates and blue minimap markers. They are not selectable for civilian enforcement and do not share the dispatched responder route. Three driver styles vary following gaps and acceleration within existing safe bounds. Civilian traffic chooses an available legal outgoing road to avoid active incidents; the existing lane-change, collision, pedestrian and junction guards remain active. Ambient units are intentionally not autonomous fine issuers. CI and device acceptance pending.
+
+
+## v0.16.0 candidate — Career & Economy
+Three rotating shift assignments reward correct decisions and completed calls with bounded optional bonuses. Existing salary, 15 ranks and fines separation preserved. Personal finances now include a rolling transaction journal of shift payments and purchased vehicle upgrades. Legacy saves retain balance, rank, and current shift pay terms; older wallet transactions are not fabricated. CI and actual phone upgrade acceptance pending.
+
+
+## v0.16.3 combined career expansion candidate
+Six permanent service medals with one-time premiums paid on shift settlement; service counters start with this update and do not invent historical achievements. Four specialization paths, selected between shifts subject to rank and reputation, with fixed next-shift allowances and quality-based tasks. Six fleet variants reuse existing three body geometries, with new liveries/specifications; four wallet-funded upgrades including tires and steering response. All money is fictional. Requires prior regression checks and CAREER_EXPANSION_SMOKE_OK; phone acceptance pending.
+
+
+## v0.17.0 Realistic Experience candidate
+Player-only animated wheel rigs and visual chassis lean, bounded manual cornering and acceleration, brake/reverse lighting, original procedural audio, quality-gated night beacon and speed-sensitive camera/rain. NPC geometry batching and collision guards preserved. CI and device acceptance pending.
+
+
+## v0.18.0 Citizen Interaction & Career candidate
+Voluntary sidewalk contact with fictional identity records, separate document/wanted queries, evidence-gated dispositions, persistent citizen contact history, bounded role exchange at shift boundaries, next-shift specialty queue, four uniform presets and fictional rank insignia. No physical detention transport or real-world police data. Native/Android CI and phone acceptance pending.
+
+
+## v0.18.1 Stability & Scenario Depth candidate
+Restored urban-speed steering with corner-aware gas, validated tree footprints, citywide shared street-light geometry and bounded active light pool, seven distinct field procedures and evidence-gated response decisions, scenario rotation influenced by specialty. Existing city size, save format, signer and five-second service preserved. Native/Android gates and physical phone acceptance pending; no expansion until stability confirmed.
+
+
+## v0.18.2 Arrears & Backup candidate
+Shared persistent arrears across citizen/driver roles; separate collection receipts, journal, no duplicate payment; 10-second scripted on-foot support with explicit handoff; 20-second pursuit radio support, responder physically follows traffic. No detention for debt alone. Native and phone acceptance pending.
+
+
+## v0.18.3 Fast Patrol & Reputation candidate
+Five-second ordinary support/service waits, immediate close-range capture without siren, severity-weighted reputation with persistent per-shift duplicate protection. Deadlines and anti-repeat cooldowns unchanged. Physical prisoner transport is not yet implemented.
+
+Dispatch: one scene-specific confirmation, no unrelated incident choices. ДТП shows only the actual number of vehicles.
+
+
+## v0.18.4 Arrest & Transport
+Choose personal detention or existing backup after evidence. Restrain, escort, load near a stopped patrol car, drive to station and process for five seconds. Pending custody and the new journal survive reload; the scene is reconstructed safely at the officer after restart. This version introduced a representative actor and a cuff indicator.

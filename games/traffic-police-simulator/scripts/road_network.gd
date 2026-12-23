@@ -1,14 +1,22 @@
 extends RefCounted
-# 5 x 5 connected junctions; preserved original core IDs and two outer four-lane avenues. Sampled
+# 7 x 5 connected junctions; original 25 node IDs and 96 edge IDs retained. Sampled
 # Bezier intersection connectors, measured by arc length.
+const SIGNAL_CYCLE:=30.0
+const NS_END:=11.0
+const EW_START:=14.0
+const EW_END:=28.0
+const WALK_END:=15.0
 const GRID := 84.0
-const AXES := [-168.0,-84.0,0.0,84.0,168.0]
-const SEGMENTS := [-126.0,-42.0,42.0,126.0]
-const MAP_BOUND := 180.0
+const AXES := [-252.0,-168.0,-84.0,0.0,84.0,168.0,252.0]
+const Z_AXES := [-168.0,-84.0,0.0,84.0,168.0]
+const SEGMENTS := [-210.0,-126.0,-42.0,42.0,126.0,210.0]
+const Z_SEGMENTS := [-126.0,-42.0,42.0,126.0]
+const MAP_BOUND := 264.0
+const Z_BOUND := 180.0
 const OUTER_AXIS := 168.0
 const OUTER_LANE := 6.55
-const JUNCTION_COUNT := 25
-const EDGE_COUNT := 96
+const JUNCTION_COUNT := 35
+const EDGE_COUNT := 140
 const CIVILIAN_COUNT := 48
 const CUT := 10.5
 const LANE := 3.25
@@ -17,10 +25,60 @@ var nodes: Array[Vector3]=[]
 var edges: Array[Dictionary]=[]
 var outgoing: Dictionary={}
 var connectors: Dictionary={}
+# Immutable directed adjacency, built once; consumers must not mutate it.
+var lane_choices: Array=[]
 var owners: Dictionary={}
+# Only the occupied regulator island uses alternate left turns. Ordinary trips
+# retain their verified geometry and timing. Never switch a moving car's path.
+var regulator_originals: Dictionary={}
+var parallel_lanes: Dictionary={}
+var manual_node := -1
+var manual_axis := -1
+var manual_ready := 0.0
+
+func set_manual(node: int,axis: int,clock: float) -> bool:
+	if node<0 or node>=nodes.size() or axis < -1 or axis>1:
+		return false
+	if manual_node!=node:
+		if owners.has(node):
+			return false
+		clear_manual()
+		activate_regulator_curves(node)
+	if manual_node!=node or manual_axis!=axis:
+		manual_node=node
+		manual_axis=axis
+		manual_ready=clock+2.0
+	return true
+
+func activate_regulator_curves(node: int) -> void:
+	if regulator_originals.has(node):
+		return
+	var old: Dictionary={}
+	for incoming in edges:
+		if int(incoming["to"])!=node: continue
+		for next in choices(int(incoming["id"])):
+			var dest: Dictionary=edges[next]
+			if posmod(int(dest["dir"])-int(incoming["dir"]),4)!=3: continue
+			var key:=connector_key(int(incoming["id"]),next)
+			old[key]=connectors[key]
+			connectors[key]=make_connector(incoming,dest,true)
+	regulator_originals[node]=old
+
+func restore_regulator_curves(node: int) -> void:
+	if not regulator_originals.has(node) or owners.has(node):
+		return
+	var old: Dictionary=regulator_originals[node]
+	for key in old: connectors[key]=old[key]
+	regulator_originals.erase(node)
+
+func clear_manual() -> void:
+	restore_regulator_curves(manual_node)
+	manual_node=-1
+	manual_axis=-1
+	manual_ready=0.0
 
 static func road_distance(v: float) -> float:
-	return absf(v-clampf(roundf(v/GRID),-2.0,2.0)*GRID)
+	return absf(v-clampf(roundf(v/GRID),-3.0,3.0)*GRID)
 
 static func wide_axis(z: float) -> bool:
 	return absf(z)>126.0
@@ -29,9 +87,18 @@ static func horizontal_limit(z: float) -> float:
 	return 12.25 if wide_axis(z) else 9.25
 
 static func corridor(pos: Vector2,extra: float=0.0) -> bool:
-	return absf(pos.x)<=MAP_BOUND and absf(pos.y)<=MAP_BOUND and (road_distance(pos.x)<=9.25+extra or road_distance(pos.y)<=horizontal_limit(pos.y)+extra)
+	return absf(pos.x)<=MAP_BOUND and absf(pos.y)<=Z_BOUND and (road_distance(pos.x)<=9.25+extra or road_distance(pos.y)<=horizontal_limit(pos.y)+extra)
+
+# Entire object footprint, including the crown, must be outside both
+# intersecting road corridors. Do not rely on its distance to just one street.
+static func roadside_clear(pos: Vector3,radius: float) -> bool:
+	return absf(pos.x)+radius<=MAP_BOUND and absf(pos.z)+radius<=Z_BOUND and not corridor(Vector2(pos.x,pos.z),radius)
 
 static func district(pos: Vector3) -> String:
+	if pos.x < -180.0:
+		return "Западный округ"
+	if pos.x > 180.0:
+		return "Восточный округ"
 	if absf(pos.x)<=84.0 and absf(pos.z)<=84.0:
 		return "Центр"
 	if absf(pos.x)>absf(pos.z):
@@ -65,11 +132,15 @@ func add_lane(from_id: int,to_id: int,d: int,lane: int) -> void:
 	outgoing[from_id].append(id)
 
 func prepare() -> void:
+	clear_manual()
 	nodes.clear()
 	edges.clear()
 	outgoing.clear()
 	connectors.clear()
+	lane_choices.clear()
 	owners.clear()
+	regulator_originals.clear()
+	parallel_lanes.clear()
 	# Preserve core node/edge indexes for saved assumptions and regression fixtures.
 	for z in range(-1,2):
 		for x in range(-1,2):
@@ -79,42 +150,64 @@ func prepare() -> void:
 			if absi(x)<=1 and absi(z)<=1:
 				continue
 			nodes.append(Vector3(x*GRID,0,z*GRID))
+	for z in range(-2,3):
+		for x in [-3,3]:
+			nodes.append(Vector3(x*GRID,0,z*GRID))
 	for from_id in range(nodes.size()):
 		outgoing[from_id]=[]
-	for phase in range(2):
-		for from_id in range(nodes.size()):
-			for d in range(4):
-				var target:=nodes[from_id]+direction_vector(d)*GRID
-				var to_id:=nodes.find(target)
-				if to_id<0:
-					continue
-				var core:=from_id<9 and to_id<9
-				if core!=(phase==0):
-					continue
-				add_lane(from_id,to_id,d,0)
-	# Physically distinct second lanes in both directions on the north/south avenues.
-	var primary_count:=edges.size()
-	for i in range(primary_count):
-		var e: Dictionary=edges[i]
-		if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z):
-			add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
+	# Build old primary lanes and old twins first, then append expansion lanes.
+	for stage in range(2):
+		var first_edge:=edges.size()
+		for phase: int in (range(2) if stage==0 else range(2,3)):
+			for from_id in range(nodes.size()):
+				for d in range(4):
+					var target:=nodes[from_id]+direction_vector(d)*GRID
+					var to_id:=nodes.find(target)
+					if to_id<0:
+						continue
+					var core:=from_id<9 and to_id<9
+					var expansion:=from_id>=25 or to_id>=25
+					if (phase==0 and not core) or (phase==1 and (core or expansion)) or (phase==2 and not expansion):
+						continue
+					add_lane(from_id,to_id,d,0)
+		var primary_end:=edges.size()
+		for i in range(first_edge,primary_end):
+			var e: Dictionary=edges[i]
+			if int(e["dir"])%2==1 and wide_axis(nodes[int(e["from"])].z):
+				add_lane(int(e["from"]),int(e["to"]),int(e["dir"]),1)
+				var twin:=edges.size()-1
+				parallel_lanes[i]=twin
+				parallel_lanes[twin]=i
 	for e in edges:
+		var options: Array[int]=[]
 		for next_id in outgoing[e["to"]]:
 			var next: Dictionary=edges[int(next_id)]
 			if next["to"]==e["from"]:
 				continue
 			var key:=connector_key(int(e["id"]),int(next_id))
 			connectors[key]=make_connector(e,next)
+			options.append(int(next_id))
+		lane_choices.append(options)
+
+func parallel(edge_id: int) -> int:
+	return int(parallel_lanes.get(edge_id,-1))
+
+static func occupies(c: Dictionary,edge_id: int) -> bool:
+	return c["state"]!="impounded" and not bool(c["turning"]) and (int(c["edge"])==edge_id or int(c.get("change_to",-1))==edge_id)
 
 func connector_key(incoming: int, outgoing_id: int) -> int:
 	return incoming*1000+outgoing_id
 
-func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
+func make_connector(in_edge: Dictionary,out_edge: Dictionary,protect_island: bool=false) -> Dictionary:
 	var a: Vector3=in_edge["end"]
 	var b: Vector3=out_edge["start"]
 	var v1:=direction_vector(int(in_edge["dir"]))
 	var v2:=direction_vector(int(out_edge["dir"]))
 	var handle:=7.0 if in_edge["dir"]==out_edge["dir"] else 9.0
+	# A long left-turn handle previously cut through the regulator's marked island.
+	# Keep endpoint positions/headings and cached topology; bend left turns earlier.
+	if protect_island:
+		handle=2.25
 	var c1:=a+v1*handle
 	var c2:=b-v2*handle
 	var pts:=PackedVector3Array()
@@ -131,12 +224,7 @@ func make_connector(in_edge: Dictionary,out_edge: Dictionary) -> Dictionary:
 	return {"points":pts,"arc":arc,"length":length}
 
 func choices(edge_id: int) -> Array[int]:
-	var edge:=edges[edge_id]
-	var result: Array[int]=[]
-	for id in outgoing[edge["to"]]:
-		if edges[int(id)]["to"]!=edge["from"]:
-			result.append(int(id))
-	return result
+	return lane_choices[edge_id]
 
 func route_next(edge_id: int, seed: int) -> int:
 	var options:=choices(edge_id)
@@ -160,11 +248,30 @@ func connector_pose(incoming: int,outgoing_id: int,s: float) -> Dictionary:
 	var tangent: Vector3=(pts[i]-pts[i-1]).normalized()
 	return {"position":pts[i-1].lerp(pts[i],t),"yaw":atan2(-tangent.x,-tangent.z)}
 
-func green(node: int,d: int,clock: float) -> bool:
+func signal_phase(node: int,clock: float) -> float:
 	# Stagger phases across the network. One junction owner at a time.
 	var shift:=float(node%3)*3.0+float(node/3)*1.1 if node<9 else float(node%5)*3.0+float(node/5)*1.1
-	var phase:=fmod(clock+shift,30.0)
-	return (d%2==0 and phase<12.0) or (d%2==1 and phase>=15.0 and phase<27.0)
+	return fmod(clock+shift,SIGNAL_CYCLE)
+
+func green(node: int,d: int,clock: float) -> bool:
+	if node==manual_node:
+		return manual_axis>=0 and clock>=manual_ready and d%2==manual_axis
+	var phase:=signal_phase(node,clock)
+	return (d%2==0 and phase<NS_END) or (d%2==1 and phase>=EW_START and phase<EW_END)
+
+func seconds_to_green(node: int,d: int,clock: float) -> float:
+	if node==manual_node:
+		return maxf(0.0,manual_ready-clock) if d%2==manual_axis else SIGNAL_CYCLE
+	if green(node,d,clock):
+		return 0.0
+	var start:=0.0 if d%2==0 else EW_START
+	return fposmod(start-signal_phase(node,clock),SIGNAL_CYCLE)
+
+func walk_start(node: int,clock: float) -> bool:
+	if node==manual_node:
+		return false
+	var phase:=signal_phase(node,clock)
+	return phase>=NS_END and phase<WALK_END
 
 func junction_available(node: int) -> bool:
 	return not owners.has(node)
@@ -175,6 +282,8 @@ func reserve(node: int, car_id: int) -> void:
 func release(node: int,car_id: int) -> void:
 	if int(owners.get(node,-1))==car_id:
 		owners.erase(node)
+		if node!=manual_node:
+			restore_regulator_curves(node)
 
 func validate() -> int:
 	assert(nodes.size()==JUNCTION_COUNT)
@@ -183,7 +292,9 @@ func validate() -> int:
 	for e in edges:
 		if int(e["lane"])==1:
 			extra_lanes+=1
-	assert(extra_lanes==16)
+	assert(extra_lanes==24 and parallel_lanes.size()==48)
+	for id in parallel_lanes:
+		assert(parallel(parallel(int(id)))==int(id))
 	var checks:=2
 	for e in edges:
 		var options:=choices(int(e["id"]))

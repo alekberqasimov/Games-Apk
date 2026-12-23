@@ -17,7 +17,7 @@ func hour() -> float:
 
 func time_text() -> String:
 	var minutes:=floori(hour()*60.0)
-	return "%02d:%02d"%[minutes/60,minutes%60]
+	return "%02d:%02d"%[floori(float(minutes)/60.0),minutes%60]
 
 func daylight() -> float:
 	return smoothstep(-0.20,0.28,sin((hour()-6.0)*TAU/24.0))
@@ -41,6 +41,14 @@ func grip() -> float:
 
 func traffic_factor() -> float:
 	return minf(lerpf(1.0,0.80,wetness),0.70 if condition()==FOG else 1.0)
+
+func rush_hour() -> bool:
+	var h:=hour()
+	return (h>=7.0 and h<9.5) or (h>=16.5 and h<19.5)
+
+func flow_factor() -> float:
+	# Same population, more cautious and queued driving during peak hours.
+	return 0.82 if rush_hour() else (0.94 if daylight()<0.25 else 1.0)
 
 func visibility_factor() -> float:
 	return minf(traffic_factor(),0.88 if daylight()<0.35 else 1.0)
