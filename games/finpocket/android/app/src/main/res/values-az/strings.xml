@@ -388,15 +388,15 @@
     <string name="fp_lab_rule_saved">Qayda saxlanıldı</string>
     <string name="fp_lab_confirmed">Uydurma əməliyyat təsdiqləndi</string>
     <string name="fp_lab_error">Əməliyyat tamamlanmadı və ya təsdiqlənmədi. Təkrar cəhddən əvvəl jurnalı yenidən yükləyib yoxlayın.</string>
-    <string name="fp_probe_title">Bildiriş bağlantısının sınağı</string>
-    <string name="fp_probe_disclosure">Android bildirişlərinə giriş digər tətbiqlərin həssas bildirişlərini əlçatan edə bilər. Bu development sınağı bağlantı vəziyyətini yoxlayır və yalnız Wallet yoxlamasını ayrıca başlatdıqda seçilmiş Google Wallet paketinin hadisələrini yaddaşda sayır. Bildiriş məzmunu oxunmur, mətn saxlanılmır, maliyyə əməliyyatı yaradılmır. Giriş könüllüdür; Android tənzimləmələrindən ləğv edin.</string>
+    <string name="fp_probe_title">Avtomatik idxal</string>
+    <string name="fp_probe_disclosure">Android bütün tətbiqlərin bildirişlərinə giriş verir. Başladıqdan sonra yalnız seçilmiş mənbələrin yeni bildirişləri oxunur. Dayandırana və ya kilidlənənə qədər 20 məbləğ yaddaşda qalır. Serverə göndərilmir, balans dəyişmir. Giriş könüllüdür. Yalnız test məlumatları.</string>
     <string name="fp_probe_unavailable">Bu cihazda bağlantı sınağı mövcud deyil.</string>
-    <string name="fp_probe_consent">Bağlantı sınağı üçün Android bildiriş icazəsi tənzimləmələrinin açılmasına razıyam.</string>
+    <string name="fp_probe_consent">Seçilmiş bildirişlərin lokal emalına razıyam</string>
     <string name="fp_probe_granted">Android icazəsi: verilib</string>
     <string name="fp_probe_not_granted">Android icazəsi: verilməyib</string>
     <string name="fp_probe_connected">Listener qoşulub</string>
     <string name="fp_probe_disconnected">Listener qoşulmayıb</string>
-    <string name="fp_probe_no_capture">Maliyyə məlumatlarının aşkarlanması: SÖNÜLÜ (təsdiqlənmiş mənbə yoxdur)</string>
+    <string name="fp_probe_no_capture">İdxal sönülüdür</string>
     <string name="fp_probe_settings">Android icazə tənzimləmələrini aç</string>
     <string name="fp_probe_revoke">Android tənzimləmələrində ləğv et</string>
     <string name="fp_probe_refresh">İcazə vəziyyətini yenilə</string>
@@ -411,4 +411,7 @@
     <string name="fp_sub_revise">Gələcək qiyməti dəyiş</string>
     <string name="fp_sub_revise_notice">Gələcək qüvvəyə minmə tarixini və yeni məbləği seçin. Əvvəlki ödənişlər və qərarlar dəyişmir. Yeni tarix təkrarlanmanın başlanğıcı olur; xarici abunəlik dəyişdirilmir.</string>
     <string name="fp_sub_effective">Qüvvəyə minmə tarixi (YYYY-MM-DD)</string>
+<string name="bank_start">İdxala başla</string>
+<string name="bank_stop">İdxal aktivdir · Dayandır və təmizlə</string>
+<string name="bank_remove">Sil</string>
 </resources>

@@ -29,7 +29,7 @@ internal object NotificationProbeConnection{
         private set
     fun update(value:Boolean){connected=value;if(!value)stop()}
     fun start(){if(connected){walletEvents=0;armed=true}}
-    fun stop(){armed=false;walletEvents=0}
+    fun stop(){BankReview.stop();armed=false;walletEvents=0}
     fun observe(pkg:String?){
         if(connected&&armed&&NotificationSourceConfig.matchesWallet(pkg))
             walletEvents=minOf(9999,walletEvents+1)
@@ -50,19 +50,30 @@ class NotificationConnectionProbe:NotificationListenerService(){
         super.onDestroy()
     }
     override fun onNotificationPosted(sbn:StatusBarNotification?){
-        // No content access. This explicit diagnostic verifies the package only.
-        if(!captureLabAvailable(packageName)||!NotificationProbeConnection.armed)return
+        // Filter the selected source before accessing extras.
+        if(!captureLabAvailable(packageName)||(!NotificationProbeConnection.armed&&!BankReview.active))return
         if(Build.VERSION.SDK_INT<27)return
         val component=ComponentName(this,NotificationConnectionProbe::class.java)
         val grant=try{getSystemService(NotificationManager::class.java)?.isNotificationListenerAccessGranted(component)==true}
             catch(_:RuntimeException){false}
         if(!grant){NotificationProbeConnection.stop();return}
         NotificationProbeConnection.observe(sbn?.packageName)
+        if(sbn==null||!BankReview.active)return
+        val n=sbn.notification
+        if(n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0)return
+        try {
+            BankReview.accept(sbn.packageName,sbn.postTime,sbn.id){
+                val e=n.extras
+                val title=e.getCharSequence("android.title")?:""
+                val body=e.getCharSequence("android.bigText")?:e.getCharSequence("android.text")?:""
+                "$title $body"
+            }
+        }catch(_:RuntimeException){return}
     }
     override fun onNotificationRemoved(sbn:StatusBarNotification?){}
 }
 
-/** Separate user consent and OS grant. No grant opens financial ingestion in this increment. */
+/** Separate user consent and OS grant. Review also requires explicit start. */
 internal class NotificationProbeController(private val activity:ComponentActivity){
     private val component=ComponentName(activity,NotificationConnectionProbe::class.java)
     private val config=activity.getSharedPreferences("notification_source_config",Context.MODE_PRIVATE)
@@ -126,7 +137,7 @@ internal class NotificationProbeController(private val activity:ComponentActivit
                 }
                 Text(stringResource(if(controller.granted)R.string.fp_probe_granted else R.string.fp_probe_not_granted),modifier=Modifier.testTag("probe-grant"))
                 Text(stringResource(if(NotificationProbeConnection.connected&&controller.granted)R.string.fp_probe_connected else R.string.fp_probe_disconnected))
-                Text(stringResource(R.string.fp_probe_no_capture),modifier=Modifier.testTag("probe-no-capture"))
+                BankPanel(controller)
                 HorizontalDivider()
                 Text(stringResource(R.string.fp_sources_title),style=MaterialTheme.typography.titleMedium)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
