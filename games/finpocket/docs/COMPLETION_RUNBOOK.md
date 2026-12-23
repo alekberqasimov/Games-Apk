@@ -74,3 +74,6 @@ SR-00 baseline 867cd8d passed run 51201678072, 43 instrumentation tests each. Fi
 
 ### 0.4.1-rc1 · 35 · FR-008/023/024 · SEC-01/14/16/20
 Owner requested opt-in notification review. Devtest session only, Birbank/ABB/Wallet, explicit selection and start, volatile 20 rows, clear on stop/revoke/lock, no journal posting. Synthetic parser and consent tests added, CI and physical acceptance pending. Cross-source deduplication, edits, durable signing and Play review open. No release approval. SR-01 remains open.
+
+### 0.4.1-rc1 verification · FR-008/023/024 · SEC-01/14/16/20
+Private synthetic devtest ec8a4fd2a117bbe40af260bf1eb14126025e5d34 run 51339021830 artifact 17665621654, 130 unit PASS; APK SHA256 cfb4edc8c335152ea05ad50628bbfc812b6d8998d06a77fe2527a2bd2a73bd5a, CRC, v2 signature and inner ZIP byte equality verified. Temporary signer differs from 0.4.0. Initial UI test expected obsolete disabled copy. Test-only 8715e176a7ff0c912ee4c79e8a6d859400432ecd checks disabled start and updated copy. CI 51342038046 passed 45 Android tests per API35 4096/16384 and R8 smoke. No actual bank notification, Play Protect or physical acceptance claim. Next: owner-signed distribution, controlled source acceptance, review/edit and cross-source dedup; SR-01 remains open.
