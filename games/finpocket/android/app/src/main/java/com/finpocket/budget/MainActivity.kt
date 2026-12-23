@@ -225,7 +225,8 @@ class MainActivity : ComponentActivity() {
                         }
                     ) { padding ->
                         key(tab,budgetOpen,if(tab==4)InterfaceMode.EMERALD else layout) {
-                        Column(Modifier.fillMaxSize().padding(padding).testTag("journal-ready").verticalScroll(rememberScrollState()).padding(horizontal=if(layout==InterfaceMode.MINIMAL)14.dp else 18.dp,vertical=14.dp), verticalArrangement = Arrangement.spacedBy(if(layout==InterfaceMode.MINIMAL)8.dp else 16.dp)) {
+                        Column(Modifier.fillMaxSize().padding(padding).testTag("journal-ready")){
+                            Box(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp)){
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.app_name),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
@@ -239,6 +240,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if(!endUser) Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.secondaryContainer) { Text(stringResource(R.string.preview_badge),Modifier.padding(horizontal=10.dp,vertical=6.dp),style=MaterialTheme.typography.labelSmall) }
                             }
+                            }
+                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=if(layout==InterfaceMode.MINIMAL)14.dp else 18.dp,vertical=14.dp), verticalArrangement = Arrangement.spacedBy(if(layout==InterfaceMode.MINIMAL)8.dp else 16.dp)) {
                             if(!endUser) Text(stringResource(R.string.preview_notice), style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             when (tab) {
                                 5 -> {
@@ -330,6 +333,7 @@ class MainActivity : ComponentActivity() {
                                     InfoCard(R.string.privacy, if(endUser)R.string.rc_privacy else if(persistent) R.string.persistent_privacy else R.string.privacy_preview)
                                     if(endUser) InfoCard(R.string.rc_test_title,R.string.rc_onboarding_notice)
                                     Text("FinPocket "+BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall)
+                                }
                                 }
                             }
                         }
