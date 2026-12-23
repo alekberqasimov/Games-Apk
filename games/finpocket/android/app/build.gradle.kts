@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.finpocket.budget"
     compileSdk = 36
-    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 33; versionName = "0.3.25-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; buildConfigField("boolean","PERSISTENT_PREVIEW","false"); buildConfigField("boolean","END_USER_UI","false") }
+    defaultConfig { applicationId = "com.finpocket.budget"; minSdk = 26; targetSdk = 36; versionCode = 34; versionName = "0.4.0-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; buildConfigField("boolean","PERSISTENT_PREVIEW","false"); buildConfigField("boolean","END_USER_UI","false") }
     buildTypes {
         debug { applicationIdSuffix = ".test"; buildConfigField("boolean","PERSISTENT_PREVIEW","true") }
         release {
@@ -60,6 +60,8 @@ android {
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.compose.material3:material3")

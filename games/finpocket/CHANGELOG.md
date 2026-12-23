@@ -335,3 +335,7 @@ FP-CORE-P6-QA-A / 0.3.15-rc1 code23. Prior exact v0.3.14 source28fc6529f5bb7818f
 
 ### SR-00 / DEV-05-A • 2026-12-23
 One-session owner authorization for FinPocket only. 9a54d63 fixed CalendarIndexRegressionTest. Run 51200616869 exposed same missing custom values in ScheduleStorageTest:211. Supply empty map for synthetic entry, retain encryption, audit and amount checks. Add emulator R8 launch TotalTime, analytics accessibility upper bound and swipe frame counters. No device performance claim. Pending full dual validation. FR-004/011, NFR-004/007/013/016/018, SEC-01/06/13/16/18/20. SR-01..06 waiting.
+
+
+### FinPocket SR-01 0.4.0-rc1: offline camera and photo receipt review
+SR-00 baseline 867cd8d passed run 51201678072, 43 instrumentation tests each. First 4096 system error dialog (cause unknown) then unchanged pass 158157677710, 16384 passed 158146050475. Cold ms 428/450/316 and 629/557/515, analytics accessibility upper bounds 2066/2194 ms, swipe 3/43 and 3/44 janky frames. No physical/production claim. SR-01 candidate: bundled OCR, bounded image and EXIF handling, contrast, no ledger mutation, editable temporary AZ/EN/RU review. Synthetic image test pending. Camera return under lock, cancellation, real low light, deskew, device acceptance remain open. FR-001/004, SEC-01/14/16/20. SR-02..06 waiting.

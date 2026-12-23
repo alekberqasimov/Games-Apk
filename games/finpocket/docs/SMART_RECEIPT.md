@@ -29,3 +29,7 @@ FR-001/004/005/006/011/013/022/023/024, NFR-001/002/003/004/007/010/013/016/018,
 
 ## SR-00 evidence update • 2026-12-23
 Push event lookup supersedes initial empty result. Base runs 50237300296 and 50237300428 failed. Recheck 378c57c runs 51198183965 (4096 and 16384) and 51198183964 (APK) all failed compileDebugUnitTestKotlin at CalendarIndexRegressionTest.kt:35:63. After D22 authorization supply the required empty values map for the synthetic PutEntry with no custom fields and rerun unchanged assertions. Instrumentation not reached. Previous SIGSEGV evidence in android/ci/BASELINE_0325.md remains open. SR-01..06 WAIT. No verified APK.
+
+
+### FinPocket SR-01 0.4.0-rc1: offline camera and photo receipt review
+SR-00 baseline 867cd8d passed run 51201678072, 43 instrumentation tests each. First 4096 system error dialog (cause unknown) then unchanged pass 158157677710, 16384 passed 158146050475. Cold ms 428/450/316 and 629/557/515, analytics accessibility upper bounds 2066/2194 ms, swipe 3/43 and 3/44 janky frames. No physical/production claim. SR-01 candidate: bundled OCR, bounded image and EXIF handling, contrast, no ledger mutation, editable temporary AZ/EN/RU review. Synthetic image test pending. Camera return under lock, cancellation, real low light, deskew, device acceptance remain open. FR-001/004, SEC-01/14/16/20. SR-02..06 waiting.

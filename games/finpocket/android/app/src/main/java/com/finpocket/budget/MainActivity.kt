@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
                                     OutlinedButton(onClick={tab=2},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.goals))}
                                     OutlinedButton(onClick={calendarMode=0;tab=3},modifier=Modifier.fillMaxWidth().testTag("home-calendar")){Text(stringResource(R.string.fp_cal_calendar))}
                                 }
-                                1 -> key(entryRequest){DemoJournal(book,initialKind=journalStart,initialSection=journalSection,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,confirmedUpdate=::applyConfirmedJournal,update=::applyCommand)}
+                                1 -> key(entryRequest){ReceiptImport(); DemoJournal(book,initialKind=journalStart,initialSection=journalSection,persistent=persistent,reserveIds=currentFinance.reserveIds,linkedEntryIds=currentFinance.linkedEntryIds,scheduledEntryIds=currentCalendar.scheduledEntryIds,confirmedUpdate=::applyConfirmedJournal,update=::applyCommand)}
                                 2 -> GoalPlanner(currentFinance,persistent,::applyPlan,::applyLinkedGoal)
                                 3 -> FinanceCalendarScreen(currentCalendar,calendarMode,{calendarMode=it},
                                     boundedFinanceDay(LocalDate.ofEpochDay(calendarEpoch)),{calendarEpoch=it.toEpochDay()},::applyCalendar)
