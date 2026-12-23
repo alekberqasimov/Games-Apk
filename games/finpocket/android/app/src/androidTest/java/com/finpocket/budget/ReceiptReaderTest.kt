@@ -8,6 +8,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReceiptReaderTest {
+    @Test fun tiltedLinesAndLowContrast() {
+        val src=Bitmap.createBitmap(960,720,Bitmap.Config.ARGB_8888)
+        try {
+            val canvas=Canvas(src)
+            canvas.drawColor(Color.LTGRAY)
+            assertEquals(0f,correctionDegrees(src),0f)
+            canvas.rotate(5f,480f,360f)
+            val pen=Paint().apply { color=Color.DKGRAY }
+            for(i in 1..8) canvas.drawRect(100f,i*75f,850f,i*75f+10f,pen)
+            assertEquals(-5f,correctionDegrees(src),0.6f)
+        } finally { src.recycle() }
+    }
     @Test fun localSyntheticReceiptAndInvalidInput(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val dir=File(ctx.cacheDir,"receipt-input").apply { mkdirs() }

@@ -44,10 +44,12 @@ internal fun receiptBitmap(context: Context, uri: Uri): Bitmap {
     opt.inJustDecodeBounds=false
     val orientation=stream().use { runCatching { ExifInterface(it).orientationValue() }.getOrDefault(0) }
     val src=requireNotNull(stream().use { BitmapFactory.decodeStream(it,null,opt) })
+    val correction=correctionDegrees(src)
     val matrix=Matrix().apply {
         if(orientation in listOf(2,4,5,7)) postScale(-1f,1f)
         postRotate(when(orientation){3,4->180f; 6,7->90f; 5,8->270f; else->0f})
     }
+    matrix.postRotate(if(orientation in listOf(2,4,5,7)) -correction else correction)
     val bounds=RectF(0f,0f,src.width.toFloat(),src.height.toFloat())
     matrix.mapRect(bounds)
     matrix.postTranslate(-bounds.left,-bounds.top)
@@ -73,6 +75,15 @@ internal fun ReceiptImport() {
     val dir=remember { File(ctx.cacheDir,"receipt-input") }
     var photo by remember { mutableStateOf<File?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(ctx) {
+        val callbacks=object:android.content.BroadcastReceiver() {
+            override fun onReceive(context:Context,intent:android.content.Intent) { job?.cancel(); raw=""; photo?.delete(); photo=null }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(ctx,callbacks,
+            android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { ctx.unregisterReceiver(callbacks) }
+    }
     fun clearPhoto() { photo?.delete(); photo=null }
     LaunchedEffect(dir) { withContext(Dispatchers.IO) {
         dir.listFiles()?.filter { it.name.startsWith("scan-") && it != photo }?.forEach { it.delete() }

@@ -63,3 +63,7 @@ One-session owner authorization for FinPocket only. 9a54d63 fixed CalendarIndexR
 
 ### FinPocket SR-01 0.4.0-rc1: offline camera and photo receipt review
 SR-00 baseline 867cd8d passed run 51201678072, 43 instrumentation tests each. First 4096 system error dialog (cause unknown) then unchanged pass 158157677710, 16384 passed 158146050475. Cold ms 428/450/316 and 629/557/515, analytics accessibility upper bounds 2066/2194 ms, swipe 3/43 and 3/44 janky frames. No physical/production claim. SR-01 candidate: bundled OCR, bounded image and EXIF handling, contrast, no ledger mutation, editable temporary AZ/EN/RU review. Synthetic image test pending. Camera return under lock, cancellation, real low light, deskew, device acceptance remain open. FR-001/004, SEC-01/14/16/20. SR-02..06 waiting.
+
+
+### FinPocket SR-01: correct tilted scans and discard active scans on screen lock
+2d9b516 quick 51208428124 passed. Artifact 17611018355 matching SHA256, CRC, APK inside ZIP identical, v2 debug signer. Add edge projection skew correction within ±10°, bounded thumbnail, flat page fallback and tilted synthetic instrumented test. Screen off cancels recognition and purges preview. FR-004 SEC-01/14/16/20. Pending dual runtime, physical camera acceptance open.
